@@ -1,4 +1,4 @@
-import { AcademicSource, AuthorName, EssayProject } from './types';
+import type { AcademicSource, AuthorName, EssayProject } from './types.ts';
 
 export function countWords(text: string): number {
   const trimmed = text.trim();
@@ -78,6 +78,18 @@ export function formatApaReference(source: AcademicSource): FormattedReferencePa
       : `https://doi.org/${source.doi.replace(/^doi:\s*/i, '')}`
     : undefined;
   const link = cleanDoi || source.openAccessUrl || source.pdfUrl;
+
+  if (source.sourceType === 'encyclopedia') {
+    return {
+      id: source.id,
+      authorsAndYear: `${authorsText} ${yearText}`,
+      title: `${source.title}.`,
+      italicTitle: false,
+      venueItalic: 'En Wikipedia.',
+      venueRest: '',
+      url: link,
+    };
+  }
 
   if (source.sourceType === 'book') {
     return {

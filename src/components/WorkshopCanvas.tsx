@@ -7,7 +7,10 @@ import {
   BookOpen,
   CheckCircle2,
   Compass,
+  Eye,
+  EyeOff,
   HelpCircle,
+  Link2,
   Plus,
   Sparkles,
   Trash2,
@@ -30,9 +33,10 @@ import {
   StageId,
   StudioCard,
 } from '../core/types';
-import { LogicMirrorPanel } from './LogicMirrorPanel';
-import { ManuscriptPreview } from './ManuscriptPreview';
-import { ResearchPanel } from './ResearchPanel';
+import { CONNECTOR_GROUPS, insertAtCursor } from '../core/writingToolkit.ts';
+import { LogicMirrorPanel } from './LogicMirrorPanel.tsx';
+import { ManuscriptPreview } from './ManuscriptPreview.tsx';
+import { ResearchPanel } from './ResearchPanel.tsx';
 
 interface WorkshopCanvasProps {
   stage: StageId;
@@ -46,6 +50,7 @@ interface WorkshopCanvasProps {
   onRemoveSource: (id: string) => void;
   onOpenReader: (src: AcademicSource) => void;
   onCreateCard: (card: Omit<StudioCard, 'id'>) => void;
+  onUpdateCard: (card: StudioCard) => void;
   onDeleteCard: (id: string) => void;
   onDropCardOnFacet: (facetId: string, cardId: string) => void;
   onInsertCardIntoActive: (card: StudioCard) => void;
@@ -172,6 +177,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   onRemoveSource,
   onOpenReader,
   onCreateCard,
+  onUpdateCard,
   onDeleteCard,
   onDropCardOnFacet,
   onInsertCardIntoActive,
@@ -181,8 +187,12 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   const [quickIdeaText, setQuickIdeaText] = useState('');
   const [quickIdeaGroup, setQuickIdeaGroup] = useState<FacetKind>('juicio_propio');
   const [openCiteMenu, setOpenCiteMenu] = useState<string | null>(null);
+  const [openConnectorMenu, setOpenConnectorMenu] = useState<string | null>(null);
+  const [focusWriteMode, setFocusWriteMode] = useState(false);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
+  const [speechRate, setSpeechRate] = useState(1);
+  const [cursorMap, setCursorMap] = useState<Record<string, { start: number; end: number }>>({});
 
   const header = STAGE_HEADERS[stage];
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
@@ -207,7 +217,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(fullText);
     utter.lang = 'es-MX';
-    utter.rate = 0.98;
+    utter.rate = speechRate;
     utter.onend = () => setSpeaking(false);
     utter.onerror = () => setSpeaking(false);
     setSpeaking(true);
@@ -288,34 +298,37 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
     onFocusBlock(id);
   };
 
-  const insertInlineCitation = (
+  const insertTextIntoBlock = (
+    key: string,
     target: 'intro' | 'conclusion' | { facetId: string },
-    src: AcademicSource,
-    style: 'narrativa' | 'parentetica'
+    snippet: string,
+    sourceId?: string
   ) => {
-    const snippet =
-      style === 'narrativa' ? formatNarrativeCitation(src) : formatParentheticalCitation(src);
-
+    const pos = cursorMap[key];
     onChangeProject((prev) => {
       if (target === 'intro') {
-        const sep = prev.intro.content && !prev.intro.content.endsWith(' ') ? ' ' : '';
+        const res = insertAtCursor(prev.intro.content, snippet, pos?.start, pos?.end);
         return {
           ...prev,
           intro: {
             ...prev.intro,
-            content: `${prev.intro.content}${sep}${snippet} `,
-            citedSourceIds: Array.from(new Set([...prev.intro.citedSourceIds, src.id])),
+            content: res.nextText,
+            citedSourceIds: sourceId
+              ? Array.from(new Set([...prev.intro.citedSourceIds, sourceId]))
+              : prev.intro.citedSourceIds,
           },
         };
       }
       if (target === 'conclusion') {
-        const sep = prev.conclusion.content && !prev.conclusion.content.endsWith(' ') ? ' ' : '';
+        const res = insertAtCursor(prev.conclusion.content, snippet, pos?.start, pos?.end);
         return {
           ...prev,
           conclusion: {
             ...prev.conclusion,
-            content: `${prev.conclusion.content}${sep}${snippet} `,
-            citedSourceIds: Array.from(new Set([...prev.conclusion.citedSourceIds, src.id])),
+            content: res.nextText,
+            citedSourceIds: sourceId
+              ? Array.from(new Set([...prev.conclusion.citedSourceIds, sourceId]))
+              : prev.conclusion.citedSourceIds,
           },
         };
       }
@@ -323,30 +336,87 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
         ...prev,
         facets: prev.facets.map((f) => {
           if (f.id !== target.facetId) return f;
-          const sep = f.content && !f.content.endsWith(' ') ? ' ' : '';
+          const res = insertAtCursor(f.content, snippet, pos?.start, pos?.end);
           return {
             ...f,
-            content: `${f.content}${sep}${snippet} `,
-            citedSourceIds: Array.from(new Set([...f.citedSourceIds, src.id])),
+            content: res.nextText,
+            citedSourceIds: sourceId
+              ? Array.from(new Set([...f.citedSourceIds, sourceId]))
+              : f.citedSourceIds,
           };
         }),
       };
     });
+  };
+
+  const insertInlineCitation = (
+    key: string,
+    target: 'intro' | 'conclusion' | { facetId: string },
+    src: AcademicSource,
+    style: 'narrativa' | 'parentetica'
+  ) => {
+    const snippet =
+      style === 'narrativa' ? formatNarrativeCitation(src) : formatParentheticalCitation(src);
+    insertTextIntoBlock(key, target, snippet, src.id);
     setOpenCiteMenu(null);
   };
+
+  const renderConnectorMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => (
+    <div className="cite-anchor">
+      <button
+        type="button"
+        className="btn-glass-pill sm"
+        onClick={() => {
+          setOpenCiteMenu(null);
+          setOpenConnectorMenu(openConnectorMenu === key ? null : key);
+        }}
+      >
+        <Link2 size={13} /> Conectores
+      </button>
+      {openConnectorMenu === key && (
+        <div className="glass-popover">
+          <span className="popover-hint">Inserta una frase puente donde está tu cursor:</span>
+          {CONNECTOR_GROUPS.map((grp) => (
+            <div key={grp.id} className="popover-src-item">
+              <strong>
+                {grp.emoji} {grp.label}
+              </strong>
+              <div className="popover-btn-pair">
+                {grp.items.map((phrase) => (
+                  <button
+                    key={phrase}
+                    type="button"
+                    onClick={() => {
+                      insertTextIntoBlock(key, target, phrase);
+                      setOpenConnectorMenu(null);
+                    }}
+                  >
+                    {phrase}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   const renderCiteMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => (
     <div className="cite-anchor">
       <button
         type="button"
         className="btn-glass-pill sm cite-accent"
-        onClick={() => setOpenCiteMenu(openCiteMenu === key ? null : key)}
+        onClick={() => {
+          setOpenConnectorMenu(null);
+          setOpenCiteMenu(openCiteMenu === key ? null : key);
+        }}
       >
         <BookOpen size={13} /> + Citar lectura APA
       </button>
       {openCiteMenu === key && (
         <div className="glass-popover">
-          <span className="popover-hint">Elige cómo aparecerá en tu oración:</span>
+          <span className="popover-hint">Elige cómo aparecerá en tu oración (atajo @):</span>
           {project.sources.length === 0 ? (
             <p className="muted-xs">Aún no guardas lecturas. Agrégalas en la Etapa II.</p>
           ) : (
@@ -356,13 +426,13 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                 <div className="popover-btn-pair">
                   <button
                     type="button"
-                    onClick={() => insertInlineCitation(target, src, 'narrativa')}
+                    onClick={() => insertInlineCitation(key, target, src, 'narrativa')}
                   >
                     En mi frase: <b>{formatNarrativeCitation(src)}</b>
                   </button>
                   <button
                     type="button"
-                    onClick={() => insertInlineCitation(target, src, 'parentetica')}
+                    onClick={() => insertInlineCitation(key, target, src, 'parentetica')}
                   >
                     Al final: <b>{formatParentheticalCitation(src)}</b>
                   </button>
@@ -936,32 +1006,46 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
 
       {/* ETAPA VI: COMPOSICIÓN DEL ENSAYO (Estudio de redacción fluido con paneles) */}
       {stage === 6 && (
-        <section className="compose-3col-grid">
-          <ResearchPanel
-            layout="drawer"
-            sources={project.sources}
-            cards={project.cards}
-            usedSourceIds={diagnostics.usedSourceIds}
-            onSaveSource={onSaveSource}
-            onRemoveSource={onRemoveSource}
-            onOpenReader={onOpenReader}
-            onQuickCite={onQuickCite}
-            onCreateCard={onCreateCard}
-            onInsertCardIntoActive={onInsertCardIntoActive}
-            onDeleteCard={onDeleteCard}
-          />
+        <section className={focusWriteMode ? 'compose-focus-grid' : 'compose-3col-grid'}>
+          {!focusWriteMode && (
+            <ResearchPanel
+              layout="drawer"
+              sources={project.sources}
+              cards={project.cards}
+              usedSourceIds={diagnostics.usedSourceIds}
+              onSaveSource={onSaveSource}
+              onRemoveSource={onRemoveSource}
+              onOpenReader={onOpenReader}
+              onQuickCite={onQuickCite}
+              onCreateCard={onCreateCard}
+              onUpdateCard={onUpdateCard}
+              onInsertCardIntoActive={onInsertCardIntoActive}
+              onDeleteCard={onDeleteCard}
+            />
+          )}
 
           <div className="compose-center-col stack-md">
             <div className="glass-card card-pad stack-xs">
-              <input
-                type="text"
-                className="compose-title-input"
-                placeholder="Título de tu ensayo..."
-                value={project.meta.title}
-                onChange={(e) =>
-                  onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
-                }
-              />
+              <div className="row-between">
+                <input
+                  type="text"
+                  className="compose-title-input"
+                  placeholder="Título de tu ensayo..."
+                  value={project.meta.title}
+                  onChange={(e) =>
+                    onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn-glass-pill sm"
+                  onClick={() => setFocusWriteMode((v) => !v)}
+                  title="Ocultar paneles laterales para concentrarte al escribir"
+                >
+                  {focusWriteMode ? <Eye size={14} /> : <EyeOff size={14} />}
+                  {focusWriteMode ? 'Ver paneles' : 'Modo Enfoque'}
+                </button>
+              </div>
               {(project.etapa3.refinedProblem || project.etapa1.initialProblem) && (
                 <div className="compass-strip">
                   <Compass size={14} />
@@ -978,6 +1062,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                 <span className="block-part-badge">🚀 Inicio (Introducción)</span>
                 <div className="row-end">
                   <span className="muted-xs">{countWords(project.intro.content)} palabras</span>
+                  {renderConnectorMenu('intro', 'intro')}
                   {renderCiteMenu('intro', 'intro')}
                 </div>
               </div>
@@ -987,14 +1072,25 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
               <textarea
                 className="liquid-prose-area"
                 rows={5}
-                placeholder="Redacta aquí el inicio de tu ensayo presentando tu gran pregunta..."
+                placeholder="Redacta aquí el inicio de tu ensayo presentando tu gran pregunta (escribe @ para citar rápido)..."
                 value={project.intro.content}
-                onChange={(e) =>
-                  onChangeProject((p) => ({
-                    ...p,
-                    intro: { ...p.intro, content: e.target.value },
+                onSelect={(e) =>
+                  setCursorMap((m) => ({
+                    ...m,
+                    intro: {
+                      start: e.currentTarget.selectionStart,
+                      end: e.currentTarget.selectionEnd,
+                    },
                   }))
                 }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val.endsWith('@')) setOpenCiteMenu('intro');
+                  onChangeProject((p) => ({
+                    ...p,
+                    intro: { ...p.intro, content: val },
+                  }));
+                }}
               />
             </article>
 
@@ -1046,6 +1142,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                     </div>
                     <div className="row-end">
                       <span className="muted-xs">{countWords(facet.content)} pal.</span>
+                      {renderConnectorMenu(facet.id, { facetId: facet.id })}
                       {renderCiteMenu(facet.id, { facetId: facet.id })}
                     </div>
                   </div>
@@ -1073,16 +1170,27 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                   <textarea
                     className="liquid-prose-area"
                     rows={5}
-                    placeholder="Desarrolla tu idea aquí o arrastra una ficha desde la izquierda..."
+                    placeholder="Desarrolla tu idea aquí o arrastra una ficha desde la izquierda (escribe @ para citar rápido)..."
                     value={facet.content}
-                    onChange={(e) =>
+                    onSelect={(e) =>
+                      setCursorMap((m) => ({
+                        ...m,
+                        [facet.id]: {
+                          start: e.currentTarget.selectionStart,
+                          end: e.currentTarget.selectionEnd,
+                        },
+                      }))
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.endsWith('@')) setOpenCiteMenu(facet.id);
                       onChangeProject((p) => ({
                         ...p,
                         facets: p.facets.map((f) =>
-                          f.id === facet.id ? { ...f, content: e.target.value } : f
+                          f.id === facet.id ? { ...f, content: val } : f
                         ),
-                      }))
-                    }
+                      }));
+                    }}
                   />
 
                   <div className="drop-tray-line">
@@ -1137,6 +1245,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                 <span className="block-part-badge end">🏁 Cierre (Conclusión)</span>
                 <div className="row-end">
                   <span className="muted-xs">{countWords(project.conclusion.content)} palabras</span>
+                  {renderConnectorMenu('conclusion', 'conclusion')}
                   {renderCiteMenu('conclusion', 'conclusion')}
                 </div>
               </div>
@@ -1148,25 +1257,40 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                 rows={5}
                 placeholder="Recapitula tu recorrido, afirma tu postura y deja una pregunta abierta a tu lector..."
                 value={project.conclusion.content}
-                onChange={(e) =>
-                  onChangeProject((p) => ({
-                    ...p,
-                    conclusion: { ...p.conclusion, content: e.target.value },
+                onSelect={(e) =>
+                  setCursorMap((m) => ({
+                    ...m,
+                    conclusion: {
+                      start: e.currentTarget.selectionStart,
+                      end: e.currentTarget.selectionEnd,
+                    },
                   }))
                 }
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val.endsWith('@')) setOpenCiteMenu('conclusion');
+                  onChangeProject((p) => ({
+                    ...p,
+                    conclusion: { ...p.conclusion, content: val },
+                  }));
+                }}
               />
             </article>
 
             {renderStageFooter()}
           </div>
 
-          <LogicMirrorPanel
-            layout="sidebar"
-            project={project}
-            diagnostics={diagnostics}
-            focusedBlockId={focusedBlockId}
-            onJumpToStage={onGoToStage}
-          />
+          {!focusWriteMode && (
+            <LogicMirrorPanel
+              layout="sidebar"
+              project={project}
+              diagnostics={diagnostics}
+              focusedBlockId={focusedBlockId}
+              onJumpToStage={onGoToStage}
+              onReorderFacets={(fromIdx, toIdx) => moveFacet(fromIdx, toIdx > fromIdx ? 1 : -1)}
+              onAddFacetFromMap={() => addFacet('juicio_propio')}
+            />
+          )}
         </section>
       )}
 
@@ -1179,14 +1303,28 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                 <span className="kicker-chip">Control de calidad amigable</span>
                 <h3 className="card-h3">Revisión final antes de entregar</h3>
               </div>
-              <button
-                type="button"
-                className={speaking ? 'btn-liquid-primary' : 'btn-glass-pill'}
-                onClick={toggleReadAloud}
-              >
-                {speaking ? <VolumeX size={16} /> : <Volume2 size={16} />}
-                {speaking ? 'Detener lectura' : 'Escuchar mi ensayo en voz alta'}
-              </button>
+              <div className="row-end">
+                <div className="segmented-liquid mini">
+                  {[0.9, 1, 1.15].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={speechRate === r ? 'seg-btn active' : 'seg-btn'}
+                      onClick={() => setSpeechRate(r)}
+                    >
+                      {r}x
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className={speaking ? 'btn-liquid-primary' : 'btn-glass-pill'}
+                  onClick={toggleReadAloud}
+                >
+                  {speaking ? <VolumeX size={16} /> : <Volume2 size={16} />}
+                  {speaking ? 'Detener lectura' : 'Escuchar mi ensayo en voz alta'}
+                </button>
+              </div>
             </div>
 
             <div className="review-grid-3">

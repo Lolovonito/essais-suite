@@ -1,4 +1,180 @@
-import { EssayProject } from './types';
+import type { EssayModality, EssayProject, UserProfile } from './types.ts';
+
+export interface ProjectTemplate {
+  id: string;
+  modality: EssayModality;
+  emoji: string;
+  name: string;
+  description: string;
+  suggestedTopic: string;
+  suggestedQuestion: string;
+}
+
+export interface CuriosityRealm {
+  id: string;
+  emoji: string;
+  name: string;
+  tagline: string;
+  accent: string;
+  articles: Array<{
+    title: string;
+    wonderFact: string;
+    starterTopic: string;
+    starterQuestion: string;
+    modality: EssayModality;
+  }>;
+}
+
+export const PROJECT_TEMPLATES: ProjectTemplate[] = [
+  {
+    id: 'tpl-blank',
+    modality: 'argumentativo',
+    emoji: '🌱',
+    name: 'En blanco paso a paso',
+    description: 'Empieza desde cero con tu propio tema y la guía progresiva de 7 etapas.',
+    suggestedTopic: '',
+    suggestedQuestion: '',
+  },
+  {
+    id: 'tpl-arg',
+    modality: 'argumentativo',
+    emoji: '⚖️',
+    name: 'Debate y opinión',
+    description: 'Ideal para defender una postura sobre un tema actual con razones y ejemplos.',
+    suggestedTopic: 'Uso del celular en la escuela',
+    suggestedQuestion: '¿El celular en el salón distrae o puede ayudarnos a aprender mejor?',
+  },
+  {
+    id: 'tpl-exp',
+    modality: 'expositivo',
+    emoji: '🔬',
+    name: 'Ciencia y mundo real',
+    description: 'Explora cómo funciona un fenómeno y comparte tu propia mirada reflexiva.',
+    suggestedTopic: 'El sueño y la memoria en jóvenes',
+    suggestedQuestion: '¿Por qué dormir bien cambia tanto nuestra capacidad de recordar y aprender?',
+  },
+  {
+    id: 'tpl-crit',
+    modality: 'critico',
+    emoji: '🎬',
+    name: 'Libro, serie o película',
+    description: 'Analiza una historia, sus personajes y el mensaje que deja en quien la ve o lee.',
+    suggestedTopic: 'Historias que nos enseñan empatía',
+    suggestedQuestion: '¿Qué hace que una película o novela nos cambie la forma de ver a los demás?',
+  },
+];
+
+export const CURIOSITY_REALMS: CuriosityRealm[] = [
+  {
+    id: 'planeta',
+    emoji: '🌿',
+    name: 'Planeta Vivo',
+    tagline: 'Naturaleza, agua, clima y los secretos de los seres vivos.',
+    accent: '#0d9488',
+    articles: [
+      {
+        title: '¿Cómo se comunican los árboles bajo la tierra?',
+        wonderFact:
+          'A través de redes de hongos microscópicos en sus raíces, muchos árboles comparten nutrientes y envían señales de alerta cuando hay plagas.',
+        starterTopic: 'La cooperación en los bosques',
+        starterQuestion: '¿Qué podemos aprender los humanos de cómo cooperan los árboles en un bosque?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'El viaje invisible del agua en tu ciudad',
+        wonderFact:
+          'Cada gota que llega a la llave recorrió kilómetros de ríos, mantos subterráneos o plantas potabilizadoras antes de tocar tu vaso.',
+        starterTopic: 'Cuidado del agua en mi comunidad',
+        starterQuestion: '¿Qué cambios pequeños en casa y en la escuela realmente ayudan a cuidar el agua?',
+        modality: 'argumentativo',
+      },
+    ],
+  },
+  {
+    id: 'futuro',
+    emoji: '🤖',
+    name: 'Futuro y Tecnología',
+    tagline: 'Inteligencia artificial, inventos y cómo cambian nuestra vida.',
+    accent: '#2563eb',
+    articles: [
+      {
+        title: '¿Ayuda o atajo? La IA en las tareas escolares',
+        wonderFact:
+          'Las inteligencias artificiales predicen palabras usando millones de textos, pero no sienten curiosidad ni viven experiencias reales como tú.',
+        starterTopic: 'Inteligencia artificial y aprendizaje',
+        starterQuestion: '¿Usar inteligencia artificial en la escuela nos hace más capaces o nos quita el hábito de pensar?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Robots que exploran donde no llegamos',
+        wonderFact:
+          'Desde el fondo del océano hasta la superficie de Marte, sondas robóticas envían fotos y datos sin arriesgar vidas humanas.',
+        starterTopic: 'Exploración espacial con robots',
+        starterQuestion: '¿Por qué sigue siendo importante invertir en explorar el espacio si tenemos problemas en la Tierra?',
+        modality: 'expositivo',
+      },
+    ],
+  },
+  {
+    id: 'cultura',
+    emoji: '🎮',
+    name: 'Cultura, Juegos y Redes',
+    tagline: 'Videojuegos, redes sociales, música y amistad digital.',
+    accent: '#4f46e5',
+    articles: [
+      {
+        title: 'Mundos virtuales como nuevos patios de recreo',
+        wonderFact:
+          'Millones de jóvenes conversan, negocian y resuelven retos en equipo dentro de juegos cooperativos después de clases.',
+        starterTopic: 'Videojuegos cooperativos y amistad',
+        starterQuestion: '¿Los videojuegos nos encierran en una burbuja o pueden fortalecer amistades reales?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'El algoritmo detrás de lo que ves en pantalla',
+        wonderFact:
+          'Las plataformas eligen qué video mostrarte midiendo cuántos segundos te detienes a mirar, no necesariamente si te hace bien.',
+        starterTopic: 'Atención y redes sociales',
+        starterQuestion: '¿Elegimos libremente lo que vemos en redes sociales o los algoritmos deciden por nosotros?',
+        modality: 'argumentativo',
+      },
+    ],
+  },
+  {
+    id: 'mente',
+    emoji: '🧠',
+    name: 'Mente y Convivencia',
+    tagline: 'Emociones, descanso, respeto y cómo pensamos juntos.',
+    accent: '#0284c7',
+    articles: [
+      {
+        title: 'El superpoder oculto de aburrirse un rato',
+        wonderFact:
+          'Cuando dejas el teléfono y te aburres unos minutos, el cerebro activa su «red por defecto», clave para imaginar ideas originales.',
+        starterTopic: 'Descanso mental y creatividad',
+        starterQuestion: '¿Por qué necesitamos momentos sin pantallas para que se nos ocurran mejores ideas?',
+        modality: 'expositivo',
+      },
+    ],
+  },
+  {
+    id: 'historias',
+    emoji: '📖',
+    name: 'Historias y Arte',
+    tagline: 'Libros, cine, pintura y por qué nos emocionan las historias.',
+    accent: '#d97706',
+    articles: [
+      {
+        title: '¿Por qué lloramos o reímos con personajes inventados?',
+        wonderFact:
+          'Leer ficción activa áreas del cerebro ligadas a la empatía: practicar ponerse en los zapatos de un personaje entrena entender a personas reales.',
+        starterTopic: 'El valor de leer historias y ver cine',
+        starterQuestion: '¿Para qué sirve leer novelas o ver películas si cuentan historias que no ocurrieron en la vida real?',
+        modality: 'critico',
+      },
+    ],
+  },
+];
 
 export function createSampleProject(): EssayProject {
   const today = new Date().toLocaleDateString('es-MX', {
@@ -19,6 +195,7 @@ export function createSampleProject(): EssayProject {
       instructor: 'Prof. Marco Vega',
       date: today,
       logic: 'deductivo',
+      modality: 'argumentativo',
       useApaBibliography: true,
     },
     etapa1: {
@@ -174,7 +351,12 @@ export function createSampleProject(): EssayProject {
   };
 }
 
-export function createBlankProject(): EssayProject {
+export function createBlankProject(
+  profile?: Partial<UserProfile>,
+  modality: EssayModality = 'argumentativo',
+  seedTopic = '',
+  seedQuestion = ''
+): EssayProject {
   const today = new Date().toLocaleDateString('es-MX', {
     year: 'numeric',
     month: 'long',
@@ -182,27 +364,28 @@ export function createBlankProject(): EssayProject {
   });
 
   return {
-    id: `essais-${Date.now()}`,
+    id: `essais-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
     updatedAt: new Date().toISOString(),
     meta: {
       title: '',
       subtitle: '',
-      author: '',
-      institution: '',
-      course: 'Lengua y Comunicación III',
-      instructor: '',
+      author: profile?.name?.trim() || '',
+      institution: profile?.institution?.trim() || '',
+      course: profile?.course?.trim() || 'Lengua y Comunicación III',
+      instructor: profile?.instructor?.trim() || '',
       date: today,
       logic: 'deductivo',
+      modality,
       useApaBibliography: true,
     },
     etapa1: {
-      generalTopic: '',
-      initialProblem: '',
+      generalTopic: seedTopic,
+      initialProblem: seedQuestion,
       whyItMatters: '',
     },
     etapa3: {
       reflectionAfterResearch: '',
-      refinedProblem: '',
+      refinedProblem: seedQuestion,
       personalPosture: '',
     },
     intro: {
@@ -245,5 +428,24 @@ export function createBlankProject(): EssayProject {
       spellingChecked: false,
       clearVoice: false,
     },
+  };
+}
+
+export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
+  const base = createBlankProject();
+  return {
+    ...base,
+    ...raw,
+    id: raw.id || base.id,
+    updatedAt: raw.updatedAt || base.updatedAt,
+    meta: { ...base.meta, ...(raw.meta ?? {}) },
+    etapa1: { ...base.etapa1, ...(raw.etapa1 ?? {}) },
+    etapa3: { ...base.etapa3, ...(raw.etapa3 ?? {}) },
+    intro: { ...base.intro, ...(raw.intro ?? {}) },
+    facets: Array.isArray(raw.facets) && raw.facets.length > 0 ? raw.facets : base.facets,
+    conclusion: { ...base.conclusion, ...(raw.conclusion ?? {}) },
+    sources: Array.isArray(raw.sources) ? raw.sources : [],
+    cards: Array.isArray(raw.cards) ? raw.cards : [],
+    reviewChecks: { ...base.reviewChecks, ...(raw.reviewChecks ?? {}) },
   };
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Lightbulb, Network, Sparkles, Workflow } from 'lucide-react';
-import { countWords, formatShortSourceBadge } from '../core/apa';
-import { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types';
+import { ArrowDown, ArrowUp, CheckCircle2, Lightbulb, Network, Plus, Sparkles, Workflow } from 'lucide-react';
+import { countWords, formatShortSourceBadge } from '../core/apa.ts';
+import type { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types.ts';
 
 interface LogicMirrorPanelProps {
   layout: 'stage' | 'sidebar';
@@ -9,6 +9,8 @@ interface LogicMirrorPanelProps {
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
   onJumpToStage: (stage: StageId, blockId?: string) => void;
+  onReorderFacets?: (fromIdx: number, toIdx: number) => void;
+  onAddFacetFromMap?: () => void;
 }
 
 const KIND_THEME: Record<FacetKind, { color: string; bg: string; label: string }> = {
@@ -30,6 +32,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
   diagnostics,
   focusedBlockId,
   onJumpToStage,
+  onReorderFacets,
+  onAddFacetFromMap,
 }) => {
   const [mapMode, setMapMode] = useState<'burbujas' | 'orden'>('burbujas');
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
@@ -226,24 +230,66 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           {project.facets.map((f, i) => {
             const th = KIND_THEME[f.kind];
             return (
-              <button
+              <div
                 key={f.id}
-                type="button"
                 className={`flow-step-btn ${focusedBlockId === f.id ? 'focused' : ''}`}
                 onClick={() => onJumpToStage(6, f.id)}
+                role="button"
+                tabIndex={0}
               >
                 <div className="row-between">
                   <span className="soft-tag" style={{ background: th.bg, color: th.color }}>
                     {th.label}
                   </span>
-                  <small>{countWords(f.content)} pal.</small>
+                  <div className="row-end">
+                    <small>{countWords(f.content)} pal.</small>
+                    {onReorderFacets && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-icon-glass"
+                          style={{ width: 22, height: 22 }}
+                          disabled={i === 0}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onReorderFacets(i, i - 1);
+                          }}
+                          title="Subir párrafo"
+                        >
+                          <ArrowUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-icon-glass"
+                          style={{ width: 22, height: 22 }}
+                          disabled={i === project.facets.length - 1}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onReorderFacets(i, i + 1);
+                          }}
+                          title="Bajar párrafo"
+                        >
+                          <ArrowDown size={11} />
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 <strong>
                   {i + 1}. {truncate(f.title, 44)}
                 </strong>
-              </button>
+              </div>
             );
           })}
+          {onAddFacetFromMap && (
+            <button
+              type="button"
+              className="btn-glass-pill sm full-w"
+              onClick={onAddFacetFromMap}
+            >
+              <Plus size={12} /> Añadir párrafo desde el mapa
+            </button>
+          )}
           <div className="flow-stem" />
           <div className="flow-pill-box">
             <small>🏁 Cierre</small>

@@ -4,15 +4,22 @@ import {
   BookmarkPlus,
   BookOpen,
   Compass,
+  Edit3,
   Layers,
+  Link2,
   Plus,
   Search,
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { LanguageFilter, searchCuratedAcademicSources } from '../core/academicSearch';
-import { formatShortSourceBadge } from '../core/apa';
-import { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types';
+import {
+  type CatalogMode,
+  type LanguageFilter,
+  lookupSourceByDoi,
+  searchCuratedAcademicSources,
+} from '../core/academicSearch.ts';
+import { formatShortSourceBadge } from '../core/apa.ts';
+import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
 
 interface ResearchPanelProps {
   layout: 'stage' | 'drawer';
@@ -24,6 +31,7 @@ interface ResearchPanelProps {
   onOpenReader: (source: AcademicSource) => void;
   onQuickCite?: (source: AcademicSource, style: 'narrativa' | 'parentetica') => void;
   onCreateCard: (card: Omit<StudioCard, 'id'>) => void;
+  onUpdateCard?: (card: StudioCard) => void;
   onInsertCardIntoActive?: (card: StudioCard) => void;
   onDeleteCard: (cardId: string) => void;
 }
@@ -38,24 +46,38 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   onOpenReader,
   onQuickCite,
   onCreateCard,
+  onUpdateCard,
   onInsertCardIntoActive,
   onDeleteCard,
 }) => {
   const [drawerTab, setDrawerTab] = useState<'fichas' | 'fuentes'>('fichas');
   const [sourceMode, setSourceMode] = useState<'indirecta' | 'directa'>('indirecta');
+  const [catalogMode, setCatalogMode] = useState<CatalogMode>('academico');
   const [query, setQuery] = useState('');
   const [lang, setLang] = useState<LanguageFilter>('es');
   const [results, setResults] = useState<AcademicSource[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Formulario amigable para fuente directa (experiencia, testimonio, entrevista, obra)
+  // Importar por DOI
+  const [showDoiBox, setShowDoiBox] = useState(false);
+  const [doiInput, setDoiInput] = useState('');
+  const [doiLoading, setDoiLoading] = useState(false);
+
+  // Filtro de fichas y edición inline
+  const [cardFilter, setCardFilter] = useState('');
+  const [editingCardId, setEditingCardId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editLocator, setEditLocator] = useState('');
+
+  // Fuente directa
   const [directKind, setDirectKind] = useState<'ejemplo' | 'vivencia' | 'intuicion'>('ejemplo');
   const [directTitle, setDirectTitle] = useState('');
   const [directContent, setDirectContent] = useState('');
   const [directGroup, setDirectGroup] = useState<FacetKind>('ejemplo_ilustrativo');
 
-  // Formulario rápido para libro impreso
+  // Libro impreso
   const [showBookForm, setShowBookForm] = useState(false);
   const [bookTitle, setBookTitle] = useState('');
   const [bookFamily, setBookFamily] = useState('');
@@ -73,12 +95,30 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const found = await searchCuratedAcademicSources(query, lang, true);
-      setResults(found.map((s) => ({ ...s, origin: 'indirecta' })));
+      const found = await searchCuratedAcademicSources(query, lang, true, catalogMode);
+      setResults(found);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No pudimos conectar con los catálogos abiertos.');
+      setError(err instanceof Error ? err.message : 'No pudimos conectar con los catálogos.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDoiImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!doiInput.trim()) return;
+    setDoiLoading(true);
+    setError(null);
+    try {
+      const src = await lookupSourceByDoi(doiInput);
+      onSaveSource(src);
+      setDoiInput('');
+      setShowDoiBox(false);
+      onOpenReader(src);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'No pudimos importar ese DOI.');
+    } finally {
+      setDoiLoading(false);
     }
   };
 
@@ -116,8 +156,74 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
     setShowBookForm(false);
   };
 
+  const startEditCard = (card: StudioCard) => {
+    setEditingCardId(card.id);
+    setEditTitle(card.title);
+    setEditContent(card.content);
+    setEditLocator(card.locator || '');
+  };
+
+  const saveEditCard = (card: StudioCard) => {
+    if (!onUpdateCard || !editContent.trim()) return;
+    onUpdateCard({
+      ...card,
+      title: editTitle.trim() || card.title,
+      content: editContent.trim(),
+      locator: editLocator.trim() || undefined,
+    });
+    setEditingCardId(null);
+  };
+
+  const filteredCards = cardFilter.trim()
+    ? cards.filter(
+        (c) =>
+          c.title.toLowerCase().includes(cardFilter.toLowerCase()) ||
+          c.content.toLowerCase().includes(cardFilter.toLowerCase())
+      )
+    : cards;
+
   const renderFichaCard = (card: StudioCard, allowInsert: boolean) => {
     const src = card.sourceId ? sourceMap.get(card.sourceId) : undefined;
+    const isEditing = editingCardId === card.id;
+
+    if (isEditing) {
+      return (
+        <div key={card.id} className="glass-inset-form">
+          <input
+            type="text"
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            placeholder="Título de la ficha"
+          />
+          <textarea
+            rows={3}
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+          />
+          {card.sourceId && (
+            <input
+              type="text"
+              value={editLocator}
+              onChange={(e) => setEditLocator(e.target.value)}
+              placeholder="Página o párrafo (ej. p. 14)"
+            />
+          )}
+          <div className="row-end">
+            <button type="button" className="btn-text" onClick={() => setEditingCardId(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-liquid-primary sm"
+              onClick={() => saveEditCard(card)}
+            >
+              Guardar cambios
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <article
         key={card.id}
@@ -136,7 +242,12 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 ? '❝ Frase exacta'
                 : '🌟 Fuente directa'}
           </span>
-          {src && <span className="apa-mini-chip">{formatShortSourceBadge(src)}</span>}
+          {src && (
+            <span className="apa-mini-chip">
+              {formatShortSourceBadge(src)}
+              {card.locator ? `, ${card.locator}` : ''}
+            </span>
+          )}
         </div>
         <h4>{card.title}</h4>
         <p className="mini-card-body">{card.content}</p>
@@ -160,6 +271,16 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               <BookOpen size={13} />
             </button>
           )}
+          {onUpdateCard && (
+            <button
+              type="button"
+              className="btn-icon-glass"
+              onClick={() => startEditCard(card)}
+              title="Editar ficha"
+            >
+              <Edit3 size={13} />
+            </button>
+          )}
           <button
             type="button"
             className="btn-icon-glass danger"
@@ -173,7 +294,6 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
     );
   };
 
-  // MODO PROTAGONISTA EN ETAPA II (Consulta de fuentes directas e indirectas)
   if (layout === 'stage') {
     return (
       <div className="stage2-grid">
@@ -184,7 +304,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               className={sourceMode === 'indirecta' ? 'seg-btn active' : 'seg-btn'}
               onClick={() => setSourceMode('indirecta')}
             >
-              <Search size={14} /> Fuentes indirectas (Artículos y libros)
+              <Search size={14} /> Fuentes indirectas (Artículos y enciclopedia)
             </button>
             <button
               type="button"
@@ -197,10 +317,63 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
 
           {sourceMode === 'indirecta' ? (
             <div className="stack-md">
+              <div className="row-between wrap-row">
+                <div className="lang-mini-group">
+                  <button
+                    type="button"
+                    className={catalogMode === 'academico' ? 'lang-chip active' : 'lang-chip'}
+                    onClick={() => setCatalogMode('academico')}
+                  >
+                    🎓 Artículos arbitrados
+                  </button>
+                  <button
+                    type="button"
+                    className={catalogMode === 'enciclopedia' ? 'lang-chip active' : 'lang-chip'}
+                    onClick={() => setCatalogMode('enciclopedia')}
+                  >
+                    🌐 Enciclopedia base
+                  </button>
+                  <button
+                    type="button"
+                    className={catalogMode === 'todo' ? 'lang-chip active' : 'lang-chip'}
+                    onClick={() => setCatalogMode('todo')}
+                  >
+                    ✨ Ambos
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn-glass-pill sm"
+                  onClick={() => setShowDoiBox((v) => !v)}
+                >
+                  <Link2 size={13} /> Pegar DOI
+                </button>
+              </div>
+
+              {showDoiBox && (
+                <form className="glass-inset-form" onSubmit={handleDoiImport}>
+                  <span className="mini-heading">Importar artículo directamente por su DOI</span>
+                  <div className="two-col-tight">
+                    <input
+                      type="text"
+                      placeholder="Ej. 10.1037/a0034857"
+                      value={doiInput}
+                      onChange={(e) => setDoiInput(e.target.value)}
+                    />
+                    <button type="submit" className="btn-liquid-primary sm" disabled={doiLoading}>
+                      {doiLoading ? 'Buscando...' : 'Importar'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
               <div className="context-tip-pill">
                 <Compass size={15} />
                 <span>
-                  <strong>Fuentes indirectas:</strong> Son artículos científicos, libros y revistas confiables donde expertos investigaron tu tema. Aquí solo aparecen fuentes verificadas en acceso abierto.
+                  {catalogMode === 'enciclopedia'
+                    ? 'Enciclopedia abierta: útil para entender un tema nuevo rápidamente. Respalda tus argumentos principales con artículos arbitrados.'
+                    : 'Catálogo académico abierto (OpenAlex + DOAJ + Crossref): solo artículos y libros reales verificados.'}
                 </span>
               </div>
 
@@ -239,7 +412,19 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                       <article key={item.id} className="glass-mini-card">
                         <div className="row-between">
                           <span className="apa-mini-chip">{formatShortSourceBadge(item)}</span>
-                          {item.pdfUrl && <span className="soft-tag tag-semilla_propia">Texto abierto</span>}
+                          <span
+                            className={
+                              item.sourceType === 'encyclopedia'
+                                ? 'soft-tag tag-cita_textual'
+                                : 'soft-tag tag-semilla_propia'
+                            }
+                          >
+                            {item.sourceType === 'encyclopedia'
+                              ? 'Enciclopedia'
+                              : item.pdfUrl
+                                ? 'PDF Abierto'
+                                : 'Acceso Abierto'}
+                          </span>
                         </div>
                         <h4>{item.title}</h4>
                         <span className="venue-sub">{item.venue}</span>
@@ -277,7 +462,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
 
               <div className="saved-books-bar">
                 <div className="row-between">
-                  <span className="mini-heading">Lecturas guardadas en tu proyecto ({sources.length})</span>
+                  <span className="mini-heading">Lecturas guardadas ({sources.length})</span>
                   <button
                     type="button"
                     className="btn-glass-pill sm"
@@ -372,13 +557,13 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               <div className="context-tip-pill mint">
                 <Sparkles size={15} />
                 <span>
-                  <strong>Fuentes directas:</strong> Son testimonios de primera mano: una entrevista que hiciste, una experiencia propia o un ejemplo real que observaste. ¡En un ensayo valen muchísimo!
+                  <strong>Fuentes directas:</strong> Testimonios, entrevistas, experiencias propias o ejemplos reales que observaste.
                 </span>
               </div>
 
               <div className="two-col-tight">
                 <label className="clean-field">
-                  <span>¿Qué tipo de fuente directa es?</span>
+                  <span>Tipo de fuente directa</span>
                   <select
                     value={directKind}
                     onChange={(e) => setDirectKind(e.target.value as 'ejemplo' | 'vivencia' | 'intuicion')}
@@ -437,25 +622,30 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               <h3 className="card-h3">Fichas guardadas ({cards.length})</h3>
             </div>
           </div>
-          <p className="muted-sm">
-            Cada ficha guarda una idea lista para organizar en la Etapa IV y usar con su cita APA sin esfuerzo al redactar.
-          </p>
 
-          {cards.length === 0 ? (
+          {cards.length > 2 && (
+            <input
+              type="search"
+              placeholder="Filtrar fichas..."
+              value={cardFilter}
+              onChange={(e) => setCardFilter(e.target.value)}
+            />
+          )}
+
+          {filteredCards.length === 0 ? (
             <div className="empty-glass-note">
-              Abre una lectura a la izquierda o registra un ejemplo real para crear tu primera ficha.
+              {cards.length === 0
+                ? 'Abre una lectura a la izquierda o registra un ejemplo real para crear tu primera ficha.'
+                : 'Ninguna ficha coincide con ese filtro.'}
             </div>
           ) : (
-            <div className="stack-sm">
-              {cards.map((c) => renderFichaCard(c, false))}
-            </div>
+            <div className="stack-sm">{filteredCards.map((c) => renderFichaCard(c, false))}</div>
           )}
         </aside>
       </div>
     );
   }
 
-  // MODO PANEL LATERAL PLEGABLE EN ETAPA VI (Composición)
   return (
     <aside className="glass-side-drawer">
       <div className="segmented-liquid compact">

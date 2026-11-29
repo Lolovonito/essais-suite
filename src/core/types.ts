@@ -1,4 +1,5 @@
 export type EssayLogic = 'deductivo' | 'inductivo';
+export type EssayModality = 'argumentativo' | 'expositivo' | 'critico';
 
 export type FacetKind =
   | 'juicio_propio'
@@ -11,6 +12,21 @@ export type SourceOrigin = 'indirecta' | 'directa';
 
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type MaturityLevel = 'pendiente' | 'en_curso' | 'solido';
+
+export type AuroraTheme = 'cielo' | 'menta' | 'lavanda' | 'nocturno';
+export type HubSection = 'inicio' | 'curiosidad' | 'guia' | 'ajustes';
+
+export interface UserProfile {
+  name: string;
+  institution: string;
+  course: string;
+  instructor: string;
+}
+
+export interface AppSettings {
+  theme: AuroraTheme;
+  fontScale: 'normal' | 'grande';
+}
 
 export interface AuthorName {
   given: string;
@@ -31,7 +47,7 @@ export interface AcademicSource {
   pdfUrl?: string;
   abstract?: string;
   language?: string;
-  sourceType: 'article' | 'book';
+  sourceType: 'article' | 'book' | 'encyclopedia';
   origin?: SourceOrigin;
 }
 
@@ -71,21 +87,19 @@ export interface EssayProject {
     instructor: string;
     date: string;
     logic: EssayLogic;
+    modality?: EssayModality;
     useApaBibliography: boolean;
   };
-  // Etapa I: Selección del tema o problema
   etapa1: {
     generalTopic: string;
     initialProblem: string;
     whyItMatters: string;
   };
-  // Etapa III: Reconsideración tras investigar en Etapa II
   etapa3: {
     reflectionAfterResearch: string;
     refinedProblem: string;
     personalPosture: string;
   };
-  // Etapas V y VI: Planeación y Composición (Inicio, Desarrollo, Cierre)
   intro: {
     planHook: string;
     content: string;
@@ -98,10 +112,8 @@ export interface EssayProject {
     content: string;
     citedSourceIds: string[];
   };
-  // Etapa II y IV: Fuentes (directas e indirectas) y Fichas organizadas
   sources: AcademicSource[];
   cards: StudioCard[];
-  // Etapa VII: Autoevaluación de revisión
   reviewChecks: {
     readAloud: boolean;
     spellingChecked: boolean;
@@ -120,6 +132,7 @@ export interface DiagnosticItem {
 
 export interface DiagnosticReport {
   ownVoicePercent: number;
+  readinessPercent: number;
   totalWords: number;
   quotedWords: number;
   usedSourceIds: string[];

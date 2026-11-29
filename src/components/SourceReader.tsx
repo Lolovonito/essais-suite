@@ -187,9 +187,11 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
 
             <div className="context-tip-pill mint">
               <span>
-                {cardKind === 'parafrasis'
-                  ? 'Explicar lo que entendiste con tus palabras (paráfrasis) hace que el ensayo suene a ti y evita copiar.'
-                  : 'Usa frase exacta solo cuando las palabras originales del autor sean muy importantes.'}
+                {source.sourceType === 'encyclopedia'
+                  ? 'Entrada enciclopédica: úsala para entender el panorama general del tema; respalda tus argumentos principales con artículos arbitrados.'
+                  : cardKind === 'parafrasis'
+                    ? 'Explicar lo que entendiste con tus palabras (paráfrasis) hace que el ensayo suene a ti y evita copiar.'
+                    : 'Usa frase exacta solo cuando las palabras originales del autor sean muy importantes.'}
               </span>
             </div>
 

@@ -1,5 +1,11 @@
-import { collectUsedSourceIds, countWords } from './apa';
-import { DiagnosticItem, DiagnosticReport, EssayProject, MaturityLevel, StageId } from './types';
+import { collectUsedSourceIds, countWords } from './apa.ts';
+import type {
+  DiagnosticItem,
+  DiagnosticReport,
+  EssayProject,
+  MaturityLevel,
+  StageId,
+} from './types.ts';
 
 export interface DiagnosticProvider {
   id: string;
@@ -19,7 +25,8 @@ export function evaluateEssayDiagnostics(
   const items: DiagnosticItem[] = [];
 
   const introWords = countWords(project.intro.content);
-  const devWords = project.facets.reduce((acc, f) => acc + countWords(f.content), 0);
+  const facetWordsList = project.facets.map((f) => countWords(f.content));
+  const devWords = facetWordsList.reduce((a, b) => a + b, 0);
   const concWords = countWords(project.conclusion.content);
   const totalWords = introWords + devWords + concWords;
 
@@ -39,7 +46,6 @@ export function evaluateEssayDiagnostics(
   const usedSourceIds = Array.from(usedSet);
   const unusedSourceIds = project.sources.filter((s) => !usedSet.has(s.id)).map((s) => s.id);
 
-  // Madurez progresiva para cada una de las 7 etapas (Lengua y Comunicación III)
   const s1: MaturityLevel =
     project.etapa1.generalTopic.trim() && project.etapa1.initialProblem.trim().length >= 12
       ? 'solido'
@@ -104,7 +110,15 @@ export function evaluateEssayDiagnostics(
     7: s7,
   };
 
-  // Consejos amigables y claros para jóvenes
+  const scoreMap: Record<MaturityLevel, number> = {
+    pendiente: 0,
+    en_curso: 0.5,
+    solido: 1,
+  };
+  const readinessPercent = Math.round(
+    (Object.values(stageMaturity).reduce((acc, m) => acc + scoreMap[m], 0) / 7) * 100
+  );
+
   const activeQuestion =
     project.etapa3.refinedProblem.trim() || project.etapa1.initialProblem.trim();
   if (!activeQuestion) {
@@ -170,8 +184,10 @@ export function evaluateEssayDiagnostics(
     });
   }
 
-  for (const facet of project.facets) {
-    if (facet.kind === 'digresion_reflexiva' && countWords(facet.content) > 0 && !facet.reconnectsToTheme) {
+  for (let i = 0; i < project.facets.length; i++) {
+    const facet = project.facets[i];
+    const w = facetWordsList[i];
+    if (facet.kind === 'digresion_reflexiva' && w > 0 && !facet.reconnectsToTheme) {
       items.push({
         id: `dig-${facet.id}`,
         severity: 'atencion',
@@ -179,6 +195,16 @@ export function evaluateEssayDiagnostics(
         blockId: facet.id,
         title: `Conecta «${facet.title}» de vuelta al tema`,
         message: 'Recuerda explicar al final cómo ese dato curioso responde a tu pregunta principal.',
+      });
+    }
+    if (devWords >= 120 && project.facets.length >= 2 && w > devWords * 0.7) {
+      items.push({
+        id: `balance-${facet.id}`,
+        severity: 'sugerencia',
+        stage: 6,
+        blockId: facet.id,
+        title: `Párrafo muy largo: «${facet.title}»`,
+        message: 'Este párrafo concentra más del 70% de tu desarrollo. Divídelo o fortalece los demás.',
       });
     }
   }
@@ -203,12 +229,42 @@ export function evaluateEssayDiagnostics(
     });
   }
 
+  const missingLocator = project.cards.filter(
+    (c) => c.kind === 'cita_textual' && !c.locator?.trim()
+  );
+  if (project.meta.useApaBibliography && missingLocator.length > 0) {
+    items.push({
+      id: 'missing-locator',
+      severity: 'sugerencia',
+      stage: 2,
+      title: 'Falta página en una frase exacta',
+      message: 'Cuando guardes una cita literal entre comillas, anota la página o párrafo (ej. p. 14).',
+    });
+  }
+
+  const usedSources = project.sources.filter((s) => usedSet.has(s.id));
+  if (
+    project.meta.useApaBibliography &&
+    usedSources.length > 0 &&
+    usedSources.every((s) => s.sourceType === 'encyclopedia')
+  ) {
+    items.push({
+      id: 'only-encyclopedia',
+      severity: 'sugerencia',
+      stage: 2,
+      title: 'Suma un artículo arbitrado a tu ensayo',
+      message:
+        'Las enciclopedias son geniales para empezar, pero tus argumentos lucen más fuertes con al menos un artículo científico o libro.',
+    });
+  }
+
   for (const provider of extraProviders) {
     items.push(...provider.evaluate(project));
   }
 
   return {
     ownVoicePercent,
+    readinessPercent,
     totalWords,
     quotedWords,
     usedSourceIds,

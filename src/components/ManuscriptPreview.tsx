@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { FileDown, Printer, UserPen } from 'lucide-react';
-import { formatApaReference, getSortedBibliography, isBlockQuote } from '../core/apa';
-import { exportProjectToWordApa7 } from '../core/exportApa';
-import { EssayProject } from '../core/types';
+import { FileDown, FileText, Printer, UserPen } from 'lucide-react';
+import { formatApaReference, getSortedBibliography, isBlockQuote } from '../core/apa.ts';
+import { exportProjectToDocxApa7, exportProjectToMarkdown } from '../core/exportApa.ts';
+import type { EssayProject } from '../core/types.ts';
 
 interface ManuscriptPreviewProps {
   project: EssayProject;
@@ -60,15 +60,22 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
           >
             <UserPen size={14} /> Datos de mi portada
           </button>
+          <button
+            type="button"
+            className="btn-glass-pill"
+            onClick={() => exportProjectToMarkdown(project)}
+          >
+            <FileText size={14} /> Markdown (.md)
+          </button>
           <button type="button" className="btn-glass-pill" onClick={() => window.print()}>
             <Printer size={14} /> Guardar PDF
           </button>
           <button
             type="button"
             className="btn-liquid-primary"
-            onClick={() => exportProjectToWordApa7(project)}
+            onClick={() => exportProjectToDocxApa7(project)}
           >
-            <FileDown size={15} /> Descargar Word (.doc)
+            <FileDown size={15} /> Descargar Word (.docx)
           </button>
         </div>
       </div>
