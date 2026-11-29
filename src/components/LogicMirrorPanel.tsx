@@ -1,0 +1,297 @@
+import React, { useState } from 'react';
+import { CheckCircle2, Lightbulb, Network, Sparkles, Workflow } from 'lucide-react';
+import { countWords, formatShortSourceBadge } from '../core/apa';
+import { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types';
+
+interface LogicMirrorPanelProps {
+  layout: 'stage' | 'sidebar';
+  project: EssayProject;
+  diagnostics: DiagnosticReport;
+  focusedBlockId: string | null;
+  onJumpToStage: (stage: StageId, blockId?: string) => void;
+}
+
+const KIND_THEME: Record<FacetKind, { color: string; bg: string; label: string }> = {
+  juicio_propio: { color: '#4f46e5', bg: 'rgba(99, 102, 241, 0.14)', label: '💭 Opinión' },
+  ejemplo_ilustrativo: { color: '#0d9488', bg: 'rgba(20, 184, 166, 0.15)', label: '🌟 Ejemplo' },
+  confrontacion_autores: { color: '#0284c7', bg: 'rgba(14, 165, 233, 0.15)', label: '📚 Lectura' },
+  digresion_reflexiva: { color: '#d97706', bg: 'rgba(245, 158, 11, 0.16)', label: '🧭 Curiosidad' },
+};
+
+function truncate(str: string, max: number): string {
+  const clean = str.trim();
+  if (!clean) return 'Sin escribir aún';
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
+  layout,
+  project,
+  diagnostics,
+  focusedBlockId,
+  onJumpToStage,
+}) => {
+  const [mapMode, setMapMode] = useState<'burbujas' | 'orden'>('burbujas');
+  const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
+  const cardMap = new Map(project.cards.map((c) => [c.id, c]));
+
+  const centralQuestion =
+    project.etapa3.refinedProblem.trim() ||
+    project.etapa1.initialProblem.trim() ||
+    'Tu gran pregunta';
+
+  // En Etapa IV mapeamos las fichas clasificadas; en Etapa VI mapeamos los párrafos reales del ensayo
+  const bubbleItems =
+    layout === 'stage'
+      ? project.cards.map((c) => ({
+          id: c.id,
+          title: c.title,
+          kind: c.group,
+          words: countWords(c.content),
+          badge: c.sourceId && sourceMap.get(c.sourceId) ? formatShortSourceBadge(sourceMap.get(c.sourceId)!) : undefined,
+          loose: false,
+        }))
+      : project.facets.map((f) => {
+          const srcIds = new Set<string>(f.citedSourceIds);
+          f.linkedCardIds.forEach((cid) => {
+            const c = cardMap.get(cid);
+            if (c?.sourceId) srcIds.add(c.sourceId);
+          });
+          const firstSrc = Array.from(srcIds)[0];
+          return {
+            id: f.id,
+            title: f.title,
+            kind: f.kind,
+            words: countWords(f.content),
+            badge: firstSrc && sourceMap.get(firstSrc) ? formatShortSourceBadge(sourceMap.get(firstSrc)!) : undefined,
+            loose: f.kind === 'digresion_reflexiva' && !f.reconnectsToTheme,
+          };
+        });
+
+  const cx = 185;
+  const cy = 158;
+  const radius = 94;
+  const count = Math.max(1, bubbleItems.length);
+
+  return (
+    <aside className={layout === 'stage' ? 'glass-card card-pad stack-md' : 'glass-side-drawer stack-md'}>
+      <div className="row-between">
+        <div>
+          <span className="kicker-chip">
+            {layout === 'stage' ? 'Organizador gráfico en vivo' : 'Espejo de tu lógica'}
+          </span>
+          <h3 className="card-h3">Mapa de tus ideas</h3>
+        </div>
+        {layout === 'sidebar' && (
+          <div className="segmented-liquid mini">
+            <button
+              type="button"
+              className={mapMode === 'burbujas' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setMapMode('burbujas')}
+            >
+              <Network size={13} /> Mapa
+            </button>
+            <button
+              type="button"
+              className={mapMode === 'orden' ? 'seg-btn active' : 'seg-btn'}
+              onClick={() => setMapMode('orden')}
+            >
+              <Workflow size={13} /> Flujo
+            </button>
+          </div>
+        )}
+      </div>
+
+      {mapMode === 'burbujas' || layout === 'stage' ? (
+        <div className="bubble-stage-glass">
+          <svg viewBox="0 0 370 296" className="bubbles-svg">
+            <defs>
+              <radialGradient id="glassCenterOrb" cx="40%" cy="35%" r="65%">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.98" />
+                <stop offset="100%" stopColor="#dbeafe" stopOpacity="0.88" />
+              </radialGradient>
+            </defs>
+
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radius}
+              fill="none"
+              stroke="rgba(59, 130, 246, 0.22)"
+              strokeDasharray="4 6"
+            />
+
+            {bubbleItems.map((item, i) => {
+              const angle = (2 * Math.PI * i) / count - Math.PI / 2;
+              const nx = cx + radius * Math.cos(angle);
+              const ny = cy + radius * Math.sin(angle);
+              const nodeR = Math.min(26, Math.max(17, 15 + Math.sqrt(item.words) * 0.9));
+              const theme = KIND_THEME[item.kind];
+              const isFocused = focusedBlockId === item.id;
+
+              const isTopHalf = ny < cy - 20;
+              const titleY = isTopHalf ? ny - nodeR - (item.badge ? 16 : 8) : ny + nodeR + 13;
+              const badgeY = isTopHalf ? ny - nodeR - 5 : ny + nodeR + 24;
+
+              return (
+                <g
+                  key={item.id}
+                  className="svg-bubble-node"
+                  onClick={() => layout === 'sidebar' && onJumpToStage(6, item.id)}
+                >
+                  <line
+                    x1={cx}
+                    y1={cy}
+                    x2={nx}
+                    y2={ny}
+                    stroke={item.loose ? '#f59e0b' : 'rgba(99, 102, 241, 0.35)'}
+                    strokeWidth={isFocused ? 3 : 2}
+                    strokeDasharray={item.loose ? '5 4' : undefined}
+                  />
+                  <circle
+                    cx={nx}
+                    cy={ny}
+                    r={nodeR}
+                    fill={theme.color}
+                    fillOpacity="0.88"
+                    stroke="#ffffff"
+                    strokeWidth={isFocused ? 3.5 : 2.2}
+                  />
+                  <text
+                    x={nx}
+                    y={ny + 4}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="11"
+                    fontWeight="700"
+                  >
+                    {i + 1}
+                  </text>
+                  <text
+                    x={nx}
+                    y={titleY}
+                    textAnchor="middle"
+                    fill="#1e293b"
+                    fontSize="9.5"
+                    fontWeight="600"
+                  >
+                    {truncate(item.title, 18)}
+                  </text>
+                  {item.badge && (
+                    <text
+                      x={nx}
+                      y={badgeY}
+                      textAnchor="middle"
+                      fill="#0284c7"
+                      fontSize="8.5"
+                      fontWeight="600"
+                    >
+                      📖 {item.badge}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            <g className="svg-bubble-node" onClick={() => onJumpToStage(3)}>
+              <circle
+                cx={cx}
+                cy={cy}
+                r={40}
+                fill="url(#glassCenterOrb)"
+                stroke="#3b82f6"
+                strokeWidth="2.5"
+              />
+              <text x={cx} y={cy - 4} textAnchor="middle" fill="#1d4ed8" fontSize="9.5" fontWeight="800">
+                TU PREGUNTA
+              </text>
+              <text x={cx} y={cy + 9} textAnchor="middle" fill="#475569" fontSize="8.5">
+                {truncate(centralQuestion, 15)}
+              </text>
+            </g>
+          </svg>
+          <p className="muted-xs center-text">
+            {layout === 'stage'
+              ? 'Cada ficha que clasifiques a la izquierda ilumina un ángulo de tu pregunta central.'
+              : 'Haz clic en una burbuja para saltar directo a ese párrafo.'}
+          </p>
+        </div>
+      ) : (
+        <div className="stack-xs">
+          <div className="flow-pill-box">
+            <small>🚀 Inicio</small>
+            <p>{truncate(centralQuestion, 72)}</p>
+          </div>
+          <div className="flow-stem" />
+          {project.facets.map((f, i) => {
+            const th = KIND_THEME[f.kind];
+            return (
+              <button
+                key={f.id}
+                type="button"
+                className={`flow-step-btn ${focusedBlockId === f.id ? 'focused' : ''}`}
+                onClick={() => onJumpToStage(6, f.id)}
+              >
+                <div className="row-between">
+                  <span className="soft-tag" style={{ background: th.bg, color: th.color }}>
+                    {th.label}
+                  </span>
+                  <small>{countWords(f.content)} pal.</small>
+                </div>
+                <strong>
+                  {i + 1}. {truncate(f.title, 44)}
+                </strong>
+              </button>
+            );
+          })}
+          <div className="flow-stem" />
+          <div className="flow-pill-box">
+            <small>🏁 Cierre</small>
+            <p>{truncate(project.conclusion.planSynthesis || 'Conclusión y apertura', 72)}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Termómetro de Voz Propia */}
+      <div className="voice-gauge-glass">
+        <div className="row-between">
+          <span className="voice-title">
+            <Sparkles size={14} /> Tu propia voz
+          </span>
+          <strong>{diagnostics.ownVoicePercent}%</strong>
+        </div>
+        <div className="liquid-bar-track">
+          <div
+            className="liquid-bar-fill"
+            style={{ width: `${diagnostics.ownVoicePercent}%` }}
+          />
+        </div>
+        <div className="row-between muted-xs">
+          <span>{diagnostics.totalWords} palabras</span>
+          <span>{diagnostics.usedSourceIds.length} cita(s) APA</span>
+        </div>
+      </div>
+
+      {/* Consejos breves de tu guía */}
+      <div className="stack-xs">
+        <span className="mini-heading">Consejos de tu guía</span>
+        {diagnostics.items.slice(0, 3).map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={`guide-tip-btn sev-${item.severity}`}
+            onClick={() => onJumpToStage(item.stage, item.blockId)}
+          >
+            <span className="guide-ico">
+              {item.severity === 'logro' ? <CheckCircle2 size={15} /> : <Lightbulb size={15} />}
+            </span>
+            <div>
+              <strong>{item.title}</strong>
+              <p>{item.message}</p>
+            </div>
+          </button>
+        ))}
+      </div>
+    </aside>
+  );
+};
