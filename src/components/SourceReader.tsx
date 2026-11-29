@@ -1,7 +1,22 @@
-import React, { useState } from 'react';
-import { BookOpen, ExternalLink, FileText, Highlighter, Plus, X } from 'lucide-react';
-import { countWords, formatApaReference, formatNarrativeCitation, isBlockQuote } from '../core/apa';
-import { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types';
+import React, { useEffect, useState } from 'react';
+import {
+  BookOpen,
+  ExternalLink,
+  FileText,
+  Highlighter,
+  PanelRight,
+  Plus,
+  ShieldAlert,
+  X,
+} from 'lucide-react';
+import {
+  analyzeEmbedCapability,
+  buildGoogleDocsPdfViewerUrl,
+  fetchWikipediaFullArticle,
+  isLikelyPdfUrl,
+} from '../core/academicSearch.ts';
+import { countWords, formatApaReference, formatNarrativeCitation, isBlockQuote } from '../core/apa.ts';
+import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
 
 interface SourceReaderProps {
   source: AcademicSource;
@@ -19,6 +34,12 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
   onQuickCite,
 }) => {
   const [viewTab, setViewTab] = useState<'lectura' | 'visor_web'>('lectura');
+  const [pdfEngine, setPdfEngine] = useState<'directo' | 'google'>('directo');
+  const [forceEmbed, setForceEmbed] = useState(false);
+
+  const [fullWikiText, setFullWikiText] = useState<string | null>(null);
+  const [loadingWiki, setLoadingWiki] = useState(false);
+
   const [cardKind, setCardKind] = useState<'parafrasis' | 'cita_textual'>('parafrasis');
   const [excerpt, setExcerpt] = useState('');
   const [content, setContent] = useState('');
@@ -29,7 +50,35 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
   const [savedNotice, setSavedNotice] = useState(false);
 
   const refParts = formatApaReference(source);
-  const embedTarget = source.pdfUrl || source.openAccessUrl;
+  const embedTarget = source.pdfUrl || source.openAccessUrl || source.doi;
+  const hasPdf = Boolean(source.pdfUrl || isLikelyPdfUrl(embedTarget));
+  const embedCapability = analyzeEmbedCapability(embedTarget, hasPdf);
+
+  useEffect(() => {
+    setForceEmbed(false);
+    setPdfEngine('directo');
+    setFullWikiText(null);
+    if (source.sourceType !== 'encyclopedia') return;
+
+    let active = true;
+    setLoadingWiki(true);
+    fetchWikipediaFullArticle(source.title, source.language || 'es')
+      .then((text) => {
+        if (active && text) setFullWikiText(text);
+      })
+      .finally(() => {
+        if (active) setLoadingWiki(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [source.id, source.title, source.language, source.sourceType]);
+
+  const openParallelWindow = (url: string) => {
+    const w = Math.min(920, Math.round(window.screen.availWidth * 0.52));
+    const h = Math.min(860, Math.round(window.screen.availHeight * 0.88));
+    window.open(url, 'essais_lectura_paralela', `popup=yes,width=${w},height=${h},left=30,top=40`);
+  };
 
   const handleCaptureSelection = () => {
     const sel = window.getSelection()?.toString().trim();
@@ -70,6 +119,203 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
 
   const quoteWords = countWords(content || excerpt);
 
+  const renderReadableText = () => {
+    const raw = fullWikiText || source.abstract;
+    if (!raw) {
+      return (
+        <p className="reader-abstract-lg">
+          Esta obra cuenta con metadatos académicos verificados listos para citar en APA 7. Usa la pestaña «Artículo completo» o «Abrir al lado» para consultar el texto íntegro.
+        </p>
+      );
+    }
+
+    return (
+      <div className="reader-sections-flow">
+        {raw
+          .split(/\n+/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line, idx) => {
+            const headingMatch = line.match(/^={2,4}\s*(.+?)\s*={2,4}$/);
+            if (headingMatch) {
+              return (
+                <h4 key={idx} className="reader-section-heading">
+                  {headingMatch[1]}
+                </h4>
+              );
+            }
+            return (
+              <p key={idx} className="reader-abstract-lg">
+                {line}
+              </p>
+            );
+          })}
+      </div>
+    );
+  };
+
+  const renderEmbeddedPane = () => {
+    if (!embedTarget) return null;
+
+    // Caso 1: PDF directo -> Visor PDF sin sandbox bloqueador + conmutador a Google Docs Viewer
+    if (embedCapability === 'pdf_direct' || (hasPdf && pdfEngine === 'google')) {
+      const iframeSrc =
+        pdfEngine === 'google' ? buildGoogleDocsPdfViewerUrl(embedTarget) : embedTarget;
+      return (
+        <div className="reader-embed-wrapper">
+          <div className="reader-embed-toolbar">
+            <div className="segmented-liquid mini">
+              <button
+                type="button"
+                className={pdfEngine === 'directo' ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setPdfEngine('directo')}
+              >
+                Visor PDF directo
+              </button>
+              <button
+                type="button"
+                className={pdfEngine === 'google' ? 'seg-btn active' : 'seg-btn'}
+                onClick={() => setPdfEngine('google')}
+              >
+                Visor alternativo
+              </button>
+            </div>
+            <div className="row-end">
+              <button
+                type="button"
+                className="btn-glass-pill sm"
+                onClick={() => openParallelWindow(embedTarget)}
+              >
+                <PanelRight size={13} /> Abrir al lado
+              </button>
+              <a
+                href={embedTarget}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-glass-pill sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <ExternalLink size={13} /> Nueva pestaña
+              </a>
+            </div>
+          </div>
+          <iframe
+            key={iframeSrc}
+            src={iframeSrc}
+            title={source.title}
+            className="reader-iframe-full"
+            referrerPolicy="no-referrer"
+          />
+        </div>
+      );
+    }
+
+    // Caso 2: Sitio editorial que bloquea iframes (X-Frame-Options / CSP / HTTP) -> Tarjeta limpia sin pantalla rota
+    if (embedCapability === 'blocked_by_publisher' && !forceEmbed) {
+      let hostLabel = embedTarget;
+      try {
+        hostLabel = new URL(embedTarget).hostname.replace(/^www\./, '');
+      } catch {
+        // conservar url
+      }
+      const isHttpOnly = embedTarget.startsWith('http://');
+
+      return (
+        <div className="reader-blocked-stage">
+          <div className="glass-mini-card reader-blocked-card stack-md">
+            <div className="reader-blocked-icon">
+              <ShieldAlert size={24} />
+            </div>
+            <div>
+              <span className="kicker-chip">Protección del sitio externo · {hostLabel}</span>
+              <h4 style={{ fontSize: '1.08rem', marginTop: 6 }}>
+                Esta revista pide abrirse en su propia ventana
+              </h4>
+              <p className="mini-card-body" style={{ marginTop: 6 }}>
+                {isHttpOnly
+                  ? 'El repositorio usa una dirección antigua (http://) que los navegadores bloquean dentro de un marco por seguridad.'
+                  : 'Por política de seguridad de la editorial (X-Frame-Options), el navegador no permite mostrar esta página incrustada aquí.'}{' '}
+                Ábrela justo al lado para leerla completa mientras creas tus fichas en Essais.
+              </p>
+            </div>
+
+            <div className="reader-blocked-actions">
+              <button
+                type="button"
+                className="btn-liquid-primary"
+                onClick={() => openParallelWindow(embedTarget)}
+              >
+                <PanelRight size={15} /> Abrir lectura en ventana paralela
+              </button>
+              <a
+                href={embedTarget}
+                target="_blank"
+                rel="noreferrer"
+                className="btn-glass-pill"
+                style={{ textDecoration: 'none' }}
+              >
+                <ExternalLink size={15} /> Abrir en nueva pestaña
+              </a>
+              {hasPdf && (
+                <button
+                  type="button"
+                  className="btn-glass-pill"
+                  onClick={() => setPdfEngine('google')}
+                >
+                  <FileText size={15} /> Ver PDF en visor alternativo
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="btn-text"
+              style={{ alignSelf: 'center', fontSize: '0.76rem' }}
+              onClick={() => setForceEmbed(true)}
+            >
+              Intentar mostrar dentro del marco de todos modos
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    // Caso 3: Sitio compatible o forzado manualmente -> iframe sin sandbox restrictivo + barra de rescate rápida
+    return (
+      <div className="reader-embed-wrapper">
+        <div className="reader-embed-toolbar">
+          <span className="muted-xs">
+            ¿La página rechazó la conexión? Ábrela al lado sin cerrar tu ficha:
+          </span>
+          <div className="row-end">
+            <button
+              type="button"
+              className="btn-glass-pill sm"
+              onClick={() => openParallelWindow(embedTarget)}
+            >
+              <PanelRight size={13} /> Ventana al lado
+            </button>
+            <a
+              href={embedTarget}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-glass-pill sm"
+              style={{ textDecoration: 'none' }}
+            >
+              <ExternalLink size={13} /> Nueva pestaña
+            </a>
+          </div>
+        </div>
+        <iframe
+          src={embedTarget}
+          title={source.title}
+          className="reader-iframe-full"
+          referrerPolicy="no-referrer"
+        />
+      </div>
+    );
+  };
+
   return (
     <div className="reader-backdrop" role="dialog" aria-modal="true" aria-label="Sala de lectura">
       <div className="reader-liquid-modal">
@@ -105,7 +351,10 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                 className={viewTab === 'lectura' ? 'seg-btn active' : 'seg-btn'}
                 onClick={() => setViewTab('lectura')}
               >
-                <BookOpen size={14} /> Texto para subrayar
+                <BookOpen size={14} />{' '}
+                {source.sourceType === 'encyclopedia'
+                  ? 'Artículo completo para subrayar'
+                  : 'Texto para subrayar'}
               </button>
               {embedTarget && (
                 <button
@@ -113,13 +362,18 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                   className={viewTab === 'visor_web' ? 'seg-btn active' : 'seg-btn'}
                   onClick={() => setViewTab('visor_web')}
                 >
-                  <FileText size={14} /> Artículo completo
+                  <FileText size={14} /> {hasPdf ? 'Visor PDF' : 'Fuente original'}
                 </button>
               )}
               {embedTarget && (
-                <a href={embedTarget} target="_blank" rel="noreferrer" className="ext-pill-link">
-                  Abrir enlace <ExternalLink size={12} />
-                </a>
+                <button
+                  type="button"
+                  className="ext-pill-link btn-text"
+                  onClick={() => openParallelWindow(embedTarget)}
+                  title="Abre el artículo en una ventana al lado de Essais"
+                >
+                  <PanelRight size={13} /> Abrir al lado
+                </button>
               )}
             </div>
 
@@ -132,14 +386,17 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                   </span>
                 </div>
 
-                <p className="reader-abstract-lg">
-                  {source.abstract ||
-                    'Esta obra cuenta con metadatos académicos listos para citarse en formato APA 7. Abre la pestaña «Artículo completo» si tiene acceso abierto.'}
-                </p>
+                {loadingWiki && (
+                  <div className="empty-glass-note">Cargando artículo completo de la enciclopedia...</div>
+                )}
+
+                {renderReadableText()}
 
                 {existingCards.length > 0 && (
                   <div className="stack-sm">
-                    <span className="mini-heading">Fichas ya guardadas de esta lectura ({existingCards.length})</span>
+                    <span className="mini-heading">
+                      Fichas ya guardadas de esta lectura ({existingCards.length})
+                    </span>
                     {existingCards.map((c) => (
                       <div key={c.id} className="glass-mini-card">
                         <strong>{c.title}</strong>
@@ -150,12 +407,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                 )}
               </div>
             ) : (
-              <iframe
-                src={embedTarget}
-                title={source.title}
-                className="reader-iframe-full"
-                sandbox="allow-scripts allow-same-origin allow-popups"
-              />
+              renderEmbeddedPane()
             )}
           </section>
 

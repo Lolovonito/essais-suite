@@ -3,6 +3,13 @@ import type { AcademicSource, AuthorName } from './types.ts';
 export type LanguageFilter = 'all' | 'es' | 'en';
 export type CatalogMode = 'academico' | 'enciclopedia' | 'todo';
 
+interface OpenAlexLocation {
+  landing_page_url?: string;
+  pdf_url?: string;
+  is_oa?: boolean;
+  source?: { display_name?: string };
+}
+
 interface OpenAlexWork {
   id: string;
   title?: string;
@@ -14,16 +21,9 @@ interface OpenAlexWork {
   authorships?: Array<{
     author?: { display_name?: string };
   }>;
-  primary_location?: {
-    landing_page_url?: string;
-    pdf_url?: string;
-    source?: { display_name?: string };
-  };
-  best_oa_location?: {
-    landing_page_url?: string;
-    pdf_url?: string;
-    source?: { display_name?: string };
-  };
+  primary_location?: OpenAlexLocation;
+  best_oa_location?: OpenAlexLocation;
+  locations?: OpenAlexLocation[];
   open_access?: {
     is_oa?: boolean;
     oa_url?: string;
@@ -35,6 +35,105 @@ interface OpenAlexWork {
     last_page?: string;
   };
   abstract_inverted_index?: Record<string, number[]>;
+}
+
+export type EmbedCapability = 'pdf_direct' | 'blocked_by_publisher' | 'try_embed';
+
+const FRAME_BLOCKED_HOSTS = [
+  'doi.org',
+  'springer.com',
+  'scielo.',
+  'redalyc.org',
+  'sciencedirect.com',
+  'elsevier.com',
+  'wiley.com',
+  'apa.org',
+  'tandfonline.com',
+  'nature.com',
+  'sagepub.com',
+  'oup.com',
+  'cambridge.org',
+  'researchgate.net',
+  'academia.edu',
+  'jstor.org',
+  'dialnet.unirioja.es',
+  'ncbi.nlm.nih.gov',
+  'frontiersin.org',
+  'mdpi.com',
+  'plos.org',
+  'doaj.org',
+  'ieee.org',
+  'acm.org',
+  'eric.ed.gov',
+  'taylorfrancis.com',
+];
+
+export function isLikelyPdfUrl(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    /\.pdf(\?|#|$)/i.test(lower) ||
+    lower.includes('/pdf/') ||
+    lower.includes('/bitstream/') ||
+    lower.includes('/bitstreams/') ||
+    lower.includes('arxiv.org/pdf')
+  );
+}
+
+export function analyzeEmbedCapability(url?: string, hasPdfHint = false): EmbedCapability {
+  if (!url) return 'blocked_by_publisher';
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+
+    // En páginas HTTPS, cualquier recurso HTTP es bloqueado por Mixed Content dentro de un iframe
+    if (parsed.protocol === 'http:') {
+      return 'blocked_by_publisher';
+    }
+
+    if (hasPdfHint || isLikelyPdfUrl(url)) {
+      return 'pdf_direct';
+    }
+
+    if (FRAME_BLOCKED_HOSTS.some((blocked) => host === blocked || host.includes(blocked))) {
+      return 'blocked_by_publisher';
+    }
+
+    return 'try_embed';
+  } catch {
+    return 'blocked_by_publisher';
+  }
+}
+
+export function buildGoogleDocsPdfViewerUrl(url: string): string {
+  return `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(url)}`;
+}
+
+export async function fetchWikipediaFullArticle(
+  title: string,
+  lang = 'es'
+): Promise<string | null> {
+  const wikiLang = lang === 'en' ? 'en' : 'es';
+  const params = new URLSearchParams({
+    action: 'query',
+    prop: 'extracts',
+    explaintext: '1',
+    redirects: '1',
+    titles: title,
+    format: 'json',
+    origin: '*',
+  });
+  try {
+    const res = await fetch(`https://${wikiLang}.wikipedia.org/w/api.php?${params.toString()}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      query?: { pages?: Record<string, { extract?: string }> };
+    };
+    const firstPage = Object.values(data.query?.pages ?? {})[0];
+    return firstPage?.extract?.trim() || null;
+  } catch {
+    return null;
+  }
 }
 
 function parseFullName(fullName: string): AuthorName {
@@ -106,12 +205,27 @@ async function searchOpenAlex(
           ? `${w.biblio.first_page}-${w.biblio.last_page}`
           : w.biblio?.first_page || undefined;
 
-      const pdfUrl = w.best_oa_location?.pdf_url || w.primary_location?.pdf_url || undefined;
+      const allLocations: OpenAlexLocation[] = [
+        ...(w.best_oa_location ? [w.best_oa_location] : []),
+        ...(w.primary_location ? [w.primary_location] : []),
+        ...(w.locations ?? []),
+      ];
+
+      const pdfCandidates = allLocations
+        .map((l) => l.pdf_url)
+        .filter((u): u is string => Boolean(u));
+      // Prioriza PDFs en HTTPS para evitar bloqueo por Mixed Content dentro del visor
+      const pdfUrl =
+        pdfCandidates.find((u) => u.startsWith('https://')) || pdfCandidates[0] || undefined;
+
+      const landingCandidates = [
+        ...allLocations.map((l) => l.landing_page_url),
+        w.open_access?.oa_url,
+        w.doi,
+      ].filter((u): u is string => Boolean(u));
       const oaUrl =
-        w.best_oa_location?.landing_page_url ||
-        w.open_access?.oa_url ||
-        w.primary_location?.landing_page_url ||
-        w.doi ||
+        landingCandidates.find((u) => u.startsWith('https://')) ||
+        landingCandidates[0] ||
         undefined;
 
       return {

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  analyzeEmbedCapability,
+  buildGoogleDocsPdfViewerUrl,
+  isLikelyPdfUrl,
+} from '../src/core/academicSearch.ts';
+import {
   formatApaReference,
   formatAuthorsInText,
   formatNarrativeCitation,
@@ -100,4 +105,13 @@ test('normalizeProject preserva proyectos parciales antiguos sin fallar', () => 
   const norm = normalizeProject({ meta: { title: 'Prueba' } as never });
   assert.equal(norm.meta.title, 'Prueba');
   assert.ok(norm.facets.length >= 1);
+});
+
+test('analyzeEmbedCapability clasifica PDFs, HTTP inseguro y editoriales que bloquean iframes', () => {
+  assert.equal(analyzeEmbedCapability('https://doi.org/10.1007/s00127-016-1179-6'), 'blocked_by_publisher');
+  assert.equal(analyzeEmbedCapability('https://www.scielo.org.mx/scielo.php?pid=123'), 'blocked_by_publisher');
+  assert.equal(analyzeEmbedCapability('http://repositorio.edu/articulo.pdf'), 'blocked_by_publisher');
+  assert.equal(analyzeEmbedCapability('https://gredos.usal.es/bitstream/10366/56630/1/doc.pdf'), 'pdf_direct');
+  assert.equal(isLikelyPdfUrl('https://arxiv.org/pdf/2401.00001'), true);
+  assert.ok(buildGoogleDocsPdfViewerUrl('https://example.org/a.pdf').includes('docs.google.com/gview'));
 });
