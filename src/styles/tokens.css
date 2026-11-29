@@ -1,0 +1,151 @@
+/* ==========================================================================
+   Essais — Design Tokens (Anti-Generic Craft · 60-30-10 Editorial Glass)
+   Única fuente de verdad para colores, espaciado, tipografía y superficies.
+   ========================================================================== */
+
+:root {
+  /* 60% BASE: Superficie mineral luminosa (sin brillos morados / AI glow) */
+  --bg-base: #f4f6f4;
+  --bg-base-tint: #eaeff0;
+  --bg-ambient-wash: radial-gradient(
+    ellipse 85% 60% at 15% 0%,
+    rgba(15, 92, 110, 0.065) 0%,
+    transparent 65%
+  ),
+  radial-gradient(
+    ellipse 70% 55% at 88% 100%,
+    rgba(180, 128, 62, 0.055) 0%,
+    transparent 62%
+  );
+
+  /* 30% SECUNDARIA: Cristal esmerilado nítido y superficies elevadas */
+  --bg-glass: rgba(255, 255, 255, 0.78);
+  --bg-glass-strong: rgba(255, 255, 255, 0.9);
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #edf1f0;
+  --border-subtle: rgba(18, 32, 41, 0.1);
+  --border-strong: rgba(18, 32, 41, 0.18);
+  --border-glass-edge: rgba(255, 255, 255, 0.88);
+
+  /* Tinta y contraste WCAG AA/AAA */
+  --ink-primary: #142029;
+  --ink-secondary: #3e4e59;
+  --ink-muted: #647580;
+
+  /* 10% ACENTO ÚNICO: Azul Petróleo Atlas (alto contraste, personalidad Encarta) */
+  --accent-primary: #0f5c6e;
+  --accent-primary-hover: #0b4756;
+  --accent-primary-soft: rgba(15, 92, 110, 0.1);
+  --accent-primary-border: rgba(15, 92, 110, 0.28);
+  --accent-on-primary: #ffffff;
+
+  /* Semánticos sobrios (solo para estados y roles funcionales del mapa) */
+  --status-success: #1e7a53;
+  --status-success-soft: rgba(30, 122, 83, 0.11);
+  --status-warning: #a65e0b;
+  --status-warning-soft: rgba(166, 94, 11, 0.12);
+  --status-danger: #b42334;
+  --status-danger-soft: rgba(180, 35, 52, 0.1);
+
+  /* Roles del Organizador Gráfico (armónicos con la paleta editorial) */
+  --node-opinion: #0f5c6e;
+  --node-opinion-soft: rgba(15, 92, 110, 0.12);
+  --node-example: #1e7a53;
+  --node-example-soft: rgba(30, 122, 83, 0.12);
+  --node-source: #2a4b7c;
+  --node-source-soft: rgba(42, 75, 124, 0.12);
+  --node-curiosity: #a65e0b;
+  --node-curiosity-soft: rgba(166, 94, 11, 0.13);
+
+  /* Sombras de cristal táctil (sin neones) */
+  --shadow-glass:
+    inset 0 1px 0 var(--border-glass-edge),
+    0 10px 28px rgba(20, 32, 41, 0.06),
+    0 1px 3px rgba(20, 32, 41, 0.04);
+  --shadow-card:
+    inset 0 1px 0 var(--border-glass-edge),
+    0 4px 12px rgba(20, 32, 41, 0.045);
+  --shadow-popover: 0 16px 38px rgba(20, 32, 41, 0.14);
+
+  /* Escala de Tipografía */
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-paper: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Escala fija de Espaciado (base 4px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* Radios */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* Movimiento con propósito */
+  --ease-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+}
+
+/* Atmósferas curadas (todas respetan 60-30-10 sin degradados genéricos) */
+.theme-menta {
+  --bg-base: #f2f7f5;
+  --bg-base-tint: #e4efeb;
+  --accent-primary: #146356;
+  --accent-primary-hover: #0e4b41;
+  --accent-primary-soft: rgba(20, 99, 86, 0.11);
+  --accent-primary-border: rgba(20, 99, 86, 0.28);
+}
+
+.theme-lavanda {
+  --bg-base: #f7f4ef;
+  --bg-base-tint: #eee8df;
+  --accent-primary: #8c3f26;
+  --accent-primary-hover: #6e301c;
+  --accent-primary-soft: rgba(140, 63, 38, 0.1);
+  --accent-primary-border: rgba(140, 63, 38, 0.28);
+}
+
+.theme-nocturno {
+  --bg-base: #10171c;
+  --bg-base-tint: #162028;
+  --bg-ambient-wash: radial-gradient(
+    ellipse 80% 55% at 18% 0%,
+    rgba(56, 163, 184, 0.11) 0%,
+    transparent 65%
+  );
+  --bg-glass: rgba(22, 33, 41, 0.8);
+  --bg-glass-strong: rgba(24, 36, 45, 0.92);
+  --bg-surface: #18242d;
+  --bg-surface-muted: #1f2e3a;
+  --border-subtle: rgba(214, 230, 240, 0.12);
+  --border-strong: rgba(214, 230, 240, 0.22);
+  --border-glass-edge: rgba(255, 255, 255, 0.08);
+  --ink-primary: #eef4f7;
+  --ink-secondary: #bccbd4;
+  --ink-muted: #889ca8;
+  --accent-primary: #39a5bc;
+  --accent-primary-hover: #4dbad1;
+  --accent-primary-soft: rgba(57, 165, 188, 0.16);
+  --accent-primary-border: rgba(57, 165, 188, 0.36);
+  --accent-on-primary: #09181d;
+  --shadow-glass:
+    inset 0 1px 0 var(--border-glass-edge),
+    0 12px 32px rgba(0, 0, 0, 0.35);
+  --shadow-card:
+    inset 0 1px 0 var(--border-glass-edge),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.scale-grande {
+  font-size: 16px;
+}

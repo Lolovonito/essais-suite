@@ -17,6 +17,7 @@ import {
 } from '../core/academicSearch.ts';
 import { countWords, formatApaReference, formatNarrativeCitation, isBlockQuote } from '../core/apa.ts';
 import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
+import { SkeletonList } from './ui/StateViews.tsx';
 
 interface SourceReaderProps {
   source: AcademicSource;
@@ -321,7 +322,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
       <div className="reader-liquid-modal">
         <header className="reader-liquid-header">
           <div>
-            <span className="kicker-chip">📖 Sala de Lectura Segura</span>
+            <span className="kicker-chip">Sala de Lectura Segura</span>
             <h3>{source.title}</h3>
             <p className="muted-xs">
               {refParts.authorsAndYear} {refParts.venueItalic && <em>{refParts.venueItalic}</em>}
@@ -387,7 +388,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                 </div>
 
                 {loadingWiki && (
-                  <div className="empty-glass-note">Cargando artículo completo de la enciclopedia...</div>
+                  <SkeletonList count={2} compact label="Cargando artículo completo" />
                 )}
 
                 {renderReadableText()}
@@ -423,7 +424,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                 className={cardKind === 'parafrasis' ? 'seg-btn active' : 'seg-btn'}
                 onClick={() => setCardKind('parafrasis')}
               >
-                ✨ Con mis palabras
+                Paráfrasis (con mis palabras)
               </button>
               <button
                 type="button"
@@ -433,7 +434,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                   if (excerpt && !content) setContent(`«${excerpt}»`);
                 }}
               >
-                ❝ Frase exacta
+                Cita textual (frase exacta)
               </button>
             </div>
 

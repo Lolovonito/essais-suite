@@ -49,7 +49,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
     <div className="stack-md">
       <div className="glass-card card-pad row-between wrap-row no-print">
         <div>
-          <span className="kicker-chip">📄 Formato escolar automático APA 7</span>
+          <span className="kicker-chip">Formato escolar automático APA 7</span>
           <h3 className="card-h3">Vista final lista para entregar</h3>
         </div>
         <div className="row-end wrap-row">

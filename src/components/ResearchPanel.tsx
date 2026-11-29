@@ -20,6 +20,7 @@ import {
 } from '../core/academicSearch.ts';
 import { formatShortSourceBadge } from '../core/apa.ts';
 import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
+import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
 
 interface ResearchPanelProps {
   layout: 'stage' | 'drawer';
@@ -89,11 +90,13 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   const usedSet = new Set(usedSourceIds);
   const sourceMap = new Map(sources.map((s) => [s.id, s]));
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const [searchedOnce, setSearchedOnce] = useState(false);
+
+  const runSearch = async () => {
     if (!query.trim()) return;
     setLoading(true);
     setError(null);
+    setSearchedOnce(true);
     try {
       const found = await searchCuratedAcademicSources(query, lang, true, catalogMode);
       setResults(found);
@@ -102,6 +105,11 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runSearch();
   };
 
   const handleDoiImport = async (e: React.FormEvent) => {
@@ -237,13 +245,13 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
         <div className="row-between">
           <span className={`soft-tag tag-${card.kind}`}>
             {card.kind === 'parafrasis'
-              ? '✨ Con mis palabras'
+              ? 'Paráfrasis'
               : card.kind === 'cita_textual'
-                ? '❝ Frase exacta'
-                : '🌟 Fuente directa'}
+                ? 'Cita textual'
+                : 'Fuente directa'}
           </span>
           {src && (
-            <span className="apa-mini-chip">
+            <span className="apa-mini-chip" title={`${formatShortSourceBadge(src)}${card.locator ? `, ${card.locator}` : ''}`}>
               {formatShortSourceBadge(src)}
               {card.locator ? `, ${card.locator}` : ''}
             </span>
@@ -258,7 +266,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               className="btn-glass-pill sm"
               onClick={() => onInsertCardIntoActive(card)}
             >
-              <Plus size={13} /> Usar en párrafo
+              <Plus size={13} /> Insertar
             </button>
           )}
           {src && (
@@ -324,21 +332,21 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                     className={catalogMode === 'academico' ? 'lang-chip active' : 'lang-chip'}
                     onClick={() => setCatalogMode('academico')}
                   >
-                    🎓 Artículos arbitrados
+                    Artículos arbitrados
                   </button>
                   <button
                     type="button"
                     className={catalogMode === 'enciclopedia' ? 'lang-chip active' : 'lang-chip'}
                     onClick={() => setCatalogMode('enciclopedia')}
                   >
-                    🌐 Enciclopedia base
+                    Enciclopedia base
                   </button>
                   <button
                     type="button"
                     className={catalogMode === 'todo' ? 'lang-chip active' : 'lang-chip'}
                     onClick={() => setCatalogMode('todo')}
                   >
-                    ✨ Ambos
+                    Todo el catálogo
                   </button>
                 </div>
 
@@ -402,9 +410,29 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 </button>
               </form>
 
-              {error && <div className="empty-glass-note error">{error}</div>}
+              {loading && <SkeletonList count={3} label="Buscando fuentes académicas" />}
+              {!loading && error && (
+                <ErrorState
+                  title="Error al consultar el catálogo"
+                  message={error}
+                  onRetry={runSearch}
+                  retryLabel="Reintentar búsqueda"
+                />
+              )}
+              {!loading && !error && searchedOnce && results.length === 0 && (
+                <EmptyState
+                  icon={<Search size={18} />}
+                  title="Sin resultados para esta consulta"
+                  description="Prueba con palabras clave más cortas o cambia el idioma a ES+EN."
+                  actionLabel="Cambiar a ES+EN y buscar"
+                  onAction={() => {
+                    setLang('all');
+                    setTimeout(() => runSearch(), 20);
+                  }}
+                />
+              )}
 
-              {results.length > 0 && (
+              {!loading && results.length > 0 && (
                 <div className="results-scroll-area">
                   {results.map((item) => {
                     const saved = savedIds.has(item.id);
@@ -568,9 +596,9 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                     value={directKind}
                     onChange={(e) => setDirectKind(e.target.value as 'ejemplo' | 'vivencia' | 'intuicion')}
                   >
-                    <option value="ejemplo">🌟 Ejemplo de la vida real</option>
-                    <option value="vivencia">💬 Testimonio / Entrevista / Vivencia</option>
-                    <option value="intuicion">🎬 Obra, libro o juego observado</option>
+                    <option value="ejemplo">Ejemplo de la vida real</option>
+                    <option value="vivencia">Testimonio, entrevista o vivencia</option>
+                    <option value="intuicion">Obra, libro o juego observado</option>
                   </select>
                 </label>
 
@@ -633,11 +661,20 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
           )}
 
           {filteredCards.length === 0 ? (
-            <div className="empty-glass-note">
-              {cards.length === 0
-                ? 'Abre una lectura a la izquierda o registra un ejemplo real para crear tu primera ficha.'
-                : 'Ninguna ficha coincide con ese filtro.'}
-            </div>
+            <EmptyState
+              icon={<Layers size={18} />}
+              title={cards.length === 0 ? 'Aún no tienes fichas' : 'Sin coincidencias'}
+              description={
+                cards.length === 0
+                  ? 'Abre una lectura a la izquierda o registra un ejemplo real para empezar tu fichero.'
+                  : 'Ninguna ficha coincide con tu búsqueda actual.'
+              }
+              actionLabel={cards.length === 0 ? 'Registrar ejemplo real' : 'Limpiar filtro'}
+              onAction={() => {
+                if (cards.length === 0) setSourceMode('directa');
+                else setCardFilter('');
+              }}
+            />
           ) : (
             <div className="stack-sm">{filteredCards.map((c) => renderFichaCard(c, false))}</div>
           )}
@@ -668,12 +705,14 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
       <div className="drawer-scroll-inner">
         {drawerTab === 'fichas' ? (
           cards.length === 0 ? (
-            <div className="empty-glass-note">
-              Aún no tienes fichas. Puedes crearlas en la Etapa II (Consulta de fuentes).
-            </div>
+            <EmptyState
+              icon={<Layers size={18} />}
+              title="Sin fichas todavía"
+              description="Crea tus fichas en la Etapa II (Fuentes) para arrastrarlas o insertarlas aquí."
+            />
           ) : (
             <div className="stack-sm">
-              <p className="muted-xs">Arrastra una ficha a un párrafo o pulsa «Usar en párrafo».</p>
+              <p className="muted-xs">Arrastra una ficha a un párrafo o pulsa «Insertar».</p>
               {cards.map((c) => renderFichaCard(c, true))}
             </div>
           )

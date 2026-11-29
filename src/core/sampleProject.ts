@@ -15,7 +15,6 @@ export interface CuriosityRealm {
   emoji: string;
   name: string;
   tagline: string;
-  accent: string;
   articles: Array<{
     title: string;
     wonderFact: string;
@@ -70,7 +69,6 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
     emoji: '🌿',
     name: 'Planeta Vivo',
     tagline: 'Naturaleza, agua, clima y los secretos de los seres vivos.',
-    accent: '#0d9488',
     articles: [
       {
         title: '¿Cómo se comunican los árboles bajo la tierra?',
@@ -95,7 +93,6 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
     emoji: '🤖',
     name: 'Futuro y Tecnología',
     tagline: 'Inteligencia artificial, inventos y cómo cambian nuestra vida.',
-    accent: '#2563eb',
     articles: [
       {
         title: '¿Ayuda o atajo? La IA en las tareas escolares',
@@ -120,7 +117,6 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
     emoji: '🎮',
     name: 'Cultura, Juegos y Redes',
     tagline: 'Videojuegos, redes sociales, música y amistad digital.',
-    accent: '#4f46e5',
     articles: [
       {
         title: 'Mundos virtuales como nuevos patios de recreo',
@@ -145,7 +141,6 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
     emoji: '🧠',
     name: 'Mente y Convivencia',
     tagline: 'Emociones, descanso, respeto y cómo pensamos juntos.',
-    accent: '#0284c7',
     articles: [
       {
         title: 'El superpoder oculto de aburrirse un rato',
@@ -162,7 +157,6 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
     emoji: '📖',
     name: 'Historias y Arte',
     tagline: 'Libros, cine, pintura y por qué nos emocionan las historias.',
-    accent: '#d97706',
     articles: [
       {
         title: '¿Por qué lloramos o reímos con personajes inventados?',

@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Feather,
+  FilePlus2,
   FolderOpen,
   Home,
   Plus,
@@ -27,9 +28,13 @@ import type {
   UserProfile,
 } from '../core/types.ts';
 import { ENCARTA_GUIDE_CARDS } from '../core/writingToolkit.ts';
+import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
 
 interface HomeHubProps {
   projects: EssayProject[];
+  loading: boolean;
+  loadError: string | null;
+  onRetryLoad: () => void;
   activeProjectId: string;
   profile: UserProfile;
   settings: AppSettings;
@@ -48,15 +53,18 @@ interface HomeHubProps {
   onUpdateSettings: (settings: AppSettings) => void;
 }
 
-const THEME_OPTIONS: Array<{ id: AuroraTheme; label: string; swatch: string }> = [
-  { id: 'cielo', label: 'Cielo Aurora', swatch: 'linear-gradient(135deg, #93c5fd, #c4b5fd)' },
-  { id: 'menta', label: 'Menta Sereno', swatch: 'linear-gradient(135deg, #99f6e4, #bae6fd)' },
-  { id: 'lavanda', label: 'Lavanda Dulce', swatch: 'linear-gradient(135deg, #ddd6fe, #fbcfe8)' },
-  { id: 'nocturno', label: 'Noche Cristalina', swatch: 'linear-gradient(135deg, #1e293b, #312e81)' },
+const THEME_OPTIONS: Array<{ id: AuroraTheme; label: string; desc: string }> = [
+  { id: 'cielo', label: 'Papel Mineral', desc: 'Claro con acento azul petróleo' },
+  { id: 'menta', label: 'Atlas Menta', desc: 'Fresco con acento verde bosque' },
+  { id: 'lavanda', label: 'Arena Editorial', desc: 'Cálido con acento terracota' },
+  { id: 'nocturno', label: 'Estudio Nocturno', desc: 'Oscuro suave de bajo brillo' },
 ];
 
 export const HomeHub: React.FC<HomeHubProps> = ({
   projects,
+  loading,
+  loadError,
+  onRetryLoad,
   activeProjectId,
   profile,
   settings,
@@ -94,17 +102,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     setShowNewModal(false);
   };
 
+  const firstName = profile.name.trim().split(' ')[0];
+
   return (
     <div className="hub-shell">
       <header className="liquid-dock-wrap">
         <div className="liquid-topbar">
           <div className="brand-pill">
             <div className="brand-gem">
-              <Feather size={16} />
+              <Feather size={16} strokeWidth={1.8} />
             </div>
             <div>
-              <strong>Essais</strong>
-              <span>Tu estudio de ensayos</span>
+              <strong className="brand-name">Essais</strong>
+              <span>Estudio de ensayos</span>
             </div>
           </div>
 
@@ -114,28 +124,28 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               className={`stage-pill ${section === 'inicio' ? 'active' : ''}`}
               onClick={() => setSection('inicio')}
             >
-              <Home size={14} /> Inicio y Proyectos
+              <Home size={14} /> Proyectos
             </button>
             <button
               type="button"
               className={`stage-pill ${section === 'curiosidad' ? 'active' : ''}`}
               onClick={() => setSection('curiosidad')}
             >
-              <Compass size={14} /> Rincón de la Curiosidad
+              <Compass size={14} /> Curiosidad
             </button>
             <button
               type="button"
               className={`stage-pill ${section === 'guia' ? 'active' : ''}`}
               onClick={() => setSection('guia')}
             >
-              <BookOpen size={14} /> Guía del Ensayista
+              <BookOpen size={14} /> Guía
             </button>
             <button
               type="button"
               className={`stage-pill ${section === 'ajustes' ? 'active' : ''}`}
               onClick={() => setSection('ajustes')}
             >
-              <Settings size={14} /> Mi Perfil
+              <Settings size={14} /> Perfil
             </button>
           </nav>
 
@@ -146,7 +156,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 className="btn-liquid-primary sm"
                 onClick={() => onOpenProject(latestProject.id)}
               >
-                Continuar ensayo <ArrowRight size={14} />
+                Continuar <ArrowRight size={14} />
               </button>
             )}
           </div>
@@ -156,170 +166,208 @@ export const HomeHub: React.FC<HomeHubProps> = ({
       <main className="stage-canvas centered-stage">
         {section === 'inicio' && (
           <div className="stack-lg">
-            {/* Banner de Bienvenida estilo Mi Primera Encarta */}
-            <section className="glass-card hub-welcome-hero">
-              <div className="hub-welcome-copy">
-                <span className="kicker-chip">✨ Bienvenido a tu cabina de pensamiento</span>
-                <h1>
-                  {profile.name.trim()
-                    ? `¡Hola, ${profile.name.trim().split(' ')[0]}! ¿Qué idea vamos a explorar hoy?`
-                    : '¡Hola! Explora, investiga y escribe ensayos con tu propia voz'}
-                </h1>
-                <p>
-                  Inspirado en <em>Mi Primera Encarta</em>: un espacio seguro, visual y sin distracciones para aprender a investigar y argumentar en 7 pasos claros.
-                </p>
-                <div className="row-start wrap-row" style={{ marginTop: 14 }}>
-                  <button
-                    type="button"
-                    className="btn-liquid-primary"
-                    onClick={() => setShowNewModal(true)}
-                  >
-                    <Plus size={16} /> Crear nuevo ensayo
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-glass-pill"
-                    onClick={() => setSection('curiosidad')}
-                  >
-                    <Compass size={15} /> Explorar temas en el Rincón de la Curiosidad
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-glass-pill"
-                    onClick={() => importFileRef.current?.click()}
-                  >
-                    <FolderOpen size={15} /> Abrir archivo .essais
-                  </button>
-                  <input
-                    ref={importFileRef}
-                    type="file"
-                    accept=".json"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) onImportProjectFile(f);
-                      e.target.value = '';
-                    }}
-                  />
+            {/* Bento Editorial Asimétrico (60-30-10) */}
+            <section className="hub-bento-grid">
+              <div className="glass-card hub-welcome-hero">
+                <div className="hub-welcome-copy">
+                  <span className="kicker-chip">Estudio guiado · 7 etapas</span>
+                  <h1 className="display-heading">
+                    {firstName
+                      ? `Hola, ${firstName}. ¿Qué pregunta vamos a investigar hoy?`
+                      : 'Investiga fuentes reales y escribe ensayos con tu propia voz.'}
+                  </h1>
+                  <p>
+                    Elige una duda que te importe, consulta artículos verificados en acceso abierto y organiza tus argumentos en un mapa vivo con citas APA 7 automáticas.
+                  </p>
+                  <div className="row-start wrap-row hub-cta-row">
+                    <button
+                      type="button"
+                      className="btn-liquid-primary"
+                      onClick={() => setShowNewModal(true)}
+                    >
+                      <Plus size={16} /> Nuevo ensayo
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-glass-pill"
+                      onClick={() => setSection('curiosidad')}
+                    >
+                      <Compass size={15} /> Explorar temas
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-glass-pill"
+                      onClick={() => importFileRef.current?.click()}
+                    >
+                      <FolderOpen size={15} /> Abrir .essais
+                    </button>
+                    <input
+                      ref={importFileRef}
+                      type="file"
+                      accept=".json"
+                      className="sr-hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) onImportProjectFile(f);
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-              <div className="hub-encarta-orb" aria-hidden="true">
-                <span>🪶</span>
-              </div>
+
+              <aside className="glass-card hub-side-spotlight">
+                <span className="kicker-chip">Chispa de hoy</span>
+                <h2 className="spotlight-title">{CURIOSITY_REALMS[0].articles[0].title}</h2>
+                <p className="muted-sm">{CURIOSITY_REALMS[0].articles[0].wonderFact}</p>
+                <button
+                  type="button"
+                  className="btn-glass-pill sm"
+                  onClick={() =>
+                    onCreateProject({
+                      title: '',
+                      modality: CURIOSITY_REALMS[0].articles[0].modality,
+                      topic: CURIOSITY_REALMS[0].articles[0].starterTopic,
+                      question: CURIOSITY_REALMS[0].articles[0].starterQuestion,
+                    })
+                  }
+                >
+                  Ensayar sobre esto <ArrowRight size={13} />
+                </button>
+              </aside>
             </section>
 
-            {/* Galería de Proyectos Guardados */}
+            {/* Galería de Proyectos con los 4 Estados Explícitos */}
             <section className="stack-md">
               <div className="row-between">
                 <div>
-                  <span className="kicker-chip">Biblioteca local</span>
-                  <h2 className="card-h3">Mis ensayos guardados ({projects.length})</h2>
+                  <span className="kicker-chip">Estantería local</span>
+                  <h2 className="card-h3">
+                    Mis ensayos <span className="mono-num muted-count">({projects.length})</span>
+                  </h2>
                 </div>
               </div>
 
-              <div className="projects-gallery-grid">
-                {projects.map((proj) => {
-                  const diag = evaluateEssayDiagnostics(proj);
-                  const dateLabel = new Date(proj.updatedAt).toLocaleDateString('es-MX', {
-                    day: 'numeric',
-                    month: 'short',
-                  });
-                  return (
-                    <article key={proj.id} className="glass-card project-tile">
-                      <div className="row-between">
-                        <span className="soft-tag tag-parafrasis">
-                          {proj.meta.modality === 'expositivo'
-                            ? '🔬 Expositivo'
-                            : proj.meta.modality === 'critico'
-                              ? '🎬 Crítico'
-                              : '⚖️ Argumentativo'}
-                        </span>
-                        <span className="muted-xs">{dateLabel}</span>
-                      </div>
-
-                      <h3 className="project-tile-title">
-                        {proj.meta.title.trim() || 'Ensayo sin título'}
-                      </h3>
-                      <p className="project-tile-question">
-                        {proj.etapa3.refinedProblem ||
-                          proj.etapa1.initialProblem ||
-                          'Empieza eligiendo tu pregunta guía en la Etapa I.'}
-                      </p>
-
-                      <div className="stack-xs">
-                        <div className="row-between muted-xs">
-                          <span>Avance en 7 etapas</span>
-                          <strong>{diag.readinessPercent}%</strong>
+              {loading ? (
+                <SkeletonList count={2} label="Cargando tus ensayos guardados" />
+              ) : loadError ? (
+                <ErrorState
+                  title="No pudimos leer tu biblioteca local"
+                  message={loadError}
+                  onRetry={onRetryLoad}
+                />
+              ) : projects.length === 0 ? (
+                <EmptyState
+                  icon={<FilePlus2 size={20} />}
+                  title="Todavía no tienes ensayos guardados"
+                  description="Crea tu primer proyecto desde cero o elige una plantilla guiada para comenzar."
+                  actionLabel="Crear primer ensayo"
+                  onAction={() => setShowNewModal(true)}
+                />
+              ) : (
+                <div className="projects-gallery-grid">
+                  {projects.map((proj) => {
+                    const diag = evaluateEssayDiagnostics(proj);
+                    const dateLabel = new Date(proj.updatedAt).toLocaleDateString('es-MX', {
+                      day: 'numeric',
+                      month: 'short',
+                    });
+                    return (
+                      <article key={proj.id} className="glass-card project-tile">
+                        <div className="row-between">
+                          <span className="soft-tag tag-parafrasis">
+                            {proj.meta.modality === 'expositivo'
+                              ? 'Expositivo'
+                              : proj.meta.modality === 'critico'
+                                ? 'Crítico'
+                                : 'Argumentativo'}
+                          </span>
+                          <span className="muted-xs mono-num">{dateLabel}</span>
                         </div>
-                        <div className="liquid-bar-track">
-                          <div
-                            className="liquid-bar-fill"
-                            style={{ width: `${diag.readinessPercent}%` }}
-                          />
-                        </div>
-                        <div className="row-between muted-xs">
-                          <span>{diag.totalWords} palabras</span>
-                          <span>{proj.sources.length} lectura(s)</span>
-                        </div>
-                      </div>
 
-                      <div className="row-between" style={{ marginTop: 6 }}>
-                        <button
-                          type="button"
-                          className="btn-liquid-primary sm"
-                          onClick={() => onOpenProject(proj.id)}
-                        >
-                          Abrir estudio <ArrowRight size={13} />
-                        </button>
-                        <div className="row-end">
+                        <h3 className="project-tile-title">
+                          {proj.meta.title.trim() || 'Ensayo sin título'}
+                        </h3>
+                        <p className="project-tile-question">
+                          {proj.etapa3.refinedProblem ||
+                            proj.etapa1.initialProblem ||
+                            'Elige tu pregunta guía en la Etapa I.'}
+                        </p>
+
+                        <div className="stack-xs">
+                          <div className="row-between muted-xs">
+                            <span>Progreso (7 etapas)</span>
+                            <strong className="mono-num">{diag.readinessPercent}%</strong>
+                          </div>
+                          <div className="liquid-bar-track">
+                            <div
+                              className="liquid-bar-fill"
+                              style={{ width: `${diag.readinessPercent}%` }}
+                            />
+                          </div>
+                          <div className="row-between muted-xs mono-num">
+                            <span>{diag.totalWords} pal.</span>
+                            <span>{proj.sources.length} fuente(s)</span>
+                          </div>
+                        </div>
+
+                        <div className="row-between project-tile-footer">
                           <button
                             type="button"
-                            className="btn-icon-glass"
-                            onClick={() => onDuplicateProject(proj)}
-                            title="Duplicar ensayo"
+                            className="btn-liquid-primary sm"
+                            onClick={() => onOpenProject(proj.id)}
                           >
-                            <Copy size={13} />
+                            Abrir estudio <ArrowRight size={13} />
                           </button>
-                          <button
-                            type="button"
-                            className="btn-icon-glass"
-                            onClick={() => exportProjectJson(proj)}
-                            title="Exportar archivo .essais.json"
-                          >
-                            <Download size={13} />
-                          </button>
-                          {projects.length > 1 && (
+                          <div className="row-end">
                             <button
                               type="button"
-                              className="btn-icon-glass danger"
-                              onClick={() => {
-                                if (confirm(`¿Eliminar "${proj.meta.title || 'este ensayo'}"?`)) {
-                                  onDeleteProject(proj.id);
-                                }
-                              }}
-                              title="Eliminar ensayo"
+                              className="btn-icon-glass"
+                              onClick={() => onDuplicateProject(proj)}
+                              title="Duplicar ensayo"
                             >
-                              <Trash2 size={13} />
+                              <Copy size={13} />
                             </button>
-                          )}
+                            <button
+                              type="button"
+                              className="btn-icon-glass"
+                              onClick={() => exportProjectJson(proj)}
+                              title="Exportar .essais.json"
+                            >
+                              <Download size={13} />
+                            </button>
+                            {projects.length > 1 && (
+                              <button
+                                type="button"
+                                className="btn-icon-glass danger"
+                                onClick={() => {
+                                  if (confirm(`¿Eliminar "${proj.meta.title || 'este ensayo'}"?`)) {
+                                    onDeleteProject(proj.id);
+                                  }
+                                }}
+                                title="Eliminar ensayo"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </section>
           </div>
         )}
 
-        {/* RINCÓN DE LA CURIOSIDAD (ADN Mi Primera Encarta) */}
         {section === 'curiosidad' && (
           <div className="stack-lg">
             <div className="glass-card card-pad stack-sm">
-              <span className="kicker-chip">🌍 Inspirado en Mi Primera Encarta</span>
-              <h2 className="card-h3">Rincón de la Curiosidad: elige un mundo y descubre una pregunta</h2>
+              <span className="kicker-chip">Atlas de exploración</span>
+              <h2 className="display-sub">Rincón de la Curiosidad</h2>
               <p className="muted-sm">
-                Explora temas fascinantes. Si alguno despierta tu curiosidad, conviértelo en un nuevo ensayo con un solo clic.
+                Selecciona una temática y convierte cualquiera de estas preguntas en el punto de partida de tu próximo ensayo.
               </p>
 
               <div className="realms-tabs-row">
@@ -340,18 +388,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               {activeRealm.articles.map((art) => (
                 <article key={art.title} className="glass-card card-pad stack-md">
                   <div>
-                    <span className="soft-tag tag-semilla_propia">
-                      {activeRealm.emoji} {activeRealm.name}
-                    </span>
-                    <h3 className="card-h3" style={{ marginTop: 8 }}>
-                      {art.title}
-                    </h3>
+                    <span className="soft-tag tag-semilla_propia">{activeRealm.name}</span>
+                    <h3 className="card-h3 mt-2">{art.title}</h3>
                   </div>
                   <p className="mini-card-body">{art.wonderFact}</p>
                   <div className="context-tip-pill">
                     <Sparkles size={15} />
                     <span>
-                      <strong>Pregunta para tu ensayo:</strong> {art.starterQuestion}
+                      <strong>Pregunta detonadora:</strong> {art.starterQuestion}
                     </span>
                   </div>
                   <button
@@ -366,7 +410,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       })
                     }
                   >
-                    Investigar y ensayar este tema <ArrowRight size={15} />
+                    Investigar este tema <ArrowRight size={15} />
                   </button>
                 </article>
               ))}
@@ -374,14 +418,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
         )}
 
-        {/* GUÍA INTERACTIVA DEL ENSAYISTA */}
         {section === 'guia' && (
           <div className="stack-lg">
             <div className="glass-card card-pad">
-              <span className="kicker-chip">🧭 Aprende sin enredos</span>
-              <h2 className="card-h3">Guía rápida del joven ensayista</h2>
+              <span className="kicker-chip">Referencia rápida</span>
+              <h2 className="display-sub">Guía del joven ensayista</h2>
               <p className="muted-sm">
-                Todo lo que necesitas saber para entender qué es un ensayo y cómo aprovechar las 7 etapas de Lengua y Comunicación III.
+                Principios esenciales del género ensayístico y de las 7 etapas de Lengua y Comunicación III, explicados sin rodeos.
               </p>
             </div>
 
@@ -389,7 +432,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               {ENCARTA_GUIDE_CARDS.map((card) => (
                 <article key={card.id} className="glass-card card-pad stack-sm">
                   <div className="row-start">
-                    <span style={{ fontSize: '1.6rem' }}>{card.emoji}</span>
+                    <span className="guide-emoji-badge">{card.emoji}</span>
                     <div>
                       <span className="kicker-chip">{card.badge}</span>
                       <h3 className="card-h3">{card.title}</h3>
@@ -407,21 +450,20 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
         )}
 
-        {/* MI PERFIL Y AJUSTES */}
         {section === 'ajustes' && (
           <div className="stack-lg">
             <div className="two-col-spacious">
               <div className="glass-card card-pad stack-md">
                 <div>
-                  <span className="kicker-chip">🎓 Datos escolares</span>
-                  <h2 className="card-h3">Tu perfil para portadas APA 7</h2>
+                  <span className="kicker-chip">Datos de portada APA 7</span>
+                  <h2 className="card-h3">Tu perfil escolar</h2>
                   <p className="muted-sm">
-                    Cada ensayo nuevo se llenará automáticamente con estos datos.
+                    Cada ensayo nuevo tomará automáticamente estos datos para tu portada.
                   </p>
                 </div>
 
                 <label className="clean-field">
-                  <span>Tu nombre completo</span>
+                  <span>Nombre completo</span>
                   <input
                     type="text"
                     placeholder="Ej. Sofía Ramírez"
@@ -431,7 +473,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 </label>
 
                 <label className="clean-field">
-                  <span>Escuela / Preparatoria</span>
+                  <span>Escuela o preparatoria</span>
                   <input
                     type="text"
                     placeholder="Ej. Preparatoria Horizonte"
@@ -450,7 +492,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     />
                   </label>
                   <label className="clean-field">
-                    <span>Profesor/a</span>
+                    <span>Docente</span>
                     <input
                       type="text"
                       placeholder="Ej. Prof. Marco Vega"
@@ -463,8 +505,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
               <div className="glass-card card-pad stack-md">
                 <div>
-                  <span className="kicker-chip">🎨 Atmósfera Liquid Glass</span>
-                  <h2 className="card-h3">Personaliza tu estudio</h2>
+                  <span className="kicker-chip">Ambiente y lectura</span>
+                  <h2 className="card-h3">Personaliza el estudio</h2>
                 </div>
 
                 <div className="two-col-tight">
@@ -475,17 +517,17 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       className={`style-choice-card ${settings.theme === t.id ? 'selected' : ''}`}
                       onClick={() => onUpdateSettings({ ...settings, theme: t.id })}
                     >
-                      <span
-                        className="theme-swatch-dot"
-                        style={{ background: t.swatch }}
-                      />
-                      <strong>{t.label}</strong>
+                      <span className={`theme-swatch-dot swatch-${t.id}`} />
+                      <div>
+                        <strong>{t.label}</strong>
+                        <p>{t.desc}</p>
+                      </div>
                     </button>
                   ))}
                 </div>
 
                 <div className="row-between">
-                  <span className="mini-heading">Tamaño del texto al leer y escribir</span>
+                  <span className="mini-heading">Escala tipográfica</span>
                   <div className="segmented-liquid mini">
                     <button
                       type="button"
@@ -505,27 +547,27 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 </div>
 
                 <div className="saved-books-bar">
-                  <span className="mini-heading">Copia de seguridad de tu biblioteca</span>
+                  <span className="mini-heading">Copia de seguridad local</span>
                   <div className="row-start wrap-row">
                     <button
                       type="button"
                       className="btn-glass-pill sm"
                       onClick={() => exportFullBackupJson(projects, profile, settings)}
                     >
-                      <Download size={14} /> Respaldar todos ({projects.length})
+                      <Download size={14} /> Respaldar ({projects.length})
                     </button>
                     <button
                       type="button"
                       className="btn-glass-pill sm"
                       onClick={() => backupFileRef.current?.click()}
                     >
-                      <Upload size={14} /> Restaurar respaldo
+                      <Upload size={14} /> Restaurar copia
                     </button>
                     <input
                       ref={backupFileRef}
                       type="file"
                       accept=".json"
-                      style={{ display: 'none' }}
+                      className="sr-hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;
@@ -543,19 +585,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         )}
       </main>
 
-      {/* Modal para crear un Nuevo Ensayo desde plantilla */}
       {showNewModal && (
         <div className="reader-backdrop" role="dialog" aria-modal="true" aria-label="Nuevo ensayo">
           <form className="glass-card new-project-modal stack-md" onSubmit={handleConfirmCreate}>
             <div className="row-between">
               <div>
-                <span className="kicker-chip">✨ Nuevo proyecto</span>
-                <h2 className="card-h3">Elige cómo empezar tu ensayo</h2>
+                <span className="kicker-chip">Nuevo proyecto</span>
+                <h2 className="card-h3">Elige el enfoque inicial</h2>
               </div>
               <button
                 type="button"
                 className="btn-icon-glass"
                 onClick={() => setShowNewModal(false)}
+                aria-label="Cerrar"
               >
                 ×
               </button>
@@ -579,7 +621,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </div>
 
             <label className="clean-field">
-              <span>Título provisional (opcional, puedes cambiarlo después)</span>
+              <span>Título provisional (opcional)</span>
               <input
                 type="text"
                 placeholder="Ej. ¿Por qué necesitamos dormir bien?"

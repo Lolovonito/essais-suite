@@ -1,11 +1,11 @@
 {
   "name": "Essais — Estudio Interactivo de Ensayos",
   "short_name": "Essais",
-  "description": "Aprende a investigar, organizar ideas y redactar ensayos en 7 pasos con citas APA 7.",
+  "description": "Investiga fuentes académicas verificadas, organiza ideas en vivo y redacta ensayos en 7 pasos con citas APA 7.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#eef4fc",
-  "theme_color": "#3b82f6",
+  "background_color": "#f4f6f4",
+  "theme_color": "#0f5c6e",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Download, Feather, Home } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
@@ -40,6 +40,8 @@ const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
 
 export const App: React.FC = () => {
   const [projects, setProjects] = useState<EssayProject[]>([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string>('');
   const [viewMode, setViewMode] = useState<'hub' | 'studio'>('hub');
   const [activeStage, setActiveStage] = useState<StageId>(1);
@@ -50,20 +52,26 @@ export const App: React.FC = () => {
   const [profile, setProfile] = useState<UserProfile>(() => loadUserProfile());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
 
-  useEffect(() => {
-    let mounted = true;
-    loadAllProjects().then((list) => {
-      if (!mounted) return;
+  const fetchProjects = useCallback(async () => {
+    setLoadingProjects(true);
+    setLoadError(null);
+    try {
+      const list = await loadAllProjects();
       setProjects(list);
       if (list[0]) {
-        setActiveId(list[0].id);
-        setFocusedBlockId(list[0].facets[0]?.id ?? null);
+        setActiveId((prev) => prev || list[0].id);
+        setFocusedBlockId((prev) => prev ?? (list[0].facets[0]?.id ?? null));
       }
-    });
-    return () => {
-      mounted = false;
-    };
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Error al abrir tu biblioteca local.');
+    } finally {
+      setLoadingProjects(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchProjects();
+  }, [fetchProjects]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeId) ?? projects[0] ?? null,
@@ -75,7 +83,6 @@ export const App: React.FC = () => {
     [activeProject]
   );
 
-  // Atajo Ctrl/Cmd + S para exportar/guardar archivo portable
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -182,9 +189,7 @@ export const App: React.FC = () => {
         setSettings(restored.settings);
         saveAppSettings(restored.settings);
       }
-      const all = await loadAllProjects();
-      setProjects(all);
-      alert(`Se restauraron ${restored.projects.length} ensayo(s) correctamente.`);
+      await fetchProjects();
     } catch {
       alert('No se pudo leer el archivo de respaldo.');
     }
@@ -303,16 +308,14 @@ export const App: React.FC = () => {
 
   return (
     <div className={rootClass}>
-      <div className="liquid-aurora no-print" aria-hidden="true">
-        <span className="aurora-blob b1" />
-        <span className="aurora-blob b2" />
-        <span className="aurora-blob b3" />
-        <span className="aurora-blob b4" />
-      </div>
+      <div className="ambient-mineral-bg no-print" aria-hidden="true" />
 
       {viewMode === 'hub' || !activeProject || !diagnostics ? (
         <HomeHub
           projects={projects}
+          loading={loadingProjects}
+          loadError={loadError}
+          onRetryLoad={fetchProjects}
           activeProjectId={activeId}
           profile={profile}
           settings={settings}
@@ -340,16 +343,16 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-glass-pill sm"
                   onClick={() => setViewMode('hub')}
-                  title="Volver al Vestíbulo Principal"
+                  title="Volver a Proyectos"
                 >
                   <Home size={14} /> Inicio
                 </button>
                 <div className="brand-gem">
-                  <Feather size={15} />
+                  <Feather size={15} strokeWidth={1.8} />
                 </div>
                 <div>
-                  <strong>Essais</strong>
-                  <span>{savedIndicator ? 'Guardado ✓' : 'Guardando...'}</span>
+                  <strong className="brand-name">Essais</strong>
+                  <span>{savedIndicator ? 'Guardado' : 'Guardando…'}</span>
                 </div>
               </div>
 
@@ -364,7 +367,7 @@ export const App: React.FC = () => {
                       className={`stage-pill ${isActive ? 'active' : ''} mat-${mat}`}
                       onClick={() => handleGoToStage(st.id)}
                     >
-                      <span className="stage-roman">
+                      <span className="stage-roman mono-num">
                         {mat === 'solido' && !isActive ? <Check size={11} /> : st.roman}
                       </span>
                       <span className="stage-short">{st.short}</span>
@@ -378,7 +381,7 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-icon-glass"
                   onClick={() => exportProjectJson(activeProject)}
-                  title="Descargar archivo de respaldo (.essais.json)"
+                  title="Descargar proyecto (.essais.json)"
                 >
                   <Download size={15} />
                 </button>
