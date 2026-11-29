@@ -94,6 +94,7 @@ textarea {
   opacity: 0.55;
   animation: floatOrb 18s ease-in-out infinite alternate;
 }
+
 .aurora-blob.b1 {
   width: 420px;
   height: 420px;
@@ -101,6 +102,7 @@ textarea {
   left: -60px;
   background: #93c5fd;
 }
+
 .aurora-blob.b2 {
   width: 380px;
   height: 380px;
@@ -109,6 +111,7 @@ textarea {
   background: #c4b5fd;
   animation-delay: -5s;
 }
+
 .aurora-blob.b3 {
   width: 360px;
   height: 360px;
@@ -117,6 +120,7 @@ textarea {
   background: #99f6e4;
   animation-delay: -10s;
 }
+
 .aurora-blob.b4 {
   width: 320px;
   height: 320px;
@@ -130,6 +134,7 @@ textarea {
   0% {
     transform: translate(0, 0) scale(1);
   }
+
   100% {
     transform: translate(24px, -18px) scale(1.06);
   }
@@ -145,13 +150,14 @@ textarea {
 }
 
 .liquid-topbar {
-  max-width: 1440px;
+  width: 100%;
+  max-width: none;
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: var(--radius-pill);
   background: var(--glass-bg-strong);
   backdrop-filter: blur(28px) saturate(190%);
@@ -281,11 +287,13 @@ textarea {
 }
 
 .stage-canvas.centered-stage {
-  max-width: 1020px;
+  width: 100%;
+  max-width: 1680px;
 }
 
 .stage-canvas.wide-compose {
-  max-width: 1460px;
+  width: 100%;
+  max-width: none;
 }
 
 /* Superficies Liquid Glass */
@@ -396,16 +404,19 @@ textarea {
   flex-direction: column;
   gap: 20px;
 }
+
 .stack-md {
   display: flex;
   flex-direction: column;
   gap: 15px;
 }
+
 .stack-sm {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+
 .stack-xs {
   display: flex;
   flex-direction: column;
@@ -418,12 +429,14 @@ textarea {
   justify-content: space-between;
   gap: 10px;
 }
+
 .row-end {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
+
 .row-start {
   display: flex;
   align-items: center;
@@ -431,10 +444,12 @@ textarea {
   flex: 1;
   min-width: 0;
 }
+
 .row-center {
   display: flex;
   justify-content: center;
 }
+
 .wrap-row {
   flex-wrap: wrap;
 }
@@ -444,6 +459,7 @@ textarea {
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
   gap: 16px;
 }
+
 .two-col-tight {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -500,14 +516,17 @@ textarea {
   font-size: 0.85rem;
   color: var(--ink-500);
 }
+
 .muted-xs {
   margin: 0;
   font-size: 0.76rem;
   color: var(--ink-500);
 }
+
 .center-text {
   text-align: center;
 }
+
 .full-w {
   width: 100%;
 }
@@ -519,7 +538,7 @@ textarea {
   gap: 6px;
 }
 
-.clean-field > span {
+.clean-field>span {
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--ink-700);
@@ -837,10 +856,12 @@ textarea:focus {
   background: rgba(14, 165, 233, 0.15);
   color: var(--cyan-600);
 }
+
 .tag-cita_textual {
   background: rgba(245, 158, 11, 0.18);
   color: var(--amber-600);
 }
+
 .tag-semilla_propia {
   background: rgba(20, 184, 166, 0.16);
   color: var(--mint-600);
@@ -880,6 +901,7 @@ textarea:focus {
   display: block;
   font-size: 0.85rem;
 }
+
 .saved-source-text span {
   font-size: 0.75rem;
   color: var(--ink-500);
@@ -904,6 +926,7 @@ textarea:focus {
   font-size: 0.84rem;
   color: var(--ink-500);
 }
+
 .empty-glass-note.error {
   border-color: rgba(225, 29, 72, 0.4);
   color: var(--rose-600);
@@ -963,6 +986,7 @@ textarea:focus {
   font-weight: 600;
   cursor: pointer;
 }
+
 .apa-toggle-pill input {
   width: auto;
 }
@@ -1160,6 +1184,7 @@ textarea:focus {
   font-size: 0.78rem;
   font-weight: 600;
 }
+
 .curiosity-check-pill input {
   width: auto;
 }
@@ -1294,10 +1319,12 @@ textarea:focus {
   border-radius: var(--radius-md);
   padding: 8px 11px;
 }
+
 .flow-pill-box small {
   font-weight: 750;
   color: var(--indigo-600);
 }
+
 .flow-pill-box p {
   margin: 2px 0 0;
   font-size: 0.78rem;
@@ -1323,10 +1350,12 @@ textarea:focus {
   flex-direction: column;
   gap: 4px;
 }
+
 .flow-step-btn.focused {
   border-color: var(--blue-600);
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }
+
 .flow-step-btn strong {
   font-size: 0.81rem;
 }
@@ -1378,23 +1407,29 @@ textarea:focus {
   cursor: pointer;
   transition: background 0.15s ease;
 }
+
 .guide-tip-btn:hover {
   background: #ffffff;
 }
+
 .guide-tip-btn.sev-logro .guide-ico {
   color: var(--mint-600);
 }
+
 .guide-tip-btn.sev-atencion .guide-ico {
   color: var(--amber-600);
 }
+
 .guide-tip-btn.sev-sugerencia .guide-ico {
   color: var(--blue-600);
 }
+
 .guide-tip-btn strong {
   display: block;
   font-size: 0.78rem;
   margin-bottom: 1px;
 }
+
 .guide-tip-btn p {
   margin: 0;
   font-size: 0.74rem;
@@ -1413,18 +1448,22 @@ textarea:focus {
   background: rgba(255, 255, 255, 0.64);
   cursor: pointer;
 }
+
 .check-glass-tile.done {
   background: rgba(204, 251, 241, 0.56);
   border-color: rgba(45, 212, 191, 0.5);
 }
+
 .check-glass-tile input {
   width: auto;
   margin-top: 3px;
 }
+
 .check-glass-tile strong {
   display: block;
   font-size: 0.85rem;
 }
+
 .check-glass-tile span {
   font-size: 0.76rem;
   color: var(--ink-500);
@@ -1655,6 +1694,7 @@ textarea:focus {
   border: 1px solid rgba(250, 204, 21, 0.4);
   font-size: 0.8rem;
 }
+
 .excerpt-preview-glass p {
   margin: 2px 0 0;
   font-style: italic;
@@ -1775,7 +1815,7 @@ textarea:focus {
 }
 
 .compose-focus-grid {
-  max-width: 820px;
+  max-width: 1200px;
   margin: 0 auto;
   width: 100%;
 }
@@ -1831,6 +1871,7 @@ textarea:focus {
   .no-print {
     display: none !important;
   }
+
   html,
   body,
   #root,
@@ -1841,6 +1882,7 @@ textarea:focus {
     margin: 0 !important;
     max-width: none !important;
   }
+
   .apa-paper-sheet {
     box-shadow: none !important;
     border: none !important;
@@ -1855,15 +1897,18 @@ textarea:focus {
   .compose-3col-grid {
     grid-template-columns: 1fr;
   }
+
   .glass-side-drawer {
     position: static;
     max-height: none;
   }
+
   .stage2-grid,
   .stage4-grid,
   .reader-liquid-body {
     grid-template-columns: 1fr;
   }
+
   .liquid-topbar {
     border-radius: var(--radius-lg);
     flex-wrap: wrap;
