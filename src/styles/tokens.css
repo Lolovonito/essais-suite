@@ -27,10 +27,10 @@
   --border-strong: rgba(18, 32, 41, 0.18);
   --border-glass-edge: rgba(255, 255, 255, 0.88);
 
-  /* Tinta y contraste WCAG AA/AAA */
-  --ink-primary: #142029;
-  --ink-secondary: #3e4e59;
-  --ink-muted: #647580;
+  /* Tinta y contraste descansado WCAG AA/AAA */
+  --ink-primary: #18232b;
+  --ink-secondary: #374854;
+  --ink-muted: #536572;
 
   /* 10% ACENTO ÚNICO: Azul Petróleo Atlas (alto contraste, personalidad Encarta) */
   --accent-primary: #0f5c6e;
@@ -67,11 +67,11 @@
     0 4px 12px rgba(20, 32, 41, 0.045);
   --shadow-popover: 0 16px 38px rgba(20, 32, 41, 0.14);
 
-  /* Escala de Tipografía */
-  --font-display: 'Instrument Serif', Georgia, serif;
-  --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-paper: 'Source Serif 4', Georgia, 'Times New Roman', serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Escala de Tipografía (lectura descansada y clara en pantalla) */
+  --font-display: 'Lexend', 'Source Sans 3', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --font-paper: 'Literata', Georgia, 'Times New Roman', serif;
+  --font-mono: 'Source Sans 3', ui-sans-serif, system-ui, sans-serif;
 
   /* Escala fija de Espaciado (base 4px) */
   --space-1: 4px;
@@ -147,5 +147,5 @@
 }
 
 .scale-grande {
-  font-size: 16px;
+  font-size: 17.5px;
 }
