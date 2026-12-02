@@ -1,6 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Feather } from 'lucide-react';
-import { formatAuthError, isFirebaseConfigured, signInWithGoogle } from '../services/firebase.ts';
+import {
+  consumeRedirectAuthError,
+  formatAuthError,
+  isFirebaseConfigured,
+  signInWithGoogle,
+} from '../services/firebase.ts';
 
 interface AuthGateProps {
   checking: boolean;
@@ -9,6 +14,16 @@ interface AuthGateProps {
 export const AuthGate: React.FC<AuthGateProps> = ({ checking }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    consumeRedirectAuthError().then((msg) => {
+      if (active && msg) setError(msg);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setError(null);

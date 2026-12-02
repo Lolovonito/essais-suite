@@ -213,6 +213,18 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 <Moon size={15} strokeWidth={1.6} aria-hidden="true" />
               )}
             </button>
+
+            {userAccount && onSignOut && (
+              <button
+                type="button"
+                className="icon-action sm hub-mobile-theme-btn"
+                onClick={onSignOut}
+                aria-label="Cerrar sesión"
+                title={`Cerrar sesión (${userAccount.name})`}
+              >
+                <LogOut size={15} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
 
