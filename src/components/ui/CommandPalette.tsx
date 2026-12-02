@@ -117,8 +117,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       {
         id: 'nav-curiosidad',
         group: 'Salas del vestíbulo',
-        label: 'Abrir Rincón de la Curiosidad',
-        meta: 'Encarta',
+        label: 'Abrir Ideas para tu ensayo',
+        meta: 'Temas',
         icon: <Compass size={15} strokeWidth={1.5} aria-hidden="true" />,
         run: () => onGoHub('curiosidad'),
       },

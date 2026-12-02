@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FolderOpen,
   Home,
+  LogOut,
   Moon,
   Plus,
   Search,
@@ -46,6 +47,8 @@ interface HomeHubProps {
   activeProjectId: string;
   profile: UserProfile;
   settings: AppSettings;
+  userAccount?: { name: string; email: string };
+  onSignOut?: () => void;
   onOpenProject: (projectId: string) => void;
   onOpenProjectAtStage: (projectId: string, stage: StageId) => void;
   onOpenCommandPalette: () => void;
@@ -77,7 +80,7 @@ const HUB_NAV_ITEMS: Array<{
   icon: React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>;
 }> = [
   { id: 'inicio', label: 'Mesa de ensayos', icon: Home },
-  { id: 'curiosidad', label: 'Curiosidad', icon: Compass },
+  { id: 'curiosidad', label: 'Ideas para tu ensayo', icon: Compass },
   { id: 'guia', label: 'Guía del ensayista', icon: BookOpen },
   { id: 'ajustes', label: 'Perfil y ambiente', icon: Settings },
 ];
@@ -102,6 +105,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   activeProjectId,
   profile,
   settings,
+  userAccount,
+  onSignOut,
   onOpenProject,
   onOpenProjectAtStage,
   onOpenCommandPalette,
@@ -265,6 +270,25 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             })}
           </div>
           <span className="muted-xs">Biblioteca 100% local en este equipo</span>
+          {userAccount && onSignOut && (
+            <div className="sidebar-account">
+              <div className="sidebar-account-info">
+                <span className="sidebar-account-name">{userAccount.name}</span>
+                {userAccount.email && (
+                  <span className="sidebar-account-email">{userAccount.email}</span>
+                )}
+              </div>
+              <button
+                type="button"
+                className="icon-action sm"
+                onClick={onSignOut}
+                aria-label="Cerrar sesión"
+                title="Cerrar sesión"
+              >
+                <LogOut size={14} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 
@@ -305,7 +329,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       className="action-outline"
                       onClick={() => onChangeSection('curiosidad')}
                     >
-                      <Compass size={15} strokeWidth={1.6} aria-hidden="true" /> Explorar curiosidad
+                      <Compass size={15} strokeWidth={1.6} aria-hidden="true" /> Ideas para tu ensayo
                     </button>
                     <button
                       type="button"
@@ -583,9 +607,9 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 )}
               </section>
 
-              <section className="stack-md" aria-label="Atlas de curiosidad Encarta">
+              <section className="stack-md" aria-label="Ideas para tu ensayo">
                 <div className="hub-section-head">
-                  <h2 className="section-heading">Rincón de la Curiosidad</h2>
+                  <h2 className="section-heading">Ideas para tu ensayo</h2>
                   <button
                     type="button"
                     className="action-quiet"
@@ -653,12 +677,12 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         {section === 'curiosidad' && (
           <div className="hub-body">
             <div className="section-intro">
-              <h1 className="display-sub">Rincón de la Curiosidad</h1>
+              <h1 className="display-sub">Ideas para tu ensayo</h1>
               <p className="muted-sm">
                 Selecciona una sala temática y convierte cualquiera de estas preguntas en el punto de partida de tu próximo ensayo.
               </p>
 
-              <div className="chip-row" role="tablist" aria-label="Temáticas de curiosidad">
+              <div className="chip-row" role="tablist" aria-label="Temáticas de ideas para tu ensayo">
                 {CURIOSITY_REALMS.map((realm) => (
                   <button
                     key={realm.id}

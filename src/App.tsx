@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import { ArrowLeft, Check, ChevronDown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
@@ -26,11 +27,13 @@ import type {
   StudioCard,
   UserProfile,
 } from './core/types.ts';
+import { AuthGate } from './components/AuthGate.tsx';
 import { HomeHub } from './components/HomeHub.tsx';
 import { SourceReader } from './components/SourceReader.tsx';
 import { CommandPalette } from './components/ui/CommandPalette.tsx';
 import { UndoToast, type ToastNotice } from './components/ui/UndoToast.tsx';
 import { WorkshopCanvas } from './components/WorkshopCanvas.tsx';
+import { signOutUser, subscribeToAuth } from './services/firebase.ts';
 
 const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
   { id: 1, roman: 'I', short: 'Tema' },
@@ -99,6 +102,23 @@ export const App: React.FC = () => {
 
   const [profile, setProfile] = useState<UserProfile>(() => loadUserProfile());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+
+  useEffect(() => {
+    return subscribeToAuth((user) => {
+      setAuthUser(user);
+      setAuthChecking(false);
+      if (user?.displayName) {
+        setProfile((prev) => {
+          if (prev.name.trim()) return prev;
+          const next = { ...prev, name: user.displayName ?? '' };
+          saveUserProfile(next);
+          return next;
+        });
+      }
+    });
+  }, []);
 
   const saveTimerRef = useRef<number | null>(null);
   const pendingSaveRef = useRef<EssayProject | null>(null);
@@ -544,8 +564,21 @@ export const App: React.FC = () => {
     [settings, updateSettings]
   );
 
+  const handleSignOut = useCallback(async () => {
+    flushPendingSave();
+    await signOutUser();
+  }, [flushPendingSave]);
+
   const activeStageMeta = SEVEN_STAGES.find((s) => s.id === activeStage) ?? SEVEN_STAGES[0];
   const rootClass = `app-root theme-${settings.theme} scale-${settings.fontScale}`;
+
+  if (authChecking || !authUser) {
+    return (
+      <div className={rootClass}>
+        <AuthGate checking={authChecking} />
+      </div>
+    );
+  }
 
   return (
     <div className={rootClass}>
@@ -560,6 +593,11 @@ export const App: React.FC = () => {
           activeProjectId={activeId}
           profile={profile}
           settings={settings}
+          userAccount={{
+            name: authUser.displayName || profile.name || 'Usuario',
+            email: authUser.email || '',
+          }}
+          onSignOut={handleSignOut}
           onOpenProject={handleOpenProject}
           onOpenProjectAtStage={handleOpenProjectAtStage}
           onOpenCommandPalette={() => setCmdOpen(true)}
