@@ -1,5 +1,22 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  Header,
+  ImageRun,
+  LineRuleType,
+  Packer,
+  PageBreak,
+  PageNumber,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+} from 'docx';
 import { formatApaReference, getSortedBibliography, isBlockQuote } from './apa.ts';
-import type { EssayProject } from './types.ts';
+import type { EssayFigure, EssayProject, EssayTable } from './types.ts';
 
 const encoder = new TextEncoder();
 
@@ -147,7 +164,6 @@ export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
 
   const paragraphs: string[] = [];
 
-  // Portada estudiantil APA 7
   paragraphs.push(
     wParagraph(wRun(fullTitle, { bold: true }), { align: 'center', before: 2160, after: 480 })
   );
@@ -165,7 +181,6 @@ export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
   }
   paragraphs.push(wParagraph(wRun(project.meta.date || ''), { align: 'center' }));
 
-  // Cuerpo del ensayo (Página 2)
   paragraphs.push(
     wParagraph(wRun(fullTitle, { bold: true }), { align: 'center', pageBreakBefore: true })
   );
@@ -191,7 +206,6 @@ export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
     }
   }
 
-  // Referencias APA 7 con sangría francesa real (left=720, hanging=720)
   if (bibliography.length > 0) {
     paragraphs.push(
       wParagraph(wRun('Referencias', { bold: true }), {
@@ -280,4 +294,329 @@ export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
     { path: 'word/header1.xml', content: headerXml },
     { path: 'word/document.xml', content: documentXml },
   ]);
+}
+
+function dataUrlToUint8Array(dataUrl: string): Uint8Array {
+  const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function buildApaTableBlock(tableData: EssayTable): Array<Paragraph | Table> {
+  const out: Array<Paragraph | Table> = [];
+  out.push(
+    new Paragraph({
+      spacing: { before: 240, after: 0, line: 480, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: `Tabla ${tableData.number}`, bold: true })],
+    })
+  );
+  out.push(
+    new Paragraph({
+      spacing: { before: 0, after: 120, line: 480, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: tableData.title, italics: true })],
+    })
+  );
+
+  const noneBorder = { style: BorderStyle.NONE, size: 0, color: 'auto' };
+  const ruleBorder = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+
+  const headerRow = new TableRow({
+    tableHeader: true,
+    children: tableData.headers.map(
+      (hdr) =>
+        new TableCell({
+          borders: {
+            top: ruleBorder,
+            bottom: ruleBorder,
+            left: noneBorder,
+            right: noneBorder,
+          },
+          children: [
+            new Paragraph({
+              spacing: { before: 60, after: 60, line: 360, lineRule: LineRuleType.AUTO },
+              children: [new TextRun({ text: hdr, bold: true })],
+            }),
+          ],
+        })
+    ),
+  });
+
+  const bodyRows = tableData.rows.map((row, rIdx) => {
+    const isLast = rIdx === tableData.rows.length - 1;
+    return new TableRow({
+      children: tableData.headers.map(
+        (_, cIdx) =>
+          new TableCell({
+            borders: {
+              top: noneBorder,
+              bottom: isLast ? ruleBorder : noneBorder,
+              left: noneBorder,
+              right: noneBorder,
+            },
+            children: [
+              new Paragraph({
+                spacing: { before: 60, after: 60, line: 360, lineRule: LineRuleType.AUTO },
+                children: [new TextRun({ text: row[cIdx] ?? '' })],
+              }),
+            ],
+          })
+      ),
+    });
+  });
+
+  out.push(
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: ruleBorder,
+        bottom: ruleBorder,
+        left: noneBorder,
+        right: noneBorder,
+        insideHorizontal: noneBorder,
+        insideVertical: noneBorder,
+      },
+      rows: [headerRow, ...bodyRows],
+    })
+  );
+
+  if (tableData.note.trim()) {
+    out.push(
+      new Paragraph({
+        spacing: { before: 120, after: 240, line: 480, lineRule: LineRuleType.AUTO },
+        children: [
+          new TextRun({ text: 'Nota. ', italics: true }),
+          new TextRun({ text: tableData.note.trim() }),
+        ],
+      })
+    );
+  }
+
+  return out;
+}
+
+function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
+  const out: Paragraph[] = [];
+  out.push(
+    new Paragraph({
+      spacing: { before: 240, after: 0, line: 480, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: `Figura ${figureData.number}`, bold: true })],
+    })
+  );
+  out.push(
+    new Paragraph({
+      spacing: { before: 0, after: 120, line: 480, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: figureData.title, italics: true })],
+    })
+  );
+
+  if (figureData.pngDataUrl) {
+    const imgBytes = dataUrlToUint8Array(figureData.pngDataUrl);
+    const maxW = 540;
+    const natW = figureData.width && figureData.width > 0 ? figureData.width : 540;
+    const natH = figureData.height && figureData.height > 0 ? figureData.height : 320;
+    const targetW = Math.min(maxW, natW);
+    const targetH = Math.round((natH / natW) * targetW);
+
+    out.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 120, after: 120 },
+        children: [
+          new ImageRun({
+            type: 'png',
+            data: imgBytes,
+            transformation: { width: targetW, height: targetH },
+          }),
+        ],
+      })
+    );
+  }
+
+  if (figureData.note.trim()) {
+    out.push(
+      new Paragraph({
+        spacing: { before: 80, after: 240, line: 480, lineRule: LineRuleType.AUTO },
+        children: [
+          new TextRun({ text: 'Nota. ', italics: true }),
+          new TextRun({ text: figureData.note.trim() }),
+        ],
+      })
+    );
+  }
+
+  return out;
+}
+
+/**
+ * Generates a full APA 7 .docx using the `docx` library, including 2.54cm margins,
+ * double spacing, top-right page numbers, embedded PNG figures, horizontal-only APA tables,
+ * and hanging-indent References.
+ */
+export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<Uint8Array> {
+  const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
+  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
+  const sub = project.meta.subtitle.trim();
+  const fullTitle = sub
+    ? /[?!.]$/.test(baseTitle)
+      ? `${baseTitle} ${sub}`
+      : `${baseTitle}: ${sub}`
+    : baseTitle;
+
+  const doubleSpace = { before: 0, after: 0, line: 480, lineRule: LineRuleType.AUTO };
+  const children: Array<Paragraph | Table> = [];
+
+  // Cover page
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 2160, after: 480, line: 480, lineRule: LineRuleType.AUTO },
+      children: [new TextRun({ text: fullTitle, bold: true })],
+    })
+  );
+
+  for (const line of [
+    project.meta.author || 'Estudiante',
+    project.meta.institution,
+    project.meta.course,
+    project.meta.instructor,
+    project.meta.date || '',
+  ]) {
+    if (!line && line !== '') continue;
+    if (!line.trim()) continue;
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: doubleSpace,
+        children: [new TextRun({ text: line })],
+      })
+    );
+  }
+
+  // Page 2: Body
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: doubleSpace,
+      children: [new PageBreak(), new TextRun({ text: fullTitle, bold: true })],
+    })
+  );
+
+  const proseSections = [
+    project.intro.content,
+    ...project.facets.map((f) => f.content),
+    project.conclusion.content,
+  ];
+
+  for (const raw of proseSections) {
+    for (const para of raw
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean)) {
+      const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
+      if (startsQuoted && isBlockQuote(para)) {
+        const clean = para.replace(/^[«"“]|[»"”]$/g, '');
+        children.push(
+          new Paragraph({
+            spacing: doubleSpace,
+            indent: { left: 720 },
+            children: [new TextRun({ text: clean })],
+          })
+        );
+      } else {
+        children.push(
+          new Paragraph({
+            spacing: doubleSpace,
+            indent: { firstLine: 720 },
+            children: [new TextRun({ text: para })],
+          })
+        );
+      }
+    }
+  }
+
+  // Embedded APA 7 Figures & Tables
+  for (const fig of project.figures ?? []) {
+    children.push(...buildApaFigureBlock(fig));
+  }
+  for (const tbl of project.tables ?? []) {
+    children.push(...buildApaTableBlock(tbl));
+  }
+
+  // References
+  if (bibliography.length > 0) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: doubleSpace,
+        children: [new PageBreak(), new TextRun({ text: 'Referencias', bold: true })],
+      })
+    );
+
+    for (const src of bibliography) {
+      const r = formatApaReference(src);
+      const runs: TextRun[] = [
+        new TextRun({ text: `${r.authorsAndYear} ` }),
+        new TextRun({ text: r.title, italics: r.italicTitle }),
+      ];
+      if (r.venueItalic) runs.push(new TextRun({ text: ` ${r.venueItalic}`, italics: true }));
+      if (r.venueRest) runs.push(new TextRun({ text: r.venueRest }));
+      if (r.url) runs.push(new TextRun({ text: ` ${r.url}` }));
+
+      children.push(
+        new Paragraph({
+          spacing: doubleSpace,
+          indent: { left: 720, hanging: 720 },
+          children: runs,
+        })
+      );
+    }
+  }
+
+  const doc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: 'Times New Roman',
+            size: 24,
+            color: '000000',
+          },
+        },
+      },
+    },
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: 12240, height: 15840 },
+            margin: {
+              top: 1440,
+              right: 1440,
+              bottom: 1440,
+              left: 1440,
+              header: 720,
+              footer: 720,
+            },
+          },
+        },
+        headers: {
+          default: new Header({
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [new TextRun({ children: [PageNumber.CURRENT] })],
+              }),
+            ],
+          }),
+        },
+        children,
+      },
+    ],
+  });
+
+  return Packer.pack(doc, 'uint8array');
 }

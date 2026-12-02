@@ -1,0 +1,193 @@
+/* APA 7 Archival Print Manuscript Preview */
+.apa-sheets-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.apa-bezel {
+  width: 100%;
+  max-width: 816px;
+  background: var(--color-bezel-tray);
+  border-radius: var(--radius-tray);
+  padding: var(--space-xs);
+}
+
+.apa-paper-sheet {
+  position: relative;
+  width: 100%;
+  min-height: 560px;
+  background: var(--paper-apa-bg);
+  color: var(--paper-apa-ink);
+  padding: var(--space-2xl);
+  border-radius: var(--radius-core);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-paper);
+  font-size: 11.5pt;
+  line-height: 1.92;
+}
+
+.apa-page-num {
+  position: absolute;
+  top: var(--space-lg);
+  right: var(--space-2xl);
+  font-size: 11pt;
+  color: var(--paper-apa-muted);
+}
+
+.apa-cover-block {
+  margin-top: var(--space-3xl);
+  text-align: center;
+}
+
+.apa-cover-title {
+  font-family: var(--font-paper);
+  font-size: 13pt;
+  font-weight: 700;
+  color: var(--paper-apa-ink);
+  margin-bottom: var(--space-xl-s);
+}
+
+.apa-cover-meta p {
+  margin: 0;
+}
+
+.apa-body-centered-title {
+  text-align: center;
+  font-family: var(--font-paper);
+  font-size: 12pt;
+  font-weight: 700;
+  color: var(--paper-apa-ink);
+  margin-bottom: var(--space-xs);
+}
+
+.apa-paper-paragraph {
+  margin: 0;
+  text-indent: 1.27cm;
+}
+
+.apa-paper-blockquote {
+  margin: var(--space-xs) 0 var(--space-xs) 1.27cm;
+  text-indent: 0;
+}
+
+.apa-hanging-ref {
+  margin: 0 0 var(--space-sm) 1.27cm;
+  text-indent: -1.27cm;
+  overflow-wrap: anywhere;
+}
+
+.apa-hanging-ref a {
+  color: var(--color-accent);
+}
+
+.apa-empty-refs {
+  color: var(--paper-apa-muted);
+  text-align: center;
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+}
+
+.apa-paper-figure,
+.apa-paper-table-block {
+  margin: var(--space-md) 0;
+  page-break-inside: avoid;
+}
+
+.apa-paper-figure-num {
+  margin: 0;
+  font-weight: 700;
+  color: var(--paper-apa-ink);
+}
+
+.apa-paper-figure-title {
+  margin: 0 0 var(--space-xs);
+  font-style: italic;
+  color: var(--paper-apa-ink);
+}
+
+.apa-paper-figure-media {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: var(--space-xs) 0;
+}
+
+.apa-paper-figure-note {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--paper-apa-ink);
+}
+
+.apa-paper-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--paper-apa-ink);
+  border-top: 2px solid var(--paper-apa-ink);
+  border-bottom: 2px solid var(--paper-apa-ink);
+}
+
+.apa-paper-table th,
+.apa-paper-table td {
+  padding: var(--space-xs) var(--space-sm);
+  text-align: left;
+  vertical-align: top;
+  border-left: none;
+  border-right: none;
+}
+
+.apa-paper-table thead th {
+  border-bottom: 1px solid var(--paper-apa-ink);
+  font-weight: 700;
+}
+
+@media (max-width: 48rem) {
+  .apa-bezel {
+    padding: var(--space-2xs);
+  }
+  .apa-paper-sheet {
+    padding: var(--space-lg) var(--space-ml);
+    font-size: 10.5pt;
+    min-height: auto;
+  }
+  .apa-page-num {
+    right: var(--space-ml);
+    top: var(--space-sm);
+  }
+  .apa-paper-paragraph {
+    text-indent: 0.75cm;
+  }
+  .apa-hanging-ref {
+    margin-left: var(--space-lg);
+    text-indent: calc(var(--space-lg) * -1);
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  html,
+  body,
+  #root,
+  .app-root,
+  .stage-canvas,
+  .apa-bezel {
+    background: var(--color-print-paper) !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    box-shadow: none !important;
+  }
+  .apa-paper-sheet {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    page-break-after: always;
+    padding: 0 !important;
+    max-width: none !important;
+  }
+}

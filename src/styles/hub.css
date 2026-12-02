@@ -1,0 +1,278 @@
+/* HomeHub — Asymmetrical Editorial Bento + Single-Containment Project Shelf */
+.hub-bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(280px, 1fr);
+  gap: var(--space-lg);
+  align-items: stretch;
+}
+
+.hub-hero-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-md);
+  height: 100%;
+}
+
+.hub-hero-lead {
+  font-size: var(--text-lead);
+  color: var(--color-ink-2);
+  max-width: 56ch;
+  line-height: 1.56;
+}
+
+.hub-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+/* Spotlight sits on the tinted well rung (no card-inside-card, contrasts hero bezel) */
+.hub-spotlight {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-tray);
+  background: var(--color-paper-2);
+}
+
+.spotlight-meta {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.spotlight-title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.24;
+  letter-spacing: var(--tracking-display);
+}
+
+.hub-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding-bottom: var(--space-sm);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.muted-count {
+  color: var(--color-muted);
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+
+/* Project shelf — clean elevated cards directly on paper (one containment layer) */
+.projects-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: var(--space-md);
+}
+
+.project-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  border-radius: var(--radius-core);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  transition: transform var(--dur-short) var(--ease-out);
+}
+
+.project-title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.28;
+}
+
+.project-question {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  line-height: 1.56;
+  flex: 1;
+}
+
+.project-footer {
+  padding-top: var(--space-sm);
+  border-top: var(--rule-hair) solid var(--color-rule);
+}
+
+/* Curiosity Atlas & Guide Views */
+.section-intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-bottom: var(--space-md);
+  border-bottom: var(--rule-hair) solid var(--color-rule);
+}
+
+.section-intro p {
+  max-width: 62ch;
+}
+
+.editorial-article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  border: var(--rule-hair) solid var(--color-rule);
+  color: var(--color-ink);
+}
+
+.article-body {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  line-height: 1.6;
+  flex: 1;
+}
+
+.guide-head-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.guide-icon-frame {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.guide-list {
+  margin: 0;
+  padding-left: var(--space-ml);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+/* Settings & Choice Selector (sits directly inside well/dialog — zero nested cards) */
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+.choice-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  text-align: left;
+  padding: var(--space-md);
+  border-radius: var(--radius-card);
+  border: var(--rule-hair) solid var(--color-rule);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color var(--dur-micro) var(--ease-out),
+    background-color var(--dur-micro) var(--ease-out),
+    transform var(--dur-micro) var(--ease-out);
+}
+
+@media (hover: hover) {
+  .choice-option:hover {
+    border-color: var(--color-border-field);
+    background: var(--color-paper);
+  }
+}
+
+.choice-option:active {
+  transform: scale(0.99);
+}
+
+.choice-option.selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.choice-option-title {
+  display: block;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-ink);
+  margin-bottom: var(--space-3xs);
+}
+
+.choice-option-desc {
+  font-size: var(--text-xs);
+  color: var(--color-ink-2);
+  line-height: 1.48;
+}
+
+.choice-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-paper-2);
+  color: var(--color-accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.choice-option.selected .choice-icon {
+  background: var(--color-surface);
+}
+
+.theme-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: var(--space-3xs);
+}
+
+.swatch-cielo {
+  background: var(--swatch-cielo);
+}
+
+.swatch-menta {
+  background: var(--swatch-menta);
+}
+
+.swatch-lavanda {
+  background: var(--swatch-lavanda);
+}
+
+.swatch-nocturno {
+  background: var(--swatch-nocturno);
+}
+
+.settings-divider {
+  padding-top: var(--space-md);
+  border-top: var(--rule-hair) solid var(--color-rule);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 60rem) {
+  .hub-bento,
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 48rem) {
+  .projects-grid {
+    grid-template-columns: 1fr;
+  }
+}

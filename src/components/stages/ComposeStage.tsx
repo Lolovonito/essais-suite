@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { BookOpen, Compass, Eye, EyeOff, Link2, Plus } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { BookOpen, Compass, Eye, EyeOff, Link2, Network, Plus, X } from 'lucide-react';
 import {
   countWords,
   formatNarrativeCitation,
@@ -14,15 +14,23 @@ import type {
   StageId,
   StudioCard,
 } from '../../core/types.ts';
-import { CONNECTOR_GROUPS, insertAtCursor } from '../../core/writingToolkit.ts';
+import {
+  CONNECTOR_GROUPS,
+  insertAtCursor,
+  insertCitationReplacingTrigger,
+} from '../../core/writingToolkit.ts';
+import { DiagramTableStudio } from '../DiagramTableStudio.tsx';
 import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { ResearchPanel } from '../ResearchPanel.tsx';
+import { AnchoredPopover } from '../ui/AnchoredPopover.tsx';
+import { ModalDialog } from '../ui/ModalDialog.tsx';
 import { GROUP_META } from './stageMeta.ts';
 
 interface ComposeStageProps {
   project: EssayProject;
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
+  recentlyInsertedBlockId: string | null;
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
@@ -44,6 +52,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   project,
   diagnostics,
   focusedBlockId,
+  recentlyInsertedBlockId,
   onFocusBlock,
   onGoToStage,
   onChangeProject,
@@ -63,22 +72,46 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   const [openCiteMenu, setOpenCiteMenu] = useState<string | null>(null);
   const [openConnectorMenu, setOpenConnectorMenu] = useState<string | null>(null);
   const [focusWriteMode, setFocusWriteMode] = useState(false);
+  const [showDiagramModal, setShowDiagramModal] = useState(false);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [cursorMap, setCursorMap] = useState<Record<string, { start: number; end: number }>>({});
+  const [atTriggerMap, setAtTriggerMap] = useState<Record<string, number | null>>({});
+
+  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
 
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
   const cardMap = new Map(project.cards.map((c) => [c.id, c]));
+
+  const restoreCursor = (key: string, nextCursor: number) => {
+    window.requestAnimationFrame(() => {
+      const el = textareaRefs.current[key];
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
+  };
 
   const insertTextIntoBlock = (
     key: string,
     target: 'intro' | 'conclusion' | { facetId: string },
     snippet: string,
-    sourceId?: string
+    sourceId?: string,
+    replaceAtTrigger = false
   ) => {
     const pos = cursorMap[key];
+    const atIndex = replaceAtTrigger ? atTriggerMap[key] : null;
+    let nextCursorPos = 0;
+
     onChangeProject((prev) => {
+      const apply = (current: string) =>
+        replaceAtTrigger
+          ? insertCitationReplacingTrigger(current, snippet, pos?.start, pos?.end, atIndex)
+          : insertAtCursor(current, snippet, pos?.start, pos?.end);
+
       if (target === 'intro') {
-        const res = insertAtCursor(prev.intro.content, snippet, pos?.start, pos?.end);
+        const res = apply(prev.intro.content);
+        nextCursorPos = res.nextCursor;
         return {
           ...prev,
           intro: {
@@ -91,7 +124,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         };
       }
       if (target === 'conclusion') {
-        const res = insertAtCursor(prev.conclusion.content, snippet, pos?.start, pos?.end);
+        const res = apply(prev.conclusion.content);
+        nextCursorPos = res.nextCursor;
         return {
           ...prev,
           conclusion: {
@@ -107,7 +141,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         ...prev,
         facets: prev.facets.map((f) => {
           if (f.id !== target.facetId) return f;
-          const res = insertAtCursor(f.content, snippet, pos?.start, pos?.end);
+          const res = apply(f.content);
+          nextCursorPos = res.nextCursor;
           return {
             ...f,
             content: res.nextText,
@@ -118,6 +153,12 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         }),
       };
     });
+
+    if (replaceAtTrigger) {
+      setAtTriggerMap((m) => ({ ...m, [key]: null }));
+    }
+    setCursorMap((m) => ({ ...m, [key]: { start: nextCursorPos, end: nextCursorPos } }));
+    restoreCursor(key, nextCursorPos);
   };
 
   const insertInlineCitation = (
@@ -128,94 +169,126 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   ) => {
     const snippet =
       style === 'narrativa' ? formatNarrativeCitation(src) : formatParentheticalCitation(src);
-    insertTextIntoBlock(key, target, snippet, src.id);
+    insertTextIntoBlock(key, target, snippet, src.id, true);
     setOpenCiteMenu(null);
   };
 
-  const renderConnectorMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => (
-    <div className="cite-anchor">
-      <button
-        type="button"
-        className="btn-glass-pill sm"
-        onClick={() => {
-          setOpenCiteMenu(null);
-          setOpenConnectorMenu(openConnectorMenu === key ? null : key);
-        }}
+  const handleProseChange = (
+    key: string,
+    val: string,
+    selectionStart: number,
+    updater: (nextVal: string) => void
+  ) => {
+    setCursorMap((m) => ({ ...m, [key]: { start: selectionStart, end: selectionStart } }));
+    if (selectionStart > 0 && val[selectionStart - 1] === '@') {
+      setAtTriggerMap((m) => ({ ...m, [key]: selectionStart - 1 }));
+      setOpenConnectorMenu(null);
+      setOpenCiteMenu(key);
+    }
+    updater(val);
+  };
+
+  const renderConnectorMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => {
+    const isOpen = openConnectorMenu === key;
+    return (
+      <AnchoredPopover
+        open={isOpen}
+        onClose={() => setOpenConnectorMenu(null)}
+        ariaLabel="Insertar conector textual"
+        trigger={
+          <button
+            type="button"
+            className="action-outline sm"
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpenCiteMenu(null);
+              setOpenConnectorMenu(isOpen ? null : key);
+            }}
+          >
+            <Link2 size={14} strokeWidth={1.5} aria-hidden="true" /> Conectores
+          </button>
+        }
       >
-        <Link2 size={13} /> Conectores
-      </button>
-      {openConnectorMenu === key && (
-        <div className="glass-popover">
-          <span className="popover-hint">Inserta un conector donde está tu cursor:</span>
-          {CONNECTOR_GROUPS.map((grp) => (
-            <div key={grp.id} className="popover-src-item">
-              <strong>{grp.label}</strong>
-              <div className="popover-btn-pair">
-                {grp.items.map((phrase) => (
-                  <button
-                    key={phrase}
-                    type="button"
-                    onClick={() => {
-                      insertTextIntoBlock(key, target, phrase);
-                      setOpenConnectorMenu(null);
-                    }}
-                  >
-                    {phrase}
-                  </button>
-                ))}
+        <span className="popover-heading">Inserta un conector donde está tu cursor:</span>
+        {CONNECTOR_GROUPS.map((grp) => (
+          <div key={grp.id} className="popover-group">
+            <strong className="popover-group-title">{grp.label}</strong>
+            <div className="popover-btn-list">
+              {grp.items.map((phrase) => (
+                <button
+                  key={phrase}
+                  type="button"
+                  className="popover-option"
+                  onClick={() => {
+                    insertTextIntoBlock(key, target, phrase);
+                    setOpenConnectorMenu(null);
+                  }}
+                >
+                  {phrase}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </AnchoredPopover>
+    );
+  };
+
+  const renderCiteMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => {
+    const isOpen = openCiteMenu === key;
+    return (
+      <AnchoredPopover
+        open={isOpen}
+        onClose={() => setOpenCiteMenu(null)}
+        ariaLabel="Insertar cita APA 7"
+        trigger={
+          <button
+            type="button"
+            className="action-outline sm tone-accent"
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpenConnectorMenu(null);
+              setOpenCiteMenu(isOpen ? null : key);
+            }}
+          >
+            <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" /> Citar APA
+          </button>
+        }
+      >
+        <span className="popover-heading">Elige formato de cita (atajo @):</span>
+        {project.sources.length === 0 ? (
+          <p className="muted-xs">Aún no guardas lecturas. Agrégalas en la Etapa II.</p>
+        ) : (
+          project.sources.map((src) => (
+            <div key={src.id} className="popover-group">
+              <strong className="popover-group-title">{src.title}</strong>
+              <div className="popover-btn-list">
+                <button
+                  type="button"
+                  className="popover-option"
+                  onClick={() => insertInlineCitation(key, target, src, 'narrativa')}
+                >
+                  Narrativa: <strong>{formatNarrativeCitation(src)}</strong>
+                </button>
+                <button
+                  type="button"
+                  className="popover-option"
+                  onClick={() => insertInlineCitation(key, target, src, 'parentetica')}
+                >
+                  Parentética: <strong>{formatParentheticalCitation(src)}</strong>
+                </button>
               </div>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-
-  const renderCiteMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => (
-    <div className="cite-anchor">
-      <button
-        type="button"
-        className="btn-glass-pill sm cite-accent"
-        onClick={() => {
-          setOpenConnectorMenu(null);
-          setOpenCiteMenu(openCiteMenu === key ? null : key);
-        }}
-      >
-        <BookOpen size={13} /> Citar APA
-      </button>
-      {openCiteMenu === key && (
-        <div className="glass-popover">
-          <span className="popover-hint">Elige formato de cita (atajo @):</span>
-          {project.sources.length === 0 ? (
-            <p className="muted-xs">Aún no guardas lecturas. Agrégalas en la Etapa II.</p>
-          ) : (
-            project.sources.map((src) => (
-              <div key={src.id} className="popover-src-item">
-                <strong>{src.title}</strong>
-                <div className="popover-btn-pair">
-                  <button
-                    type="button"
-                    onClick={() => insertInlineCitation(key, target, src, 'narrativa')}
-                  >
-                    Narrativa: <b>{formatNarrativeCitation(src)}</b>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => insertInlineCitation(key, target, src, 'parentetica')}
-                  >
-                    Parentética: <b>{formatParentheticalCitation(src)}</b>
-                  </button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-    </div>
-  );
+          ))
+        )}
+      </AnchoredPopover>
+    );
+  };
 
   return (
-    <section className={focusWriteMode ? 'compose-focus-grid' : 'compose-3col-grid'}>
+    <section className={focusWriteMode ? 'compose-focus' : 'compose-3col'}>
       {!focusWriteMode && (
         <ResearchPanel
           layout="drawer"
@@ -233,41 +306,60 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         />
       )}
 
-      <div className="compose-center-col stack-md">
-        <div className="glass-card card-pad stack-xs">
-          <div className="row-between">
-            <input
-              type="text"
-              className="compose-title-input"
-              placeholder="Título de tu ensayo..."
-              value={project.meta.title}
-              onChange={(e) =>
-                onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
-              }
-            />
-            <button
-              type="button"
-              className="btn-glass-pill sm"
-              onClick={() => setFocusWriteMode((v) => !v)}
-              title="Ocultar paneles laterales para concentrarte al escribir"
-            >
-              {focusWriteMode ? <Eye size={14} /> : <EyeOff size={14} />}
-              {focusWriteMode ? 'Ver paneles' : 'Modo Enfoque'}
-            </button>
+      <div className="compose-center stack-md">
+        <div className="compose-heading-panel">
+          <div className="row-between wrap-row">
+            <span className="muted-xs mono-num">
+              {diagnostics.totalWords} palabras, {diagnostics.ownVoicePercent}% voz propia
+            </span>
+            <div className="row-actions-compact">
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => setShowDiagramModal(true)}
+                title="Crear o insertar figuras Mermaid y tablas APA 7"
+              >
+                <Network size={14} strokeWidth={1.5} aria-hidden="true" /> Figuras / Tablas
+              </button>
+              <button
+                type="button"
+                className="action-outline sm"
+                aria-pressed={focusWriteMode}
+                onClick={() => setFocusWriteMode((v) => !v)}
+                title="Ocultar paneles laterales para concentrarte al escribir"
+              >
+                {focusWriteMode ? (
+                  <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <EyeOff size={14} strokeWidth={1.5} aria-hidden="true" />
+                )}
+                {focusWriteMode ? 'Ver paneles' : 'Modo enfoque'}
+              </button>
+            </div>
           </div>
+          <input
+            type="text"
+            className="compose-title-input"
+            aria-label="Título de tu ensayo"
+            placeholder="Título de tu ensayo…"
+            value={project.meta.title}
+            onChange={(e) =>
+              onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
+            }
+          />
           {(project.etapa3.refinedProblem || project.etapa1.initialProblem) && (
             <div className="compass-strip">
-              <Compass size={14} />
+              <Compass size={15} strokeWidth={1.5} aria-hidden="true" />
               <span>
-                <b>Brújula:</b> {project.etapa3.refinedProblem || project.etapa1.initialProblem}
+                <strong>Brújula:</strong> {project.etapa3.refinedProblem || project.etapa1.initialProblem}
               </span>
             </div>
           )}
         </div>
 
-        <article className="glass-card compose-block">
+        <article className="compose-block">
           <div className="row-between wrap-row">
-            <span className="block-part-badge">Inicio (Introducción)</span>
+            <span className="part-badge">Inicio (Introducción)</span>
             <div className="row-end wrap-row">
               <span className="muted-xs mono-num">{countWords(project.intro.content)} pal.</span>
               {renderConnectorMenu('intro', 'intro')}
@@ -278,21 +370,24 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             <p className="plan-whisper">Plan: {project.intro.planHook}</p>
           )}
           <textarea
-            className="liquid-prose-area"
-            rows={5}
-            placeholder="Redacta aquí el inicio presentando tu pregunta guía (escribe @ para citar rápido)..."
-            value={project.intro.content}
-            onSelect={(e) =>
-              setCursorMap((m) => ({
-                ...m,
-                intro: { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd },
-              }))
-            }
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val.endsWith('@')) setOpenCiteMenu('intro');
-              onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: val } }));
+            ref={(el) => {
+              textareaRefs.current.intro = el;
             }}
+            className="prose-editor"
+            aria-label="Redacción del Inicio (Introducción)"
+            rows={5}
+            placeholder="Redacta aquí el inicio presentando tu pregunta guía (escribe @ para citar rápido)…"
+            value={project.intro.content}
+            onSelect={(e) => {
+              const start = e.currentTarget.selectionStart;
+              const end = e.currentTarget.selectionEnd;
+              setCursorMap((m) => ({ ...m, intro: { start, end } }));
+            }}
+            onChange={(e) =>
+              handleProseChange('intro', e.target.value, e.target.selectionStart, (nextVal) =>
+                onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: nextVal } }))
+              )
+            }
           />
         </article>
 
@@ -301,15 +396,17 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             .map((id) => cardMap.get(id))
             .filter((c): c is StudioCard => Boolean(c));
           const groupInfo = GROUP_META.find((g) => g.kind === facet.kind) ?? GROUP_META[0];
+          const isInserted = recentlyInsertedBlockId === facet.id;
 
           return (
             <article
               key={facet.id}
               id={`block-${facet.id}`}
-              className={`glass-card compose-block ${
-                focusedBlockId === facet.id ? 'focused' : ''
-              } ${dragOverId === facet.id ? 'drag-over' : ''}`}
+              className={`compose-block ${focusedBlockId === facet.id ? 'focused' : ''} ${
+                dragOverId === facet.id ? 'drag-over' : ''
+              } ${isInserted ? 'just-inserted' : ''}`}
               onClick={() => onFocusBlock(facet.id)}
+              onFocus={() => onFocusBlock(facet.id)}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragOverId(facet.id);
@@ -323,24 +420,9 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               }}
             >
               <div className="row-between wrap-row">
-                <div className="row-start">
-                  <span className="block-part-badge dev mono-num">
-                    P{idx + 1} · {groupInfo.label}
-                  </span>
-                  <input
-                    type="text"
-                    className="inline-block-title"
-                    value={facet.title}
-                    onChange={(e) =>
-                      onChangeProject((p) => ({
-                        ...p,
-                        facets: p.facets.map((f) =>
-                          f.id === facet.id ? { ...f, title: e.target.value } : f
-                        ),
-                      }))
-                    }
-                  />
-                </div>
+                <span className="part-badge dev mono-num">
+                  P{idx + 1}: {groupInfo.label}
+                </span>
                 <div className="row-end wrap-row">
                   <span className="muted-xs mono-num">{countWords(facet.content)} pal.</span>
                   {renderConnectorMenu(facet.id, { facetId: facet.id })}
@@ -348,10 +430,25 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                 </div>
               </div>
 
+              <input
+                type="text"
+                className="inline-block-title"
+                aria-label={`Título del párrafo ${idx + 1}`}
+                value={facet.title}
+                onChange={(e) =>
+                  onChangeProject((p) => ({
+                    ...p,
+                    facets: p.facets.map((f) =>
+                      f.id === facet.id ? { ...f, title: e.target.value } : f
+                    ),
+                  }))
+                }
+              />
+
               {facet.planNote && <p className="plan-whisper">Plan: {facet.planNote}</p>}
 
               {facet.kind === 'digresion_reflexiva' && (
-                <label className="curiosity-check-pill">
+                <label className="curiosity-check">
                   <input
                     type="checkbox"
                     checked={facet.reconnectsToTheme}
@@ -369,30 +466,32 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               )}
 
               <textarea
-                className="liquid-prose-area"
-                rows={5}
-                placeholder="Desarrolla tu idea aquí o arrastra una ficha desde la izquierda (escribe @ para citar)..."
-                value={facet.content}
-                onSelect={(e) =>
-                  setCursorMap((m) => ({
-                    ...m,
-                    [facet.id]: {
-                      start: e.currentTarget.selectionStart,
-                      end: e.currentTarget.selectionEnd,
-                    },
-                  }))
-                }
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val.endsWith('@')) setOpenCiteMenu(facet.id);
-                  onChangeProject((p) => ({
-                    ...p,
-                    facets: p.facets.map((f) => (f.id === facet.id ? { ...f, content: val } : f)),
-                  }));
+                ref={(el) => {
+                  textareaRefs.current[facet.id] = el;
                 }}
+                className="prose-editor"
+                aria-label={`Redacción del párrafo ${idx + 1}: ${facet.title}`}
+                rows={5}
+                placeholder="Desarrolla tu idea aquí o arrastra una ficha desde la izquierda (escribe @ para citar)…"
+                value={facet.content}
+                onSelect={(e) => {
+                  const start = e.currentTarget.selectionStart;
+                  const end = e.currentTarget.selectionEnd;
+                  setCursorMap((m) => ({ ...m, [facet.id]: { start, end } }));
+                }}
+                onChange={(e) =>
+                  handleProseChange(facet.id, e.target.value, e.target.selectionStart, (nextVal) =>
+                    onChangeProject((p) => ({
+                      ...p,
+                      facets: p.facets.map((f) =>
+                        f.id === facet.id ? { ...f, content: nextVal } : f
+                      ),
+                    }))
+                  )
+                }
               />
 
-              <div className="drop-tray-line">
+              <div className="drop-tray">
                 {linked.length === 0 ? (
                   <span className="muted-xs">
                     Arrastra una ficha desde la izquierda hasta aquí para vincular evidencia APA
@@ -403,9 +502,10 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                       const s = c.sourceId ? sourceMap.get(c.sourceId) : undefined;
                       return (
                         <span key={c.id} className="attached-chip mono-num">
-                          {s ? formatShortSourceBadge(s) : c.title}
+                          <span>{s ? formatShortSourceBadge(s) : c.title}</span>
                           <button
                             type="button"
+                            className="attached-chip-remove"
                             onClick={() =>
                               onChangeProject((p) => ({
                                 ...p,
@@ -419,9 +519,9 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                                 ),
                               }))
                             }
-                            aria-label="Desvincular ficha"
+                            aria-label={`Desvincular ficha ${c.title}`}
                           >
-                            ×
+                            <X size={12} strokeWidth={1.8} aria-hidden="true" />
                           </button>
                         </span>
                       );
@@ -434,14 +534,18 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         })}
 
         <div className="row-center">
-          <button type="button" className="btn-glass-pill" onClick={() => onAddFacet('juicio_propio')}>
-            <Plus size={14} /> Añadir párrafo al Desarrollo
+          <button
+            type="button"
+            className="action-outline"
+            onClick={() => onAddFacet('juicio_propio')}
+          >
+            <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Añadir párrafo
           </button>
         </div>
 
-        <article className="glass-card compose-block">
+        <article className="compose-block">
           <div className="row-between wrap-row">
-            <span className="block-part-badge end">Cierre (Conclusión)</span>
+            <span className="part-badge end">Cierre (Conclusión)</span>
             <div className="row-end wrap-row">
               <span className="muted-xs mono-num">{countWords(project.conclusion.content)} pal.</span>
               {renderConnectorMenu('conclusion', 'conclusion')}
@@ -452,27 +556,27 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             <p className="plan-whisper">Plan: {project.conclusion.planSynthesis}</p>
           )}
           <textarea
-            className="liquid-prose-area"
-            rows={5}
-            placeholder="Sintetiza tu recorrido, afirma tu postura y deja una pregunta abierta al lector..."
-            value={project.conclusion.content}
-            onSelect={(e) =>
-              setCursorMap((m) => ({
-                ...m,
-                conclusion: {
-                  start: e.currentTarget.selectionStart,
-                  end: e.currentTarget.selectionEnd,
-                },
-              }))
-            }
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val.endsWith('@')) setOpenCiteMenu('conclusion');
-              onChangeProject((p) => ({
-                ...p,
-                conclusion: { ...p.conclusion, content: val },
-              }));
+            ref={(el) => {
+              textareaRefs.current.conclusion = el;
             }}
+            className="prose-editor"
+            aria-label="Redacción del Cierre (Conclusión)"
+            rows={5}
+            placeholder="Sintetiza tu recorrido, afirma tu postura y deja una pregunta abierta al lector…"
+            value={project.conclusion.content}
+            onSelect={(e) => {
+              const start = e.currentTarget.selectionStart;
+              const end = e.currentTarget.selectionEnd;
+              setCursorMap((m) => ({ ...m, conclusion: { start, end } }));
+            }}
+            onChange={(e) =>
+              handleProseChange('conclusion', e.target.value, e.target.selectionStart, (nextVal) =>
+                onChangeProject((p) => ({
+                  ...p,
+                  conclusion: { ...p.conclusion, content: nextVal },
+                }))
+              )
+            }
           />
         </article>
 
@@ -488,8 +592,49 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           onJumpToStage={onGoToStage}
           onReorderFacets={(fromIdx, toIdx) => onMoveFacet(fromIdx, toIdx > fromIdx ? 1 : -1)}
           onAddFacetFromMap={() => onAddFacet('juicio_propio')}
+          onChangeProject={onChangeProject}
+          onFocusBlock={(blockId) => onFocusBlock(blockId)}
         />
       )}
+
+      <ModalDialog
+        open={showDiagramModal}
+        wide
+        label="Figuras Mermaid y Tablas APA 7"
+        onClose={() => setShowDiagramModal(false)}
+      >
+        <div className="reader-shell">
+          <header className="reader-header">
+            <h2 className="reader-title">Estudio visual (Figuras y Tablas APA 7)</h2>
+            <button
+              type="button"
+              className="icon-action"
+              onClick={() => setShowDiagramModal(false)}
+              aria-label="Cerrar estudio visual"
+            >
+              <X size={18} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </header>
+          <div className="modal-scroll-body">
+            <DiagramTableStudio
+              project={project}
+              onChangeProject={onChangeProject}
+              defaultOpen={true}
+              onInsertCallout={(callout) => {
+                const targetFacet =
+                  focusedBlockId && project.facets.some((f) => f.id === focusedBlockId)
+                    ? { facetId: focusedBlockId }
+                    : project.facets[0]
+                      ? { facetId: project.facets[0].id }
+                      : 'intro';
+                const targetKey = typeof targetFacet === 'string' ? targetFacet : targetFacet.facetId;
+                insertTextIntoBlock(targetKey, targetFacet, callout);
+                setShowDiagramModal(false);
+              }}
+            />
+          </div>
+        </div>
+      </ModalDialog>
     </section>
   );
 };

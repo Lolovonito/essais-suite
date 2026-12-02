@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Download, Feather, Home } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Download, Feather, Home, X } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
 import { exportProjectJson } from './core/exportApa.ts';
@@ -20,12 +20,14 @@ import type {
   AppSettings,
   EssayModality,
   EssayProject,
+  HubSection,
   StageId,
   StudioCard,
   UserProfile,
 } from './core/types.ts';
 import { HomeHub } from './components/HomeHub.tsx';
 import { SourceReader } from './components/SourceReader.tsx';
+import { UndoToast, type ToastNotice } from './components/ui/UndoToast.tsx';
 import { WorkshopCanvas } from './components/WorkshopCanvas.tsx';
 
 const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
@@ -35,22 +37,87 @@ const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
   { id: 4, roman: 'IV', short: 'Organizar' },
   { id: 5, roman: 'V', short: 'Planear' },
   { id: 6, roman: 'VI', short: 'Escribir' },
-  { id: 7, roman: 'VII', short: 'Revisar y APA' },
+  { id: 7, roman: 'VII', short: 'Revisar' },
 ];
 
+const HUB_SECTIONS: HubSection[] = ['inicio', 'curiosidad', 'guia', 'ajustes'];
+
+function parseHashRoute(): {
+  viewMode: 'hub' | 'studio';
+  hubSection: HubSection;
+  projectId: string | null;
+  stage: StageId;
+} {
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  const parts = raw.split('/').filter(Boolean);
+  if (parts[0] === 'estudio' && parts[1]) {
+    const stageNum = Number(parts[3] ?? parts[2] ?? 1);
+    const stage = (stageNum >= 1 && stageNum <= 7 ? stageNum : 1) as StageId;
+    return {
+      viewMode: 'studio',
+      hubSection: 'inicio',
+      projectId: decodeURIComponent(parts[1]),
+      stage,
+    };
+  }
+  const sec = parts[0] === 'hub' ? parts[1] : parts[0];
+  const hubSection = HUB_SECTIONS.includes(sec as HubSection) ? (sec as HubSection) : 'inicio';
+  return { viewMode: 'hub', hubSection, projectId: null, stage: 1 };
+}
+
+function buildHashRoute(
+  viewMode: 'hub' | 'studio',
+  hubSection: HubSection,
+  projectId: string,
+  stage: StageId
+): string {
+  if (viewMode === 'studio' && projectId) {
+    return `#/estudio/${encodeURIComponent(projectId)}/etapa/${stage}`;
+  }
+  return `#/hub/${hubSection}`;
+}
+
 export const App: React.FC = () => {
+  const initialRoute = useMemo(() => parseHashRoute(), []);
+
   const [projects, setProjects] = useState<EssayProject[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [activeId, setActiveId] = useState<string>('');
-  const [viewMode, setViewMode] = useState<'hub' | 'studio'>('hub');
-  const [activeStage, setActiveStage] = useState<StageId>(1);
+  const [activeId, setActiveId] = useState<string>(initialRoute.projectId ?? '');
+  const [viewMode, setViewMode] = useState<'hub' | 'studio'>(initialRoute.viewMode);
+  const [hubSection, setHubSection] = useState<HubSection>(initialRoute.hubSection);
+  const [activeStage, setActiveStage] = useState<StageId>(initialRoute.stage);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  const [recentlyInsertedBlockId, setRecentlyInsertedBlockId] = useState<string | null>(null);
   const [readerSource, setReaderSource] = useState<AcademicSource | null>(null);
   const [savedIndicator, setSavedIndicator] = useState(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [notice, setNotice] = useState<ToastNotice | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>(() => loadUserProfile());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
+
+  const saveTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<EssayProject | null>(null);
+
+  const notify = useCallback(
+    (message: string, opts?: { tone?: 'info' | 'error'; undoLabel?: string; onUndo?: () => void }) => {
+      setNotice({ id: Date.now(), message, ...opts });
+    },
+    []
+  );
+
+  const flushPendingSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const pending = pendingSaveRef.current;
+    if (pending) {
+      pendingSaveRef.current = null;
+      saveProjectToStore(pending).then(() => setSavedIndicator(true));
+    }
+  }, []);
 
   const fetchProjects = useCallback(async () => {
     setLoadingProjects(true);
@@ -59,7 +126,10 @@ export const App: React.FC = () => {
       const list = await loadAllProjects();
       setProjects(list);
       if (list[0]) {
-        setActiveId((prev) => prev || list[0].id);
+        setActiveId((prev) => {
+          const match = prev && list.some((p) => p.id === prev);
+          return match ? prev : list[0].id;
+        });
         setFocusedBlockId((prev) => prev ?? (list[0].facets[0]?.id ?? null));
       }
     } catch (err) {
@@ -72,6 +142,44 @@ export const App: React.FC = () => {
   useEffect(() => {
     fetchProjects();
   }, [fetchProjects]);
+
+  useEffect(() => {
+    const targetHash = buildHashRoute(viewMode, hubSection, activeId, activeStage);
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, '', targetHash);
+    }
+  }, [viewMode, hubSection, activeId, activeStage]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute();
+      setViewMode(parsed.viewMode);
+      setHubSection(parsed.hubSection);
+      setActiveStage(parsed.stage);
+      if (parsed.projectId) setActiveId(parsed.projectId);
+      setMobileMenuOpen(false);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    const onBeforeUnload = () => flushPendingSave();
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      flushPendingSave();
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [flushPendingSave]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeId) ?? projects[0] ?? null,
@@ -87,28 +195,63 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
+        flushPendingSave();
         if (activeProject) {
-          saveProjectToStore(activeProject);
-          setSavedIndicator(true);
+          saveProjectToStore(activeProject).then(() => {
+            setSavedIndicator(true);
+            notify('Cambios guardados en tu biblioteca local.');
+          });
         }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeProject]);
+  }, [activeProject, flushPendingSave, notify]);
 
-  const updateActiveProject = (updater: (prev: EssayProject) => EssayProject) => {
-    if (!activeProject) return;
-    const next = {
-      ...updater(activeProject),
-      updatedAt: new Date().toISOString(),
-    };
-    setProjects((list) => list.map((p) => (p.id === next.id ? next : p)));
-    setSavedIndicator(false);
-    saveProjectToStore(next).then(() => setSavedIndicator(true));
+  const updateActiveProject = useCallback(
+    (updater: (prev: EssayProject) => EssayProject) => {
+      setProjects((list) => {
+        const current = list.find((p) => p.id === activeId) ?? list[0];
+        if (!current) return list;
+        const next: EssayProject = {
+          ...updater(current),
+          updatedAt: new Date().toISOString(),
+        };
+        pendingSaveRef.current = next;
+        setSavedIndicator(false);
+        if (saveTimerRef.current !== null) {
+          window.clearTimeout(saveTimerRef.current);
+        }
+        saveTimerRef.current = window.setTimeout(() => {
+          const toSave = pendingSaveRef.current;
+          pendingSaveRef.current = null;
+          saveTimerRef.current = null;
+          if (toSave) {
+            saveProjectToStore(toSave).then(() => setSavedIndicator(true));
+          }
+        }, 350);
+        return list.map((p) => (p.id === next.id ? next : p));
+      });
+    },
+    [activeId]
+  );
+
+  const highlightInsertedBlock = (blockId: string) => {
+    setFocusedBlockId(blockId);
+    setRecentlyInsertedBlockId(blockId);
+    window.setTimeout(() => {
+      document.getElementById(`block-${blockId}`)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+    }, 40);
+    window.setTimeout(() => {
+      setRecentlyInsertedBlockId((curr) => (curr === blockId ? null : curr));
+    }, 1800);
   };
 
   const handleOpenProject = (projectId: string) => {
+    flushPendingSave();
     const found = projects.find((p) => p.id === projectId);
     if (!found) return;
     setActiveId(found.id);
@@ -124,6 +267,7 @@ export const App: React.FC = () => {
     topic: string;
     question: string;
   }) => {
+    flushPendingSave();
     const created = createBlankProject(profile, opts.modality, opts.topic, opts.question);
     if (opts.title) created.meta.title = opts.title;
     await saveProjectToStore(created);
@@ -139,9 +283,12 @@ export const App: React.FC = () => {
     const copy = duplicateProject(proj);
     await saveProjectToStore(copy);
     setProjects((list) => [copy, ...list]);
+    notify(`Copia creada: «${copy.meta.title}».`);
   };
 
   const handleDeleteProject = async (projectId: string) => {
+    const removed = projects.find((p) => p.id === projectId);
+    if (!removed) return;
     await deleteProjectFromStore(projectId);
     setProjects((list) => {
       const remaining = list.filter((p) => p.id !== projectId);
@@ -149,6 +296,14 @@ export const App: React.FC = () => {
         setActiveId(remaining[0].id);
       }
       return remaining;
+    });
+    notify(`Se eliminó «${removed.meta.title.trim() || 'Ensayo sin título'}».`, {
+      onUndo: () => {
+        saveProjectToStore(removed).then(() => {
+          setProjects((list) => [removed, ...list]);
+          setActiveId(removed.id);
+        });
+      },
     });
   };
 
@@ -168,8 +323,9 @@ export const App: React.FC = () => {
         setFocusedBlockId(imported.facets[0]?.id ?? null);
         setActiveStage(1);
         setViewMode('studio');
+        notify('Proyecto importado correctamente.');
       } catch {
-        alert('El archivo seleccionado no es un proyecto .essais válido.');
+        notify('El archivo seleccionado no es un proyecto .essais válido.', { tone: 'error' });
       }
     };
     reader.readAsText(file);
@@ -190,8 +346,9 @@ export const App: React.FC = () => {
         saveAppSettings(restored.settings);
       }
       await fetchProjects();
+      notify(`Copia restaurada con ${restored.projects.length} ensayo(s).`);
     } catch {
-      alert('No se pudo leer el archivo de respaldo.');
+      notify('No se pudo leer el archivo de respaldo seleccionado.', { tone: 'error' });
     }
   };
 
@@ -203,10 +360,20 @@ export const App: React.FC = () => {
   };
 
   const handleRemoveSource = (sourceId: string) => {
+    const removed = activeProject?.sources.find((s) => s.id === sourceId);
+    if (!removed) return;
     updateActiveProject((prev) => ({
       ...prev,
       sources: prev.sources.filter((s) => s.id !== sourceId),
     }));
+    notify(`Fuente retirada: «${removed.title.slice(0, 42)}».`, {
+      onUndo: () => {
+        updateActiveProject((prev) => ({
+          ...prev,
+          sources: [removed, ...prev.sources],
+        }));
+      },
+    });
   };
 
   const handleCreateCard = (cardData: Omit<StudioCard, 'id'>) => {
@@ -224,6 +391,23 @@ export const App: React.FC = () => {
     }));
   };
 
+  const handleDeleteCard = (cardId: string) => {
+    const removed = activeProject?.cards.find((c) => c.id === cardId);
+    if (!removed) return;
+    updateActiveProject((prev) => ({
+      ...prev,
+      cards: prev.cards.filter((c) => c.id !== cardId),
+    }));
+    notify(`Ficha eliminada: «${removed.title.slice(0, 40)}».`, {
+      onUndo: () => {
+        updateActiveProject((prev) => ({
+          ...prev,
+          cards: [removed, ...prev.cards],
+        }));
+      },
+    });
+  };
+
   const buildCardSnippet = (card: StudioCard, sources: AcademicSource[]): string => {
     if (card.kind === 'semilla_propia') return card.content;
     const src = sources.find((s) => s.id === card.sourceId);
@@ -239,29 +423,36 @@ export const App: React.FC = () => {
   };
 
   const attachCardToFacet = (facetId: string, cardId: string) => {
-    updateActiveProject((prev) => {
-      const card = prev.cards.find((c) => c.id === cardId);
-      if (!card) return prev;
-      const snippet = buildCardSnippet(card, prev.sources);
+    if (!activeProject) return;
+    const facet = activeProject.facets.find((f) => f.id === facetId);
+    const card = activeProject.cards.find((c) => c.id === cardId);
+    if (!facet || !card) return;
 
-      return {
-        ...prev,
-        facets: prev.facets.map((f) => {
-          if (f.id !== facetId) return f;
-          const alreadyLinked = f.linkedCardIds.includes(card.id);
-          const sep = f.content.trim() ? '\n\n' : '';
-          return {
-            ...f,
-            content: alreadyLinked ? f.content : `${f.content}${sep}${snippet}`,
-            linkedCardIds: alreadyLinked ? f.linkedCardIds : [...f.linkedCardIds, card.id],
-            citedSourceIds:
-              card.sourceId && !f.citedSourceIds.includes(card.sourceId)
-                ? [...f.citedSourceIds, card.sourceId]
-                : f.citedSourceIds,
-          };
-        }),
-      };
-    });
+    if (facet.linkedCardIds.includes(card.id)) {
+      highlightInsertedBlock(facetId);
+      notify(`Esta ficha ya está vinculada al párrafo «${facet.title}».`);
+      return;
+    }
+
+    const snippet = buildCardSnippet(card, activeProject.sources);
+    updateActiveProject((prev) => ({
+      ...prev,
+      facets: prev.facets.map((f) => {
+        if (f.id !== facetId) return f;
+        const sep = f.content.trim() ? '\n\n' : '';
+        return {
+          ...f,
+          content: `${f.content}${sep}${snippet}`,
+          linkedCardIds: [...f.linkedCardIds, card.id],
+          citedSourceIds:
+            card.sourceId && !f.citedSourceIds.includes(card.sourceId)
+              ? [...f.citedSourceIds, card.sourceId]
+              : f.citedSourceIds,
+        };
+      }),
+    }));
+    highlightInsertedBlock(facetId);
+    notify(`Ficha insertada en «${facet.title}».`);
   };
 
   const handleInsertCardIntoActive = (card: StudioCard) => {
@@ -275,6 +466,9 @@ export const App: React.FC = () => {
     const citeText =
       style === 'narrativa' ? formatNarrativeCitation(src) : formatParentheticalCitation(src);
     const targetId = focusedBlockId || activeProject.facets[0]?.id;
+    const targetFacet = activeProject.facets.find((f) => f.id === targetId);
+    if (!targetId || !targetFacet) return;
+
     updateActiveProject((prev) => ({
       ...prev,
       facets: prev.facets.map((f) => {
@@ -287,13 +481,16 @@ export const App: React.FC = () => {
         };
       }),
     }));
+    highlightInsertedBlock(targetId);
+    notify(`Cita ${citeText} añadida a «${targetFacet.title}».`);
   };
 
   const handleGoToStage = (stage: StageId, blockId?: string) => {
     setActiveStage(stage);
+    setMobileMenuOpen(false);
     if (blockId) {
       setFocusedBlockId(blockId);
-      setTimeout(() => {
+      window.setTimeout(() => {
         document.getElementById(`block-${blockId}`)?.scrollIntoView({
           behavior: 'smooth',
           block: 'center',
@@ -304,14 +501,17 @@ export const App: React.FC = () => {
     }
   };
 
-  const rootClass = `liquid-root theme-${settings.theme} scale-${settings.fontScale}`;
+  const activeStageMeta = SEVEN_STAGES.find((s) => s.id === activeStage) ?? SEVEN_STAGES[0];
+  const rootClass = `app-root theme-${settings.theme} scale-${settings.fontScale}`;
 
   return (
     <div className={rootClass}>
-      <div className="ambient-mineral-bg no-print" aria-hidden="true" />
+      <div className="editorial-grain no-print" aria-hidden="true" />
 
       {viewMode === 'hub' || !activeProject || !diagnostics ? (
         <HomeHub
+          section={hubSection}
+          onChangeSection={setHubSection}
           projects={projects}
           loading={loadingProjects}
           loadError={loadError}
@@ -325,6 +525,7 @@ export const App: React.FC = () => {
           onDeleteProject={handleDeleteProject}
           onImportProjectFile={handleImportProjectFile}
           onImportFullBackup={handleImportFullBackup}
+          onNotify={notify}
           onUpdateProfile={(next) => {
             setProfile(next);
             saveUserProfile(next);
@@ -336,27 +537,32 @@ export const App: React.FC = () => {
         />
       ) : (
         <>
-          <header className="liquid-dock-wrap no-print">
-            <div className="liquid-topbar">
-              <div className="brand-pill">
+          <header className="nav-shell no-print">
+            <div className="floating-nav">
+              <div className="nav-brand">
                 <button
                   type="button"
-                  className="btn-glass-pill sm"
-                  onClick={() => setViewMode('hub')}
-                  title="Volver a Proyectos"
+                  className="action-quiet"
+                  onClick={() => {
+                    flushPendingSave();
+                    setViewMode('hub');
+                  }}
                 >
-                  <Home size={14} /> Inicio
+                  <Home size={15} strokeWidth={1.5} aria-hidden="true" /> Inicio
                 </button>
-                <div className="brand-gem">
-                  <Feather size={15} strokeWidth={1.8} />
+                <div className="brand-mark" aria-hidden="true">
+                  <Feather size={16} strokeWidth={1.5} />
                 </div>
-                <div>
-                  <strong className="brand-name">Essais</strong>
-                  <span>{savedIndicator ? 'Guardado' : 'Guardando…'}</span>
+                <div className="brand-copy">
+                  <span className="brand-wordmark">Essais</span>
+                  <span className="brand-meta" role="status" aria-live="polite">
+                    {activeProject.meta.title.trim() || 'Ensayo sin título'}
+                    {savedIndicator ? '' : ' (guardando…)'}
+                  </span>
                 </div>
               </div>
 
-              <nav className="seven-stages-rail" aria-label="7 etapas de elaboración del ensayo">
+              <nav className="nav-rail studio-rail" aria-label="7 etapas de elaboración del ensayo">
                 {SEVEN_STAGES.map((st) => {
                   const mat = diagnostics.stageMaturity[st.id];
                   const isActive = activeStage === st.id;
@@ -364,36 +570,106 @@ export const App: React.FC = () => {
                     <button
                       key={st.id}
                       type="button"
-                      className={`stage-pill ${isActive ? 'active' : ''} mat-${mat}`}
+                      className={`nav-pill ${isActive ? 'active' : ''} mat-${mat}`}
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => handleGoToStage(st.id)}
                     >
-                      <span className="stage-roman mono-num">
-                        {mat === 'solido' && !isActive ? <Check size={11} /> : st.roman}
+                      <span className="stage-index mono-num">
+                        {mat === 'solido' && !isActive ? (
+                          <Check size={12} strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          st.roman
+                        )}
                       </span>
-                      <span className="stage-short">{st.short}</span>
+                      <span>{st.short}</span>
                     </button>
                   );
                 })}
               </nav>
 
-              <div className="dock-actions">
+              <div className="nav-actions">
                 <button
                   type="button"
-                  className="btn-icon-glass"
-                  onClick={() => exportProjectJson(activeProject)}
+                  className="mobile-nav-trigger studio-trigger"
+                  aria-expanded={mobileMenuOpen}
+                  aria-label="Abrir mapa de etapas"
+                  onClick={() => setMobileMenuOpen((v) => !v)}
+                >
+                  <span className="mono-num">
+                    {activeStageMeta.roman}/VII {activeStageMeta.short}
+                  </span>
+                  <span className="hamburger-box" aria-hidden="true">
+                    <span className="hamburger-line top" />
+                    <span className="hamburger-line bottom" />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  className="icon-action"
+                  onClick={() => {
+                    exportProjectJson(activeProject);
+                    notify('Proyecto descargado en formato .essais.json.');
+                  }}
+                  aria-label="Descargar respaldo del ensayo (.essais.json)"
                   title="Descargar proyecto (.essais.json)"
                 >
-                  <Download size={15} />
+                  <Download size={16} strokeWidth={1.5} aria-hidden="true" />
                 </button>
               </div>
             </div>
           </header>
+
+          {mobileMenuOpen && (
+            <div
+              className="mobile-menu-overlay no-print"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Seleccionar etapa del ensayo"
+            >
+              <div className="row-between" style={{ maxWidth: 480, width: '100%', marginInline: 'auto' }}>
+                <span className="brand-wordmark">Etapas del ensayo</span>
+                <button
+                  type="button"
+                  className="icon-action"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Cerrar selector de etapas"
+                >
+                  <X size={20} strokeWidth={1.5} aria-hidden="true" />
+                </button>
+              </div>
+              <div className="mobile-menu-list">
+                {SEVEN_STAGES.map((st, idx) => {
+                  const mat = diagnostics.stageMaturity[st.id];
+                  const isActive = activeStage === st.id;
+                  const statusLabel =
+                    mat === 'solido' ? 'Completa' : mat === 'en_curso' ? 'En progreso' : 'Pendiente';
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`mobile-menu-item ${isActive ? 'active' : ''}`}
+                      style={{ '--i': idx } as React.CSSProperties}
+                      aria-current={isActive ? 'page' : undefined}
+                      onClick={() => handleGoToStage(st.id)}
+                    >
+                      <span>
+                        <span className="mono-num">{st.roman}.</span> {st.short}
+                      </span>
+                      <span className="mobile-menu-status">{statusLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <WorkshopCanvas
             stage={activeStage}
             project={activeProject}
             diagnostics={diagnostics}
             focusedBlockId={focusedBlockId}
+            recentlyInsertedBlockId={recentlyInsertedBlockId}
             onFocusBlock={setFocusedBlockId}
             onGoToStage={handleGoToStage}
             onChangeProject={updateActiveProject}
@@ -402,15 +678,11 @@ export const App: React.FC = () => {
             onOpenReader={(src) => setReaderSource(src)}
             onCreateCard={handleCreateCard}
             onUpdateCard={handleUpdateCard}
-            onDeleteCard={(id) =>
-              updateActiveProject((p) => ({
-                ...p,
-                cards: p.cards.filter((c) => c.id !== id),
-              }))
-            }
+            onDeleteCard={handleDeleteCard}
             onDropCardOnFacet={attachCardToFacet}
             onInsertCardIntoActive={handleInsertCardIntoActive}
             onQuickCite={handleQuickCite}
+            onNotify={notify}
           />
         </>
       )}
@@ -421,6 +693,7 @@ export const App: React.FC = () => {
           existingCards={activeProject.cards.filter((c) => c.sourceId === readerSource.id)}
           onClose={() => setReaderSource(null)}
           onCreateCard={handleCreateCard}
+          onNotify={notify}
           onQuickCite={
             activeStage === 6
               ? (src, style) => {
@@ -431,6 +704,8 @@ export const App: React.FC = () => {
           }
         />
       )}
+
+      <UndoToast notice={notice} onDismiss={() => setNotice(null)} />
     </div>
   );
 };

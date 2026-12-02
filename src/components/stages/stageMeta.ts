@@ -44,53 +44,60 @@ export const GROUP_META: Array<{ kind: FacetKind; label: string; help: string }>
 
 export const STAGE_HEADERS: Record<
   StageId,
-  { roman: string; badge: string; title: string; subtitle: string; why: string }
+  { roman: string; stepCaption: string; stageName: string; title: string; subtitle: string; why: string }
 > = {
   1: {
     roman: 'I',
-    badge: 'Etapa I de 7 · Selección del tema o problema',
+    stepCaption: 'Etapa I de 7',
+    stageName: 'Selección del tema o problema',
     title: '¿Sobre qué pregunta quieres pensar?',
     subtitle: 'Elige un asunto concreto que te importe y formúlalo como una pregunta abierta a debate.',
     why: 'Un ensayo no resume definiciones de diccionario: parte de una pregunta viva con distintas posturas para explorar tu propio criterio.',
   },
   2: {
     roman: 'II',
-    badge: 'Etapa II de 7 · Consulta de fuentes (directas e indirectas)',
+    stepCaption: 'Etapa II de 7',
+    stageName: 'Consulta de fuentes directas e indirectas',
     title: 'Investiga fuentes confiables y guarda fichas',
     subtitle: 'Combina artículos académicos verificados con experiencias reales, entrevistas o lecturas directas.',
     why: 'Leer fuentes reales antes de redactar evita inventar datos y te permite conversar con autores con respaldo APA 7.',
   },
   3: {
     roman: 'III',
-    badge: 'Etapa III de 7 · Reconsideración del tema o problema',
+    stepCaption: 'Etapa III de 7',
+    stageName: 'Reconsideración del tema o problema',
     title: 'Afina tu mirada con lo que investigaste',
     subtitle: 'Contrasta tu duda inicial con los hallazgos de la Etapa II para precisar tu pregunta y tu postura.',
     why: 'En Lengua y Comunicación III reconsiderar el tema demuestra aprendizaje real: tu postura madura tras revisar evidencias.',
   },
   4: {
     roman: 'IV',
-    badge: 'Etapa IV de 7 · Análisis y organización de ideas',
+    stepCaption: 'Etapa IV de 7',
+    stageName: 'Análisis y organización de ideas',
     title: 'Clasifica tus fichas y arma tu mapa',
     subtitle: 'Asigna un rol a cada ficha (opinión, ejemplo, lectura o curiosidad) y observa cómo rodean tu pregunta.',
     why: 'Visualizar la relación entre ideas antes de redactar elimina el bloqueo frente a la página en blanco.',
   },
   5: {
     roman: 'V',
-    badge: 'Etapa V de 7 · Planeación del ensayo',
+    stepCaption: 'Etapa V de 7',
+    stageName: 'Planeación del ensayo',
     title: 'Diseña el esqueleto de tu texto',
     subtitle: 'Elige el orden narrativo (Directo al punto o Como detective) y ordena tus párrafos de Inicio a Cierre.',
     why: 'Tener el guion de cada párrafo antes de redactar garantiza cohesión y evita repeticiones.',
   },
   6: {
     roman: 'VI',
-    badge: 'Etapa VI de 7 · Composición del ensayo',
+    stepCaption: 'Etapa VI de 7',
+    stageName: 'Composición del ensayo',
     title: 'Redacta con tu propia voz',
     subtitle: 'Convierte tu esqueleto en prosa fluida. Arrastra fichas, inserta conectores o cita en APA con @.',
     why: 'Aquí tu voz personal conduce el ensayo; las citas dialogan contigo sin opacar tu interpretación.',
   },
   7: {
     roman: 'VII',
-    badge: 'Etapa VII de 7 · Revisión y entrega APA 7',
+    stepCaption: 'Etapa VII de 7',
+    stageName: 'Revisión y entrega APA 7',
     title: 'Escucha, revisa y descarga tu ensayo',
     subtitle: 'Escucha tu borrador en voz alta, revisa la lista de control y exporta el documento final en Word (.docx) o PDF.',
     why: 'Escuchar tu texto revela frases largas o cortes de ritmo que pasan desapercibidos al leer en silencio.',

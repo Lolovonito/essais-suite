@@ -1,5 +1,5 @@
 import { formatApaReference, getSortedBibliography } from './apa.ts';
-import { buildApa7DocxBytes } from './docxBuilder.ts';
+import { buildApa7DocxBytes, buildApa7DocxWithLibrary } from './docxBuilder.ts';
 import type { EssayProject } from './types.ts';
 
 function slugifyTitle(title: string): string {
@@ -21,8 +21,13 @@ function triggerDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportProjectToDocxApa7(project: EssayProject): void {
-  const bytes = buildApa7DocxBytes(project);
+export async function exportProjectToDocxApa7(project: EssayProject): Promise<void> {
+  let bytes: Uint8Array;
+  try {
+    bytes = await buildApa7DocxWithLibrary(project);
+  } catch {
+    bytes = buildApa7DocxBytes(project);
+  }
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
@@ -33,13 +38,13 @@ export function exportProjectToMarkdown(project: EssayProject): void {
   const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
   const baseTitle = project.meta.title.trim() || 'Mi ensayo';
   const fullTitle = project.meta.subtitle.trim()
-    ? `${baseTitle} — ${project.meta.subtitle.trim()}`
+    ? `${baseTitle}: ${project.meta.subtitle.trim()}`
     : baseTitle;
 
   const lines: string[] = [
     `# ${fullTitle}`,
     '',
-    `*${project.meta.author || 'Estudiante'}* · ${project.meta.institution || 'Essais'} · ${project.meta.date}`,
+    `*${project.meta.author || 'Estudiante'}*, ${project.meta.institution || 'Essais'} (${project.meta.date})`,
     '',
     '---',
     '',
@@ -49,6 +54,21 @@ export function exportProjectToMarkdown(project: EssayProject): void {
     '',
     project.conclusion.content.trim(),
   ];
+
+  for (const fig of project.figures ?? []) {
+    lines.push('', `**Figura ${fig.number}**`, `*${fig.title}*`, '', '```mermaid', fig.mermaidCode, '```');
+    if (fig.note.trim()) lines.push(`*Nota.* ${fig.note.trim()}`);
+  }
+
+  for (const tbl of project.tables ?? []) {
+    lines.push('', `**Tabla ${tbl.number}**`, `*${tbl.title}*`, '');
+    lines.push(`| ${tbl.headers.join(' | ')} |`);
+    lines.push(`| ${tbl.headers.map(() => '---').join(' | ')} |`);
+    for (const row of tbl.rows) {
+      lines.push(`| ${tbl.headers.map((_, i) => row[i] ?? '').join(' | ')} |`);
+    }
+    if (tbl.note.trim()) lines.push(`*Nota.* ${tbl.note.trim()}`);
+  }
 
   if (bibliography.length > 0) {
     lines.push('', '## Referencias', '');

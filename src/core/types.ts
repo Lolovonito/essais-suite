@@ -75,6 +75,29 @@ export interface FacetBlock {
   reconnectsToTheme: boolean;
 }
 
+export interface EssayFigure {
+  id: string;
+  number: number;
+  title: string;
+  note: string;
+  mermaidCode: string;
+  svgMarkup?: string;
+  pngDataUrl?: string;
+  width?: number;
+  height?: number;
+  createdAt: string;
+}
+
+export interface EssayTable {
+  id: string;
+  number: number;
+  title: string;
+  note: string;
+  headers: string[];
+  rows: string[][];
+  createdAt: string;
+}
+
 export interface EssayProject {
   id: string;
   updatedAt: string;
@@ -114,6 +137,8 @@ export interface EssayProject {
   };
   sources: AcademicSource[];
   cards: StudioCard[];
+  figures?: EssayFigure[];
+  tables?: EssayTable[];
   reviewChecks: {
     readAloud: boolean;
     spellingChecked: boolean;

@@ -10,15 +10,15 @@ interface SkeletonListProps {
 export const SkeletonList: React.FC<SkeletonListProps> = ({
   count = 3,
   compact = false,
-  label = 'Cargando contenido...',
+  label = 'Cargando contenido…',
 }) => (
   <div className="state-skeleton-stack" role="status" aria-busy="true" aria-label={label}>
     {Array.from({ length: count }).map((_, idx) => (
-      <div key={idx} className={`skeleton-card ${compact ? 'compact' : ''}`}>
-        <div className="skeleton-line w-35" />
-        <div className="skeleton-line w-80 tall" />
-        {!compact && <div className="skeleton-line w-100" />}
-        <div className="skeleton-line w-55" />
+      <div key={idx} className={`skeleton-item ${compact ? 'compact' : ''}`}>
+        <div className="skeleton-bar w-35" />
+        <div className="skeleton-bar w-80 tall" />
+        {!compact && <div className="skeleton-bar w-100" />}
+        <div className="skeleton-bar w-55" />
       </div>
     ))}
   </div>
@@ -39,12 +39,14 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   actionLabel,
   onAction,
 }) => (
-  <div className="state-box empty" role="region" aria-label={title}>
-    <div className="state-icon-badge">{icon}</div>
+  <div className="state-panel empty" role="region" aria-label={title}>
+    <div className="state-icon" aria-hidden="true">
+      {icon}
+    </div>
     <strong className="state-title">{title}</strong>
     <p className="state-desc">{description}</p>
     {actionLabel && onAction && (
-      <button type="button" className="btn-glass-pill sm" onClick={onAction}>
+      <button type="button" className="action-outline sm" onClick={onAction}>
         {actionLabel}
       </button>
     )}
@@ -64,15 +66,15 @@ export const ErrorState: React.FC<ErrorStateProps> = ({
   onRetry,
   retryLabel = 'Reintentar',
 }) => (
-  <div className="state-box error" role="alert">
-    <div className="state-icon-badge error">
-      <AlertCircle size={18} />
+  <div className="state-panel error" role="alert">
+    <div className="state-icon" aria-hidden="true">
+      <AlertCircle size={20} strokeWidth={1.5} />
     </div>
     <strong className="state-title">{title}</strong>
     <p className="state-desc">{message}</p>
     {onRetry && (
-      <button type="button" className="btn-glass-pill sm" onClick={onRetry}>
-        <RefreshCw size={13} /> {retryLabel}
+      <button type="button" className="action-outline sm" onClick={onRetry}>
+        <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /> {retryLabel}
       </button>
     )}
   </div>

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, HelpCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ChevronRight, HelpCircle } from 'lucide-react';
 import type {
   AcademicSource,
   DiagnosticReport,
@@ -19,6 +19,7 @@ interface WorkshopCanvasProps {
   project: EssayProject;
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
+  recentlyInsertedBlockId: string | null;
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
@@ -31,6 +32,7 @@ interface WorkshopCanvasProps {
   onDropCardOnFacet: (facetId: string, cardId: string) => void;
   onInsertCardIntoActive: (card: StudioCard) => void;
   onQuickCite: (src: AcademicSource, style: 'narrativa' | 'parentetica') => void;
+  onNotify: (msg: string, opts?: { tone?: 'info' | 'error'; undoLabel?: string; onUndo?: () => void }) => void;
 }
 
 export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
@@ -38,6 +40,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   project,
   diagnostics,
   focusedBlockId,
+  recentlyInsertedBlockId,
   onFocusBlock,
   onGoToStage,
   onChangeProject,
@@ -50,9 +53,14 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   onDropCardOnFacet,
   onInsertCardIntoActive,
   onQuickCite,
+  onNotify,
 }) => {
   const [showWhy, setShowWhy] = useState(false);
   const header = STAGE_HEADERS[stage];
+
+  useEffect(() => {
+    setShowWhy(false);
+  }, [stage]);
 
   const moveFacet = (index: number, delta: -1 | 1) => {
     const next = index + delta;
@@ -87,15 +95,34 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
     onFocusBlock(id);
   };
 
+  const deleteFacet = (facetId: string) => {
+    const index = project.facets.findIndex((f) => f.id === facetId);
+    const removed = project.facets[index];
+    if (!removed) return;
+    onChangeProject((prev) => ({
+      ...prev,
+      facets: prev.facets.filter((f) => f.id !== facetId),
+    }));
+    onNotify(`Párrafo eliminado: «${removed.title}».`, {
+      onUndo: () => {
+        onChangeProject((prev) => {
+          const next = [...prev.facets];
+          next.splice(Math.min(index, next.length), 0, removed);
+          return { ...prev, facets: next };
+        });
+      },
+    });
+  };
+
   const stageFooter = (
     <footer className="stage-nav-footer no-print">
       {stage > 1 ? (
         <button
           type="button"
-          className="btn-glass-pill"
+          className="action-outline"
           onClick={() => onGoToStage((stage - 1) as StageId)}
         >
-          <ArrowLeft size={15} /> Etapa anterior
+          <ArrowLeft size={15} strokeWidth={1.5} aria-hidden="true" /> Etapa anterior
         </button>
       ) : (
         <span />
@@ -103,34 +130,54 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
       {stage < 7 && (
         <button
           type="button"
-          className="btn-liquid-primary"
+          className="btn-primary has-island"
           onClick={() => onGoToStage((stage + 1) as StageId)}
         >
-          Continuar a Etapa {stage + 1} <ArrowRight size={16} />
+          <span>Pasar a Etapa {stage + 1}</span>
+          <span className="cta-trail" aria-hidden="true">
+            <ChevronRight size={15} strokeWidth={1.6} />
+          </span>
         </button>
       )}
     </footer>
   );
 
   return (
-    <main className={stage === 6 ? 'stage-canvas wide-compose' : 'stage-canvas centered-stage'}>
-      <header className="glass-card stage-hero no-print">
-        <div className="stage-hero-main">
-          <div className="stage-num-emblem mono-num">{header.roman}</div>
-          <div className="stage-hero-copy">
-            <span className="kicker-chip">{header.badge}</span>
-            <h2 className="display-sub">{header.title}</h2>
-            <p>{header.subtitle}</p>
+    <main
+      key={stage}
+      className={`stage-canvas stage-enter ${stage === 6 ? 'wide-compose' : ''}`}
+    >
+      <header className="stage-header no-print">
+        <div className="stage-header-row">
+          <div className="stage-header-main">
+            <div className="stage-folio mono-num" aria-hidden="true">
+              {header.roman}
+            </div>
+            <div className="stage-header-copy">
+              <h1 className="display-sub">{header.title}</h1>
+              <span className="stage-step-caption">
+                {header.stepCaption}: {header.stageName}
+              </span>
+              <p className="stage-subtitle">{header.subtitle}</p>
+            </div>
           </div>
+
           <button
             type="button"
-            className="btn-glass-pill sm"
+            className="action-quiet"
+            aria-expanded={showWhy}
             onClick={() => setShowWhy((v) => !v)}
           >
-            <HelpCircle size={14} /> {showWhy ? 'Ocultar guía' : '¿Por qué este paso?'}
+            <HelpCircle size={15} strokeWidth={1.5} aria-hidden="true" />{' '}
+            {showWhy ? 'Ocultar guía' : '¿Por qué este paso?'}
           </button>
         </div>
-        {showWhy && <div className="why-explainer-bar">{header.why}</div>}
+
+        {showWhy && (
+          <div className="editorial-note" role="note">
+            <span>{header.why}</span>
+          </div>
+        )}
       </header>
 
       {(stage === 1 || stage === 3 || stage === 4 || stage === 5) && (
@@ -146,6 +193,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             onDeleteCard={onDeleteCard}
             onAddFacet={addFacet}
             onMoveFacet={moveFacet}
+            onDeleteFacet={deleteFacet}
           />
           {stageFooter}
         </section>
@@ -174,6 +222,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           project={project}
           diagnostics={diagnostics}
           focusedBlockId={focusedBlockId}
+          recentlyInsertedBlockId={recentlyInsertedBlockId}
           onFocusBlock={onFocusBlock}
           onGoToStage={onGoToStage}
           onChangeProject={onChangeProject}
@@ -183,7 +232,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           onCreateCard={onCreateCard}
           onUpdateCard={onUpdateCard}
           onDeleteCard={onDeleteCard}
-          onDropCardOnFacet={onDropCardOnFacet}
+          onDropCardOnFacet={attachCardSafe(onDropCardOnFacet)}
           onInsertCardIntoActive={onInsertCardIntoActive}
           onQuickCite={onQuickCite}
           onAddFacet={addFacet}
@@ -199,6 +248,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             diagnostics={diagnostics}
             onGoToStage={onGoToStage}
             onChangeProject={onChangeProject}
+            onNotify={onNotify}
           />
           {stageFooter}
         </section>
@@ -206,3 +256,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
     </main>
   );
 };
+
+function attachCardSafe(fn: (facetId: string, cardId: string) => void) {
+  return (facetId: string, cardId: string) => fn(facetId, cardId);
+}

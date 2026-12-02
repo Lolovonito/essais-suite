@@ -4,6 +4,7 @@ import {
   ArrowUp,
   CheckCircle2,
   Compass,
+  Feather,
   Lightbulb,
   Network,
   Plus,
@@ -13,6 +14,7 @@ import {
 import { countWords, formatShortSourceBadge } from '../core/apa.ts';
 import type { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types.ts';
 import { EmptyState } from './ui/StateViews.tsx';
+import { VoiceAuditorPanel } from './VoiceAuditorPanel.tsx';
 
 interface LogicMirrorPanelProps {
   layout: 'stage' | 'sidebar';
@@ -22,27 +24,36 @@ interface LogicMirrorPanelProps {
   onJumpToStage: (stage: StageId, blockId?: string) => void;
   onReorderFacets?: (fromIdx: number, toIdx: number) => void;
   onAddFacetFromMap?: () => void;
+  onChangeProject?: (updater: (prev: EssayProject) => EssayProject) => void;
+  onFocusBlock?: (blockId: string) => void;
 }
 
-const KIND_THEME: Record<FacetKind, { colorVar: string; softVar: string; label: string }> = {
+const KIND_THEME: Record<
+  FacetKind,
+  { colorVar: string; softVar: string; tagClass: string; label: string }
+> = {
   juicio_propio: {
     colorVar: 'var(--node-opinion)',
     softVar: 'var(--node-opinion-soft)',
+    tagClass: 'tag-opinion',
     label: 'Opinión',
   },
   ejemplo_ilustrativo: {
     colorVar: 'var(--node-example)',
     softVar: 'var(--node-example-soft)',
+    tagClass: 'tag-example',
     label: 'Ejemplo',
   },
   confrontacion_autores: {
     colorVar: 'var(--node-source)',
     softVar: 'var(--node-source-soft)',
+    tagClass: 'tag-source',
     label: 'Lectura',
   },
   digresion_reflexiva: {
     colorVar: 'var(--node-curiosity)',
     softVar: 'var(--node-curiosity-soft)',
+    tagClass: 'tag-curiosity',
     label: 'Curiosidad',
   },
 };
@@ -61,8 +72,10 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
   onJumpToStage,
   onReorderFacets,
   onAddFacetFromMap,
+  onChangeProject,
+  onFocusBlock,
 }) => {
-  const [mapMode, setMapMode] = useState<'burbujas' | 'orden'>('burbujas');
+  const [mapMode, setMapMode] = useState<'burbujas' | 'orden' | 'auditor'>('burbujas');
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
   const cardMap = new Map(project.cards.map((c) => [c.id, c]));
 
@@ -104,255 +117,344 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           };
         });
 
-  const cx = 185;
-  const cy = 158;
-  const radius = 92;
+  // Generous viewBox + adaptive radius + quadrant label alignment prevents clipping/overlap
+  const cx = 225;
+  const cy = 180;
   const count = Math.max(1, bubbleItems.length);
+  const radius = count > 6 ? 110 : 96;
+
+  const activateOnKey = (e: React.KeyboardEvent, action: () => void) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      action();
+    }
+  };
 
   return (
     <aside
-      className={layout === 'stage' ? 'glass-card card-pad stack-md' : 'glass-side-drawer stack-md'}
+      className={layout === 'stage' ? 'surface-well stack-md' : 'side-drawer'}
+      aria-label="Espejo lógico del ensayo"
     >
-      <div className="row-between">
-        <div>
-          <span className="kicker-chip">
-            {layout === 'stage' ? 'Organizador gráfico' : 'Espejo lógico'}
-          </span>
-          <h3 className="card-h3">Mapa de tus ideas</h3>
-        </div>
+      <div className="row-between wrap-row">
+        <h2 className="section-heading">Mapa de tus ideas</h2>
         {layout === 'sidebar' && (
-          <div className="segmented-liquid mini">
+          <div className="seg-group" role="tablist" aria-label="Modo de visualización del mapa">
             <button
               type="button"
-              className={mapMode === 'burbujas' ? 'seg-btn active' : 'seg-btn'}
+              role="tab"
+              aria-selected={mapMode === 'burbujas'}
+              className={mapMode === 'burbujas' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setMapMode('burbujas')}
             >
-              <Network size={13} /> Mapa
+              <Network size={14} strokeWidth={1.5} aria-hidden="true" /> Mapa
             </button>
             <button
               type="button"
-              className={mapMode === 'orden' ? 'seg-btn active' : 'seg-btn'}
+              role="tab"
+              aria-selected={mapMode === 'orden'}
+              className={mapMode === 'orden' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setMapMode('orden')}
             >
-              <Workflow size={13} /> Flujo
+              <Workflow size={14} strokeWidth={1.5} aria-hidden="true" /> Flujo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mapMode === 'auditor'}
+              className={mapMode === 'auditor' ? 'seg-tab active' : 'seg-tab'}
+              onClick={() => setMapMode('auditor')}
+            >
+              <Feather size={14} strokeWidth={1.5} aria-hidden="true" /> Voz
             </button>
           </div>
         )}
       </div>
 
-      {mapMode === 'burbujas' || layout === 'stage' ? (
+      {mapMode === 'auditor' && layout === 'sidebar' ? (
+        <VoiceAuditorPanel
+          project={project}
+          onChangeProject={onChangeProject}
+          onFocusBlock={onFocusBlock}
+          compact
+        />
+      ) : mapMode === 'burbujas' || layout === 'stage' ? (
         bubbleItems.length === 0 ? (
           <EmptyState
-            icon={<Compass size={18} />}
+            icon={<Compass size={20} strokeWidth={1.5} />}
             title="Tu mapa está esperando ideas"
             description="Guarda fichas en la Etapa II o agrega una nota rápida a la izquierda para ver cómo orbitan alrededor de tu pregunta."
             actionLabel="Ir a Fuentes"
             onAction={() => onJumpToStage(2)}
           />
         ) : (
-          <div className="bubble-stage-glass">
-            <svg viewBox="0 0 370 302" className="bubbles-svg" aria-label="Mapa radial de ideas">
+          <div className="map-stage">
+            <svg
+              viewBox="0 0 450 360"
+              className="bubbles-svg"
+              role="img"
+              aria-label={`Mapa radial de ${bubbleItems.length} ideas alrededor de la pregunta central`}
+            >
               <circle
                 cx={cx}
                 cy={cy}
                 r={radius}
                 fill="none"
-                stroke="var(--border-subtle)"
+                stroke="var(--color-rule)"
                 strokeDasharray="4 5"
               />
 
               {bubbleItems.map((item, i) => {
                 const angle = (2 * Math.PI * i) / count - Math.PI / 2;
-                const nx = cx + radius * Math.cos(angle);
-                const ny = cy + radius * Math.sin(angle);
-                const nodeR = Math.min(25, Math.max(17, 15 + Math.sqrt(item.words) * 0.85));
+                const cosA = Math.cos(angle);
+                const sinA = Math.sin(angle);
+                const nx = cx + radius * cosA;
+                const ny = cy + radius * sinA;
+                const nodeR = Math.min(22, Math.max(16, 15 + Math.sqrt(item.words) * 0.7));
                 const theme = KIND_THEME[item.kind];
                 const isFocused = focusedBlockId === item.id;
 
-                const isTopHalf = ny < cy - 20;
-                const titleY = isTopHalf ? ny - nodeR - (item.badge ? 16 : 8) : ny + nodeR + 14;
-                const badgeY = isTopHalf ? ny - nodeR - 5 : ny + nodeR + 25;
+                const isVertical = Math.abs(cosA) < 0.35;
+                let anchor: 'middle' | 'start' | 'end' = 'middle';
+                let labelX = nx;
+                let titleY = ny + nodeR + 15;
+                let badgeY = ny + nodeR + 28;
+
+                if (isVertical) {
+                  anchor = 'middle';
+                  labelX = nx;
+                  if (sinA < 0) {
+                    titleY = ny - nodeR - (item.badge ? 20 : 10);
+                    badgeY = ny - nodeR - 7;
+                  } else {
+                    titleY = ny + nodeR + 16;
+                    badgeY = ny + nodeR + 29;
+                  }
+                } else if (cosA > 0) {
+                  anchor = 'start';
+                  labelX = nx + nodeR + 8;
+                  titleY = item.badge ? ny - 2 : ny + 4;
+                  badgeY = ny + 12;
+                } else {
+                  anchor = 'end';
+                  labelX = nx - nodeR - 8;
+                  titleY = item.badge ? ny - 2 : ny + 4;
+                  badgeY = ny + 12;
+                }
+
+                const maxChars = isVertical ? 20 : 14;
+                const canJump = layout === 'sidebar';
 
                 return (
                   <g
                     key={item.id}
-                    className="svg-bubble-node"
-                    onClick={() => layout === 'sidebar' && onJumpToStage(6, item.id)}
+                    className="svg-node"
+                    role={canJump ? 'button' : undefined}
+                    tabIndex={canJump ? 0 : undefined}
+                    aria-label={`${i + 1}. ${item.title} (${theme.label})`}
+                    onClick={() => canJump && onJumpToStage(6, item.id)}
+                    onKeyDown={(e) => canJump && activateOnKey(e, () => onJumpToStage(6, item.id))}
                   >
                     <line
                       x1={cx}
                       y1={cy}
                       x2={nx}
                       y2={ny}
-                      stroke={item.loose ? 'var(--status-warning)' : 'var(--border-strong)'}
-                      strokeWidth={isFocused ? 2.6 : 1.5}
+                      stroke={item.loose ? 'var(--color-warning)' : 'var(--color-rule-strong)'}
+                      strokeWidth={isFocused ? 2.4 : 1.5}
                       strokeDasharray={item.loose ? '5 4' : undefined}
                     />
                     <circle
+                      className="svg-node-ring"
                       cx={nx}
                       cy={ny}
                       r={nodeR}
                       fill={theme.colorVar}
-                      stroke="var(--bg-surface)"
+                      stroke="var(--color-surface)"
                       strokeWidth={isFocused ? 3.5 : 2}
                     />
                     <text
                       x={nx}
                       y={ny + 4}
                       textAnchor="middle"
-                      fill="var(--accent-on-primary)"
-                      fontSize="11"
+                      fill="var(--node-ink)"
+                      fontSize="12"
                       fontWeight="700"
-                      fontFamily="var(--font-mono)"
                     >
                       {i + 1}
                     </text>
                     <text
-                      x={nx}
+                      x={labelX}
                       y={titleY}
-                      textAnchor="middle"
-                      fill="var(--ink-primary)"
-                      fontSize="9.5"
+                      textAnchor={anchor}
+                      fill="var(--color-ink)"
+                      fontSize="11"
                       fontWeight="600"
                     >
-                      {truncate(item.title, 18)}
+                      {truncate(item.title, maxChars)}
                     </text>
                     {item.badge && (
                       <text
-                        x={nx}
+                        x={labelX}
                         y={badgeY}
-                        textAnchor="middle"
-                        fill="var(--accent-primary)"
-                        fontSize="8.5"
+                        textAnchor={anchor}
+                        fill="var(--color-accent)"
+                        fontSize="10"
                         fontWeight="600"
-                        fontFamily="var(--font-mono)"
                       >
-                        {item.badge}
+                        {truncate(item.badge, maxChars)}
                       </text>
                     )}
                   </g>
                 );
               })}
 
-              <g className="svg-bubble-node" onClick={() => onJumpToStage(3)}>
+              <g
+                className="svg-node"
+                role="button"
+                tabIndex={0}
+                aria-label={`Pregunta eje: ${centralQuestion}. Ir a Etapa III`}
+                onClick={() => onJumpToStage(3)}
+                onKeyDown={(e) => activateOnKey(e, () => onJumpToStage(3))}
+              >
                 <circle
+                  className="svg-node-ring"
                   cx={cx}
                   cy={cy}
-                  r={39}
-                  fill="var(--bg-surface)"
-                  stroke="var(--accent-primary)"
+                  r={44}
+                  fill="var(--color-surface)"
+                  stroke="var(--color-accent)"
                   strokeWidth="2.2"
                 />
                 <text
                   x={cx}
                   y={cy - 4}
                   textAnchor="middle"
-                  fill="var(--accent-primary)"
-                  fontSize="8.5"
+                  fill="var(--color-accent)"
+                  fontSize="10.5"
                   fontWeight="700"
-                  letterSpacing="0.06em"
                 >
-                  PREGUNTA EJE
+                  Pregunta eje
                 </text>
                 <text
                   x={cx}
-                  y={cy + 9}
+                  y={cy + 11}
                   textAnchor="middle"
-                  fill="var(--ink-secondary)"
-                  fontSize="8.5"
+                  fill="var(--color-ink-2)"
+                  fontSize="10"
                 >
-                  {truncate(centralQuestion, 15)}
+                  {truncate(centralQuestion, 14)}
                 </text>
               </g>
             </svg>
+
+            <div className="map-legend" aria-label="Leyenda de tipos de idea">
+              <span className="legend-item">
+                <span className="legend-swatch opinion" aria-hidden="true" /> Opinión
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch example" aria-hidden="true" /> Ejemplo
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch source" aria-hidden="true" /> Lectura
+              </span>
+              <span className="legend-item">
+                <span className="legend-swatch curiosity" aria-hidden="true" /> Curiosidad
+              </span>
+            </div>
+
             <p className="muted-xs center-text">
               {layout === 'stage'
                 ? 'Cada ficha clasificada ilumina un ángulo de tu pregunta central.'
-                : 'Haz clic en un nodo para ir directo a ese párrafo.'}
+                : 'Haz clic o pulsa Enter en un nodo para ir directo a ese párrafo.'}
             </p>
           </div>
         )
       ) : (
         <div className="stack-xs">
-          <div className="flow-pill-box">
-            <small>Inicio</small>
-            <p>{truncate(centralQuestion, 72)}</p>
+          <div className="flow-anchor-box">
+            <span className="flow-anchor-label">Inicio</span>
+            <p className="muted-xs">{truncate(centralQuestion, 72)}</p>
           </div>
-          <div className="flow-stem" />
+          <div className="flow-stem" aria-hidden="true" />
           {project.facets.map((f, i) => {
             const th = KIND_THEME[f.kind];
             return (
               <div
                 key={f.id}
-                className={`flow-step-btn ${focusedBlockId === f.id ? 'focused' : ''}`}
-                onClick={() => onJumpToStage(6, f.id)}
-                role="button"
-                tabIndex={0}
+                className={`flow-row ${focusedBlockId === f.id ? 'focused' : ''}`}
               >
-                <div className="row-between">
-                  <span className="soft-tag" style={{ background: th.softVar, color: th.colorVar }}>
-                    {th.label}
-                  </span>
-                  <div className="row-end">
-                    <small className="mono-num">{countWords(f.content)} pal.</small>
-                    {onReorderFacets && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn-icon-glass tiny"
-                          disabled={i === 0}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onReorderFacets(i, i - 1);
-                          }}
-                          title="Subir párrafo"
-                        >
-                          <ArrowUp size={11} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon-glass tiny"
-                          disabled={i === project.facets.length - 1}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onReorderFacets(i, i + 1);
-                          }}
-                          title="Bajar párrafo"
-                        >
-                          <ArrowDown size={11} />
-                        </button>
-                      </>
-                    )}
+                <button
+                  type="button"
+                  className="flow-jump-btn"
+                  onClick={() => onJumpToStage(6, f.id)}
+                >
+                  <div className="row-between">
+                    <span className={`role-tag ${th.tagClass}`}>{th.label}</span>
+                    <span className="muted-xs mono-num">{countWords(f.content)} pal.</span>
                   </div>
-                </div>
-                <strong>
-                  {i + 1}. {truncate(f.title, 44)}
-                </strong>
+                  <span className="flow-jump-title">
+                    {i + 1}. {truncate(f.title, 40)}
+                  </span>
+                </button>
+                {onReorderFacets && (
+                  <div className="stack-xs">
+                    <button
+                      type="button"
+                      className="icon-action sm"
+                      disabled={i === 0}
+                      onClick={() => onReorderFacets(i, i - 1)}
+                      aria-label={`Subir párrafo ${i + 1}`}
+                      title="Subir párrafo"
+                    >
+                      <ArrowUp size={13} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-action sm"
+                      disabled={i === project.facets.length - 1}
+                      onClick={() => onReorderFacets(i, i + 1)}
+                      aria-label={`Bajar párrafo ${i + 1}`}
+                      title="Bajar párrafo"
+                    >
+                      <ArrowDown size={13} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}
           {onAddFacetFromMap && (
-            <button type="button" className="btn-glass-pill sm full-w" onClick={onAddFacetFromMap}>
-              <Plus size={12} /> Añadir párrafo desde el mapa
+            <button type="button" className="action-outline sm full-w" onClick={onAddFacetFromMap}>
+              <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Añadir párrafo
             </button>
           )}
-          <div className="flow-stem" />
-          <div className="flow-pill-box">
-            <small>Cierre</small>
-            <p>{truncate(project.conclusion.planSynthesis || 'Conclusión y apertura', 72)}</p>
+          <div className="flow-stem" aria-hidden="true" />
+          <div className="flow-anchor-box">
+            <span className="flow-anchor-label">Cierre</span>
+            <p className="muted-xs">{truncate(project.conclusion.planSynthesis || 'Conclusión y apertura', 72)}</p>
           </div>
         </div>
       )}
 
-      <div className="voice-gauge-glass">
+      <div className="voice-gauge">
         <div className="row-between">
-          <span className="voice-title">
-            <Sparkles size={14} /> Tu propia voz
+          <span className="voice-label">
+            <Sparkles size={15} strokeWidth={1.5} aria-hidden="true" /> Tu propia voz
           </span>
           <strong className="mono-num">{diagnostics.ownVoicePercent}%</strong>
         </div>
-        <div className="liquid-bar-track">
-          <div className="liquid-bar-fill" style={{ width: `${diagnostics.ownVoicePercent}%` }} />
+        <div
+          className="meter-track"
+          role="progressbar"
+          aria-valuenow={diagnostics.ownVoicePercent}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Porcentaje de voz propia frente a citas textuales"
+        >
+          <div
+            className="meter-fill"
+            style={{ transform: `scaleX(${diagnostics.ownVoicePercent / 100})` }}
+          />
         </div>
         <div className="row-between muted-xs mono-num">
           <span>{diagnostics.totalWords} palabras</span>
@@ -361,20 +463,24 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
       </div>
 
       <div className="stack-xs">
-        <span className="mini-heading">Observaciones del guía</span>
+        <span className="meta-label">Observaciones del guía</span>
         {diagnostics.items.slice(0, 3).map((item) => (
           <button
             key={item.id}
             type="button"
-            className={`guide-tip-btn sev-${item.severity}`}
+            className={`guide-tip-row sev-${item.severity}`}
             onClick={() => onJumpToStage(item.stage, item.blockId)}
           >
-            <span className="guide-ico">
-              {item.severity === 'logro' ? <CheckCircle2 size={15} /> : <Lightbulb size={15} />}
+            <span className="guide-ico" aria-hidden="true">
+              {item.severity === 'logro' ? (
+                <CheckCircle2 size={16} strokeWidth={1.5} />
+              ) : (
+                <Lightbulb size={16} strokeWidth={1.5} />
+              )}
             </span>
             <div>
-              <strong>{item.title}</strong>
-              <p>{item.message}</p>
+              <span className="guide-tip-title">{item.title}</span>
+              <p className="guide-tip-msg">{item.message}</p>
             </div>
           </button>
         ))}

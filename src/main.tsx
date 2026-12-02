@@ -2,7 +2,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { App } from './App.tsx';
-import './styles/tokens.css';
 import './styles.css';
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

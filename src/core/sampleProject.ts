@@ -1,9 +1,27 @@
 import type { EssayModality, EssayProject, UserProfile } from './types.ts';
 
+export type StudioIconKey =
+  | 'sprout'
+  | 'scale'
+  | 'microscope'
+  | 'film'
+  | 'leaf'
+  | 'cpu'
+  | 'gamepad'
+  | 'brain'
+  | 'book'
+  | 'feather'
+  | 'compass'
+  | 'sparkles'
+  | 'graduation'
+  | 'rocket'
+  | 'quote'
+  | 'flag';
+
 export interface ProjectTemplate {
   id: string;
   modality: EssayModality;
-  emoji: string;
+  iconKey: StudioIconKey;
   name: string;
   description: string;
   suggestedTopic: string;
@@ -12,7 +30,7 @@ export interface ProjectTemplate {
 
 export interface CuriosityRealm {
   id: string;
-  emoji: string;
+  iconKey: StudioIconKey;
   name: string;
   tagline: string;
   articles: Array<{
@@ -28,7 +46,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'tpl-blank',
     modality: 'argumentativo',
-    emoji: '🌱',
+    iconKey: 'sprout',
     name: 'En blanco paso a paso',
     description: 'Empieza desde cero con tu propio tema y la guía progresiva de 7 etapas.',
     suggestedTopic: '',
@@ -37,7 +55,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'tpl-arg',
     modality: 'argumentativo',
-    emoji: '⚖️',
+    iconKey: 'scale',
     name: 'Debate y opinión',
     description: 'Ideal para defender una postura sobre un tema actual con razones y ejemplos.',
     suggestedTopic: 'Uso del celular en la escuela',
@@ -46,7 +64,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'tpl-exp',
     modality: 'expositivo',
-    emoji: '🔬',
+    iconKey: 'microscope',
     name: 'Ciencia y mundo real',
     description: 'Explora cómo funciona un fenómeno y comparte tu propia mirada reflexiva.',
     suggestedTopic: 'El sueño y la memoria en jóvenes',
@@ -55,7 +73,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   {
     id: 'tpl-crit',
     modality: 'critico',
-    emoji: '🎬',
+    iconKey: 'film',
     name: 'Libro, serie o película',
     description: 'Analiza una historia, sus personajes y el mensaje que deja en quien la ve o lee.',
     suggestedTopic: 'Historias que nos enseñan empatía',
@@ -66,7 +84,7 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
 export const CURIOSITY_REALMS: CuriosityRealm[] = [
   {
     id: 'planeta',
-    emoji: '🌿',
+    iconKey: 'leaf',
     name: 'Planeta Vivo',
     tagline: 'Naturaleza, agua, clima y los secretos de los seres vivos.',
     articles: [
@@ -90,7 +108,7 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
   },
   {
     id: 'futuro',
-    emoji: '🤖',
+    iconKey: 'cpu',
     name: 'Futuro y Tecnología',
     tagline: 'Inteligencia artificial, inventos y cómo cambian nuestra vida.',
     articles: [
@@ -114,7 +132,7 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
   },
   {
     id: 'cultura',
-    emoji: '🎮',
+    iconKey: 'gamepad',
     name: 'Cultura, Juegos y Redes',
     tagline: 'Videojuegos, redes sociales, música y amistad digital.',
     articles: [
@@ -138,7 +156,7 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
   },
   {
     id: 'mente',
-    emoji: '🧠',
+    iconKey: 'brain',
     name: 'Mente y Convivencia',
     tagline: 'Emociones, descanso, respeto y cómo pensamos juntos.',
     articles: [
@@ -154,7 +172,7 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
   },
   {
     id: 'historias',
-    emoji: '📖',
+    iconKey: 'book',
     name: 'Historias y Arte',
     tagline: 'Libros, cine, pintura y por qué nos emocionan las historias.',
     articles: [
@@ -417,6 +435,8 @@ export function createBlankProject(
     },
     sources: [],
     cards: [],
+    figures: [],
+    tables: [],
     reviewChecks: {
       readAloud: false,
       spellingChecked: false,
@@ -440,6 +460,8 @@ export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
     conclusion: { ...base.conclusion, ...(raw.conclusion ?? {}) },
     sources: Array.isArray(raw.sources) ? raw.sources : [],
     cards: Array.isArray(raw.cards) ? raw.cards : [],
+    figures: Array.isArray(raw.figures) ? raw.figures : [],
+    tables: Array.isArray(raw.tables) ? raw.tables : [],
     reviewChecks: { ...base.reviewChecks, ...(raw.reviewChecks ?? {}) },
   };
 }

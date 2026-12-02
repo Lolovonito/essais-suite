@@ -1,6 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
   BookOpen,
   Compass,
   Copy,
@@ -14,6 +13,7 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
 import { exportProjectJson } from '../core/exportApa.ts';
@@ -28,9 +28,13 @@ import type {
   UserProfile,
 } from '../core/types.ts';
 import { ENCARTA_GUIDE_CARDS } from '../core/writingToolkit.ts';
+import { ModalDialog } from './ui/ModalDialog.tsx';
 import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
+import { StudioIcon } from './ui/StudioIcon.tsx';
 
 interface HomeHubProps {
+  section: HubSection;
+  onChangeSection: (section: HubSection) => void;
   projects: EssayProject[];
   loading: boolean;
   loadError: string | null;
@@ -49,18 +53,28 @@ interface HomeHubProps {
   onDeleteProject: (projectId: string) => void;
   onImportProjectFile: (file: File) => void;
   onImportFullBackup: (rawText: string) => void;
+  onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onUpdateSettings: (settings: AppSettings) => void;
 }
 
 const THEME_OPTIONS: Array<{ id: AuroraTheme; label: string; desc: string }> = [
   { id: 'cielo', label: 'Papel Mineral', desc: 'Claro con acento azul petróleo' },
-  { id: 'menta', label: 'Atlas Menta', desc: 'Fresco con acento verde bosque' },
-  { id: 'lavanda', label: 'Arena Editorial', desc: 'Cálido con acento terracota' },
-  { id: 'nocturno', label: 'Estudio Nocturno', desc: 'Oscuro suave de bajo brillo' },
+  { id: 'menta', label: 'Atlas Botánico', desc: 'Fresco con acento verde bosque' },
+  { id: 'lavanda', label: 'Tinta y Lino', desc: 'Lino frío con acento índigo editorial' },
+  { id: 'nocturno', label: 'Estudio Nocturno', desc: 'Oscuro descansado de alto contraste' },
+];
+
+const HUB_NAV_ITEMS: Array<{ id: HubSection; label: string; icon: React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }> }> = [
+  { id: 'inicio', label: 'Proyectos', icon: Home },
+  { id: 'curiosidad', label: 'Curiosidad', icon: Compass },
+  { id: 'guia', label: 'Guía', icon: BookOpen },
+  { id: 'ajustes', label: 'Perfil', icon: Settings },
 ];
 
 export const HomeHub: React.FC<HomeHubProps> = ({
+  section,
+  onChangeSection,
   projects,
   loading,
   loadError,
@@ -74,11 +88,12 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onDeleteProject,
   onImportProjectFile,
   onImportFullBackup,
+  onNotify,
   onUpdateProfile,
   onUpdateSettings,
 }) => {
-  const [section, setSection] = useState<HubSection>('inicio');
   const [showNewModal, setShowNewModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
   const [newTitle, setNewTitle] = useState('');
   const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
@@ -89,6 +104,26 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const latestProject = projects.find((p) => p.id === activeProjectId) ?? projects[0];
   const activeRealm =
     CURIOSITY_REALMS.find((r) => r.id === selectedRealmId) ?? CURIOSITY_REALMS[0];
+
+  // Deterministic daily rotation across all curiosity articles
+  const dailySpotlight = useMemo(() => {
+    const all = CURIOSITY_REALMS.flatMap((realm) =>
+      realm.articles.map((article) => ({ realmName: realm.name, article }))
+    );
+    const now = new Date();
+    const startOfYear = new Date(now.getFullYear(), 0, 0);
+    const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86_400_000);
+    return all[dayOfYear % all.length] ?? all[0];
+  }, []);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
 
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -103,109 +138,169 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   };
 
   const firstName = profile.name.trim().split(' ')[0];
+  const activeNavLabel = HUB_NAV_ITEMS.find((n) => n.id === section)?.label ?? 'Proyectos';
 
   return (
     <div className="hub-shell">
-      <header className="liquid-dock-wrap">
-        <div className="liquid-topbar">
-          <div className="brand-pill">
-            <div className="brand-gem">
-              <Feather size={16} strokeWidth={1.8} />
+      <header className="nav-shell">
+        <div className="floating-nav">
+          <div className="nav-brand">
+            <div className="brand-mark" aria-hidden="true">
+              <Feather size={16} strokeWidth={1.5} />
             </div>
-            <div>
-              <strong className="brand-name">Essais</strong>
-              <span>Estudio de ensayos</span>
+            <div className="brand-copy">
+              <span className="brand-wordmark">Essais</span>
+              <span className="brand-meta">Estudio de ensayos</span>
             </div>
           </div>
 
-          <nav className="seven-stages-rail" aria-label="Navegación principal">
-            <button
-              type="button"
-              className={`stage-pill ${section === 'inicio' ? 'active' : ''}`}
-              onClick={() => setSection('inicio')}
-            >
-              <Home size={14} /> Proyectos
-            </button>
-            <button
-              type="button"
-              className={`stage-pill ${section === 'curiosidad' ? 'active' : ''}`}
-              onClick={() => setSection('curiosidad')}
-            >
-              <Compass size={14} /> Curiosidad
-            </button>
-            <button
-              type="button"
-              className={`stage-pill ${section === 'guia' ? 'active' : ''}`}
-              onClick={() => setSection('guia')}
-            >
-              <BookOpen size={14} /> Guía
-            </button>
-            <button
-              type="button"
-              className={`stage-pill ${section === 'ajustes' ? 'active' : ''}`}
-              onClick={() => setSection('ajustes')}
-            >
-              <Settings size={14} /> Perfil
-            </button>
+          <nav className="nav-rail" aria-label="Navegación principal">
+            {HUB_NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const isActive = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-pill ${isActive ? 'active' : ''}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => onChangeSection(item.id)}
+                >
+                  <Icon size={15} strokeWidth={1.5} aria-hidden={true} /> {item.label}
+                </button>
+              );
+            })}
           </nav>
 
-          <div className="dock-actions">
+          <div className="nav-actions">
+            <button
+              type="button"
+              className="mobile-nav-trigger"
+              aria-expanded={mobileMenuOpen}
+              aria-label="Abrir menú de navegación"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+            >
+              <span>{activeNavLabel}</span>
+              <span className="hamburger-box" aria-hidden="true">
+                <span className="hamburger-line top" />
+                <span className="hamburger-line bottom" />
+              </span>
+            </button>
+
             {latestProject && (
               <button
                 type="button"
-                className="btn-liquid-primary sm"
+                className="action-outline sm hub-resume-btn"
                 onClick={() => onOpenProject(latestProject.id)}
               >
-                Continuar <ArrowRight size={14} />
+                Retomar ensayo
               </button>
             )}
           </div>
         </div>
       </header>
 
-      <main className="stage-canvas centered-stage">
+      {mobileMenuOpen && (
+        <div
+          className="mobile-menu-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navegación principal"
+        >
+          <div className="row-between" style={{ maxWidth: 480, width: '100%', marginInline: 'auto' }}>
+            <span className="brand-wordmark">Essais</span>
+            <button
+              type="button"
+              className="icon-action"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Cerrar menú"
+            >
+              <X size={20} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="mobile-menu-list">
+            {HUB_NAV_ITEMS.map((item, idx) => {
+              const isActive = section === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`mobile-menu-item ${isActive ? 'active' : ''}`}
+                  style={{ '--i': idx } as React.CSSProperties}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => {
+                    onChangeSection(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                >
+                  <span>{item.label}</span>
+                  <span className="mobile-menu-status">{isActive ? 'Actual' : ''}</span>
+                </button>
+              );
+            })}
+            {latestProject && (
+              <button
+                type="button"
+                className="mobile-menu-item"
+                style={{ '--i': HUB_NAV_ITEMS.length } as React.CSSProperties}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenProject(latestProject.id);
+                }}
+              >
+                <span>Retomar ensayo</span>
+                <span className="mobile-menu-status">Estudio</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <main className="stage-canvas stage-enter" key={section}>
         {section === 'inicio' && (
-          <div className="stack-lg">
-            {/* Bento Editorial Asimétrico (60-30-10) */}
-            <section className="hub-bento-grid">
-              <div className="glass-card hub-welcome-hero">
-                <div className="hub-welcome-copy">
-                  <span className="kicker-chip">Estudio guiado · 7 etapas</span>
+          <div className="stack-xl">
+            <section className="hub-bento" aria-label="Bienvenida y tema sugerido">
+              <div className="bezel-frame">
+                <div className="bezel-core hub-hero-copy">
                   <h1 className="display-heading">
                     {firstName
-                      ? `Hola, ${firstName}. ¿Qué pregunta vamos a investigar hoy?`
-                      : 'Investiga fuentes reales y escribe ensayos con tu propia voz.'}
+                      ? `Hola, ${firstName}. ¿Qué pregunta investigamos hoy?`
+                      : 'Investiga fuentes reales y escribe con tu propia voz.'}
                   </h1>
-                  <p>
-                    Elige una duda que te importe, consulta artículos verificados en acceso abierto y organiza tus argumentos en un mapa vivo con citas APA 7 automáticas.
+                  <p className="hub-hero-lead">
+                    Consulta artículos en acceso abierto, ordena tus argumentos en un mapa vivo y entrega con formato APA 7.
                   </p>
-                  <div className="row-start wrap-row hub-cta-row">
+                  <div className="hub-cta-row">
                     <button
                       type="button"
-                      className="btn-liquid-primary"
+                      className="btn-primary has-island"
                       onClick={() => setShowNewModal(true)}
                     >
-                      <Plus size={16} /> Nuevo ensayo
+                      <span>Nuevo ensayo</span>
+                      <span className="cta-trail" aria-hidden="true">
+                        <Plus size={15} strokeWidth={1.6} />
+                      </span>
                     </button>
                     <button
                       type="button"
-                      className="btn-glass-pill"
-                      onClick={() => setSection('curiosidad')}
+                      className="action-outline"
+                      onClick={() => onChangeSection('curiosidad')}
                     >
-                      <Compass size={15} /> Explorar temas
+                      <Compass size={15} strokeWidth={1.5} aria-hidden="true" /> Explorar temas
                     </button>
                     <button
                       type="button"
-                      className="btn-glass-pill"
+                      className="action-quiet"
                       onClick={() => importFileRef.current?.click()}
                     >
-                      <FolderOpen size={15} /> Abrir .essais
+                      <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" /> Abrir .essais
                     </button>
                     <input
                       ref={importFileRef}
                       type="file"
                       accept=".json"
                       className="sr-hidden"
+                      aria-label="Importar archivo de proyecto .essais.json"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) onImportProjectFile(f);
@@ -216,36 +311,37 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 </div>
               </div>
 
-              <aside className="glass-card hub-side-spotlight">
-                <span className="kicker-chip">Chispa de hoy</span>
-                <h2 className="spotlight-title">{CURIOSITY_REALMS[0].articles[0].title}</h2>
-                <p className="muted-sm">{CURIOSITY_REALMS[0].articles[0].wonderFact}</p>
-                <button
-                  type="button"
-                  className="btn-glass-pill sm"
-                  onClick={() =>
-                    onCreateProject({
-                      title: '',
-                      modality: CURIOSITY_REALMS[0].articles[0].modality,
-                      topic: CURIOSITY_REALMS[0].articles[0].starterTopic,
-                      question: CURIOSITY_REALMS[0].articles[0].starterQuestion,
-                    })
-                  }
-                >
-                  Ensayar sobre esto <ArrowRight size={13} />
-                </button>
+              <aside className="hub-spotlight" aria-label="Tema sugerido del día">
+                <div className="stack-xs">
+                  <h2 className="spotlight-title">{dailySpotlight.article.title}</h2>
+                  <p className="muted-sm">{dailySpotlight.article.wonderFact}</p>
+                  <span className="spotlight-meta">Sugerencia del día: {dailySpotlight.realmName}</span>
+                </div>
+                <div>
+                  <button
+                    type="button"
+                    className="action-outline sm"
+                    onClick={() =>
+                      onCreateProject({
+                        title: '',
+                        modality: dailySpotlight.article.modality,
+                        topic: dailySpotlight.article.starterTopic,
+                        question: dailySpotlight.article.starterQuestion,
+                      })
+                    }
+                  >
+                    Ensayar este tema
+                  </button>
+                </div>
               </aside>
             </section>
 
-            {/* Galería de Proyectos con los 4 Estados Explícitos */}
-            <section className="stack-md">
-              <div className="row-between">
-                <div>
-                  <span className="kicker-chip">Estantería local</span>
-                  <h2 className="card-h3">
-                    Mis ensayos <span className="mono-num muted-count">({projects.length})</span>
-                  </h2>
-                </div>
+            <section className="stack-md" aria-label="Biblioteca local de ensayos">
+              <div className="hub-section-head">
+                <h2 className="section-heading">
+                  Mis ensayos <span className="mono-num muted-count">({projects.length})</span>
+                </h2>
+                <span className="muted-xs">Guardados sin conexión en este dispositivo</span>
               </div>
 
               {loading ? (
@@ -258,14 +354,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 />
               ) : projects.length === 0 ? (
                 <EmptyState
-                  icon={<FilePlus2 size={20} />}
+                  icon={<FilePlus2 size={20} strokeWidth={1.5} />}
                   title="Todavía no tienes ensayos guardados"
                   description="Crea tu primer proyecto desde cero o elige una plantilla guiada para comenzar."
                   actionLabel="Crear primer ensayo"
                   onAction={() => setShowNewModal(true)}
                 />
               ) : (
-                <div className="projects-gallery-grid">
+                <div className="projects-grid">
                   {projects.map((proj) => {
                     const diag = evaluateEssayDiagnostics(proj);
                     const dateLabel = new Date(proj.updatedAt).toLocaleDateString('es-MX', {
@@ -273,22 +369,24 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       month: 'short',
                     });
                     return (
-                      <article key={proj.id} className="glass-card project-tile">
+                      <article key={proj.id} className="project-item">
                         <div className="row-between">
-                          <span className="soft-tag tag-parafrasis">
+                          <span className="role-tag tag-opinion">
                             {proj.meta.modality === 'expositivo'
                               ? 'Expositivo'
                               : proj.meta.modality === 'critico'
                                 ? 'Crítico'
                                 : 'Argumentativo'}
                           </span>
-                          <span className="muted-xs mono-num">{dateLabel}</span>
+                          <time className="muted-xs mono-num" dateTime={proj.updatedAt}>
+                            {dateLabel}
+                          </time>
                         </div>
 
-                        <h3 className="project-tile-title">
+                        <h3 className="project-title">
                           {proj.meta.title.trim() || 'Ensayo sin título'}
                         </h3>
-                        <p className="project-tile-question">
+                        <p className="project-question">
                           {proj.etapa3.refinedProblem ||
                             proj.etapa1.initialProblem ||
                             'Elige tu pregunta guía en la Etapa I.'}
@@ -296,58 +394,60 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
                         <div className="stack-xs">
                           <div className="row-between muted-xs">
-                            <span>Progreso (7 etapas)</span>
+                            <span>Progreso en 7 etapas</span>
                             <strong className="mono-num">{diag.readinessPercent}%</strong>
                           </div>
-                          <div className="liquid-bar-track">
+                          <div className="meter-track" role="progressbar" aria-valuenow={diag.readinessPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso del ensayo">
                             <div
-                              className="liquid-bar-fill"
-                              style={{ width: `${diag.readinessPercent}%` }}
+                              className="meter-fill"
+                              style={{ transform: `scaleX(${diag.readinessPercent / 100})` }}
                             />
                           </div>
                           <div className="row-between muted-xs mono-num">
-                            <span>{diag.totalWords} pal.</span>
+                            <span>{diag.totalWords} palabras</span>
                             <span>{proj.sources.length} fuente(s)</span>
                           </div>
                         </div>
 
-                        <div className="row-between project-tile-footer">
+                        <div className="row-between project-footer">
                           <button
                             type="button"
-                            className="btn-liquid-primary sm"
+                            className="action-outline sm tone-accent"
                             onClick={() => onOpenProject(proj.id)}
                           >
-                            Abrir estudio <ArrowRight size={13} />
+                            Abrir estudio
                           </button>
                           <div className="row-end">
                             <button
                               type="button"
-                              className="btn-icon-glass"
+                              className="icon-action sm"
                               onClick={() => onDuplicateProject(proj)}
+                              aria-label="Duplicar ensayo"
                               title="Duplicar ensayo"
                             >
-                              <Copy size={13} />
+                              <Copy size={15} strokeWidth={1.5} aria-hidden="true" />
                             </button>
                             <button
                               type="button"
-                              className="btn-icon-glass"
-                              onClick={() => exportProjectJson(proj)}
+                              className="icon-action sm"
+                              onClick={() => {
+                                exportProjectJson(proj);
+                                onNotify('Proyecto descargado en formato .essais.json.');
+                              }}
+                              aria-label="Exportar proyecto (.essais.json)"
                               title="Exportar .essais.json"
                             >
-                              <Download size={13} />
+                              <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                             </button>
                             {projects.length > 1 && (
                               <button
                                 type="button"
-                                className="btn-icon-glass danger"
-                                onClick={() => {
-                                  if (confirm(`¿Eliminar "${proj.meta.title || 'este ensayo'}"?`)) {
-                                    onDeleteProject(proj.id);
-                                  }
-                                }}
+                                className="icon-action sm danger"
+                                onClick={() => onDeleteProject(proj.id)}
+                                aria-label="Eliminar ensayo"
                                 title="Eliminar ensayo"
                               >
-                                <Trash2 size={13} />
+                                <Trash2 size={15} strokeWidth={1.5} aria-hidden="true" />
                               </button>
                             )}
                           </div>
@@ -363,22 +463,24 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
         {section === 'curiosidad' && (
           <div className="stack-lg">
-            <div className="glass-card card-pad stack-sm">
-              <span className="kicker-chip">Atlas de exploración</span>
-              <h2 className="display-sub">Rincón de la Curiosidad</h2>
+            <div className="section-intro">
+              <h1 className="display-sub">Rincón de la Curiosidad</h1>
               <p className="muted-sm">
                 Selecciona una temática y convierte cualquiera de estas preguntas en el punto de partida de tu próximo ensayo.
               </p>
 
-              <div className="realms-tabs-row">
+              <div className="chip-row" role="tablist" aria-label="Temáticas de curiosidad">
                 {CURIOSITY_REALMS.map((realm) => (
                   <button
                     key={realm.id}
                     type="button"
-                    className={`realm-pill ${selectedRealmId === realm.id ? 'active' : ''}`}
+                    role="tab"
+                    aria-selected={selectedRealmId === realm.id}
+                    className={`chip-option ${selectedRealmId === realm.id ? 'active' : ''}`}
                     onClick={() => setSelectedRealmId(realm.id)}
                   >
-                    <span>{realm.emoji}</span> {realm.name}
+                    <StudioIcon name={realm.iconKey} size={15} />
+                    <span>{realm.name}</span>
                   </button>
                 ))}
               </div>
@@ -386,32 +488,34 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
             <div className="two-col-spacious">
               {activeRealm.articles.map((art) => (
-                <article key={art.title} className="glass-card card-pad stack-md">
-                  <div>
-                    <span className="soft-tag tag-semilla_propia">{activeRealm.name}</span>
-                    <h3 className="card-h3 mt-2">{art.title}</h3>
+                <article key={art.title} className="editorial-article">
+                  <div className="stack-xs">
+                    <span className="role-tag tag-example">{activeRealm.name}</span>
+                    <h2 className="section-heading">{art.title}</h2>
                   </div>
-                  <p className="mini-card-body">{art.wonderFact}</p>
-                  <div className="context-tip-pill">
-                    <Sparkles size={15} />
+                  <p className="article-body">{art.wonderFact}</p>
+                  <div className="editorial-note">
+                    <Sparkles size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
                     <span>
                       <strong>Pregunta detonadora:</strong> {art.starterQuestion}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-liquid-primary"
-                    onClick={() =>
-                      onCreateProject({
-                        title: '',
-                        modality: art.modality,
-                        topic: art.starterTopic,
-                        question: art.starterQuestion,
-                      })
-                    }
-                  >
-                    Investigar este tema <ArrowRight size={15} />
-                  </button>
+                  <div>
+                    <button
+                      type="button"
+                      className="action-outline tone-accent"
+                      onClick={() =>
+                        onCreateProject({
+                          title: '',
+                          modality: art.modality,
+                          topic: art.starterTopic,
+                          question: art.starterQuestion,
+                        })
+                      }
+                    >
+                      Investigar este tema
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>
@@ -420,9 +524,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
         {section === 'guia' && (
           <div className="stack-lg">
-            <div className="glass-card card-pad">
-              <span className="kicker-chip">Referencia rápida</span>
-              <h2 className="display-sub">Guía del joven ensayista</h2>
+            <div className="section-intro">
+              <h1 className="display-sub">Guía del joven ensayista</h1>
               <p className="muted-sm">
                 Principios esenciales del género ensayístico y de las 7 etapas de Lengua y Comunicación III, explicados sin rodeos.
               </p>
@@ -430,16 +533,18 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
             <div className="two-col-spacious">
               {ENCARTA_GUIDE_CARDS.map((card) => (
-                <article key={card.id} className="glass-card card-pad stack-sm">
-                  <div className="row-start">
-                    <span className="guide-emoji-badge">{card.emoji}</span>
-                    <div>
-                      <span className="kicker-chip">{card.badge}</span>
-                      <h3 className="card-h3">{card.title}</h3>
+                <article key={card.id} className="editorial-article">
+                  <div className="guide-head-row">
+                    <div className="guide-icon-frame" aria-hidden="true">
+                      <StudioIcon name={card.iconKey} size={19} />
+                    </div>
+                    <div className="stack-xs">
+                      <h2 className="section-heading">{card.title}</h2>
+                      <span className="muted-xs">{card.subtitle}</span>
                     </div>
                   </div>
-                  <p className="mini-card-body">{card.summary}</p>
-                  <ul className="compact-findings-list">
+                  <p className="article-body">{card.summary}</p>
+                  <ul className="guide-list">
                     {card.bullets.map((b) => (
                       <li key={b}>{b}</li>
                     ))}
@@ -452,93 +557,116 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
         {section === 'ajustes' && (
           <div className="stack-lg">
-            <div className="two-col-spacious">
-              <div className="glass-card card-pad stack-md">
-                <div>
-                  <span className="kicker-chip">Datos de portada APA 7</span>
-                  <h2 className="card-h3">Tu perfil escolar</h2>
+            <div className="section-intro">
+              <h1 className="display-sub">Perfil escolar y ambiente de lectura</h1>
+              <p className="muted-sm">
+                Personaliza tus datos de portada APA 7, la atmósfera cromática del estudio y tus copias locales.
+              </p>
+            </div>
+
+            <div className="settings-grid">
+              <section className="surface-well stack-md" aria-label="Tu perfil escolar">
+                <div className="stack-xs">
+                  <h2 className="section-heading">Tu perfil escolar</h2>
                   <p className="muted-sm">
-                    Cada ensayo nuevo tomará automáticamente estos datos para tu portada.
+                    Cada ensayo nuevo tomará automáticamente estos datos para tu portada APA 7.
                   </p>
                 </div>
 
                 <label className="clean-field">
-                  <span>Nombre completo</span>
+                  <span className="field-label">Nombre completo</span>
                   <input
+                    className="app-input"
                     type="text"
+                    name="author-name"
+                    autoComplete="name"
                     placeholder="Ej. Sofía Ramírez"
                     value={profile.name}
                     onChange={(e) => onUpdateProfile({ ...profile, name: e.target.value })}
                   />
+                  <span className="field-helper">Aparece en la portada de tus entregas</span>
                 </label>
 
                 <label className="clean-field">
-                  <span>Escuela o preparatoria</span>
+                  <span className="field-label">Escuela o preparatoria</span>
                   <input
+                    className="app-input"
                     type="text"
+                    name="institution"
+                    autoComplete="organization"
                     placeholder="Ej. Preparatoria Horizonte"
                     value={profile.institution}
                     onChange={(e) => onUpdateProfile({ ...profile, institution: e.target.value })}
                   />
+                  <span className="field-helper" />
                 </label>
 
                 <div className="two-col-tight">
                   <label className="clean-field">
-                    <span>Materia</span>
+                    <span className="field-label">Materia</span>
                     <input
+                      className="app-input"
                       type="text"
+                      name="course"
                       value={profile.course}
                       onChange={(e) => onUpdateProfile({ ...profile, course: e.target.value })}
                     />
+                    <span className="field-helper" />
                   </label>
                   <label className="clean-field">
-                    <span>Docente</span>
+                    <span className="field-label">Docente</span>
                     <input
+                      className="app-input"
                       type="text"
+                      name="instructor"
                       placeholder="Ej. Prof. Marco Vega"
                       value={profile.instructor}
                       onChange={(e) => onUpdateProfile({ ...profile, instructor: e.target.value })}
                     />
+                    <span className="field-helper" />
                   </label>
                 </div>
-              </div>
+              </section>
 
-              <div className="glass-card card-pad stack-md">
-                <div>
-                  <span className="kicker-chip">Ambiente y lectura</span>
-                  <h2 className="card-h3">Personaliza el estudio</h2>
-                </div>
+              <section className="surface-well stack-md" aria-label="Personaliza el estudio">
+                <h2 className="section-heading">Personaliza el estudio</h2>
 
-                <div className="two-col-tight">
+                <div className="choice-grid-2" role="radiogroup" aria-label="Atmósfera cromática">
                   {THEME_OPTIONS.map((t) => (
                     <button
                       key={t.id}
                       type="button"
-                      className={`style-choice-card ${settings.theme === t.id ? 'selected' : ''}`}
+                      role="radio"
+                      aria-checked={settings.theme === t.id}
+                      className={`choice-option ${settings.theme === t.id ? 'selected' : ''}`}
                       onClick={() => onUpdateSettings({ ...settings, theme: t.id })}
                     >
-                      <span className={`theme-swatch-dot swatch-${t.id}`} />
+                      <span className={`theme-swatch swatch-${t.id}`} aria-hidden="true" />
                       <div>
-                        <strong>{t.label}</strong>
-                        <p>{t.desc}</p>
+                        <span className="choice-option-title">{t.label}</span>
+                        <span className="choice-option-desc">{t.desc}</span>
                       </div>
                     </button>
                   ))}
                 </div>
 
                 <div className="row-between">
-                  <span className="mini-heading">Escala tipográfica</span>
-                  <div className="segmented-liquid mini">
+                  <span className="meta-label">Escala tipográfica</span>
+                  <div className="seg-group" role="tablist" aria-label="Tamaño de letra">
                     <button
                       type="button"
-                      className={settings.fontScale === 'normal' ? 'seg-btn active' : 'seg-btn'}
+                      role="tab"
+                      aria-selected={settings.fontScale === 'normal'}
+                      className={settings.fontScale === 'normal' ? 'seg-tab active' : 'seg-tab'}
                       onClick={() => onUpdateSettings({ ...settings, fontScale: 'normal' })}
                     >
                       Normal
                     </button>
                     <button
                       type="button"
-                      className={settings.fontScale === 'grande' ? 'seg-btn active' : 'seg-btn'}
+                      role="tab"
+                      aria-selected={settings.fontScale === 'grande'}
+                      className={settings.fontScale === 'grande' ? 'seg-tab active' : 'seg-tab'}
                       onClick={() => onUpdateSettings({ ...settings, fontScale: 'grande' })}
                     >
                       Grande
@@ -546,28 +674,32 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                   </div>
                 </div>
 
-                <div className="saved-books-bar">
-                  <span className="mini-heading">Copia de seguridad local</span>
+                <div className="settings-divider">
+                  <span className="meta-label">Copia de seguridad local</span>
                   <div className="row-start wrap-row">
                     <button
                       type="button"
-                      className="btn-glass-pill sm"
-                      onClick={() => exportFullBackupJson(projects, profile, settings)}
+                      className="action-outline sm"
+                      onClick={() => {
+                        exportFullBackupJson(projects, profile, settings);
+                        onNotify(`Respaldo completo descargado (${projects.length} ensayos).`);
+                      }}
                     >
-                      <Download size={14} /> Respaldar ({projects.length})
+                      <Download size={15} strokeWidth={1.5} aria-hidden="true" /> Respaldar ({projects.length})
                     </button>
                     <button
                       type="button"
-                      className="btn-glass-pill sm"
+                      className="action-outline sm"
                       onClick={() => backupFileRef.current?.click()}
                     >
-                      <Upload size={14} /> Restaurar copia
+                      <Upload size={15} strokeWidth={1.5} aria-hidden="true" /> Restaurar copia
                     </button>
                     <input
                       ref={backupFileRef}
                       type="file"
                       accept=".json"
                       className="sr-hidden"
+                      aria-label="Seleccionar archivo de respaldo JSON"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;
@@ -579,72 +711,73 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     />
                   </div>
                 </div>
-              </div>
+              </section>
             </div>
           </div>
         )}
       </main>
 
-      {showNewModal && (
-        <div className="reader-backdrop" role="dialog" aria-modal="true" aria-label="Nuevo ensayo">
-          <form className="glass-card new-project-modal stack-md" onSubmit={handleConfirmCreate}>
-            <div className="row-between">
-              <div>
-                <span className="kicker-chip">Nuevo proyecto</span>
-                <h2 className="card-h3">Elige el enfoque inicial</h2>
-              </div>
+      <ModalDialog open={showNewModal} label="Crear nuevo ensayo" onClose={() => setShowNewModal(false)}>
+        <form className="dialog-surface stack-md" onSubmit={handleConfirmCreate}>
+          <div className="row-between">
+            <h2 className="section-heading">Elige el enfoque inicial</h2>
+            <button
+              type="button"
+              className="icon-action"
+              onClick={() => setShowNewModal(false)}
+              aria-label="Cerrar ventana"
+            >
+              <X size={18} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="choice-grid-2" role="radiogroup" aria-label="Plantilla de ensayo">
+            {PROJECT_TEMPLATES.map((tpl) => (
               <button
+                key={tpl.id}
                 type="button"
-                className="btn-icon-glass"
-                onClick={() => setShowNewModal(false)}
-                aria-label="Cerrar"
+                role="radio"
+                aria-checked={selectedTpl.id === tpl.id}
+                className={`choice-option ${selectedTpl.id === tpl.id ? 'selected' : ''}`}
+                onClick={() => setSelectedTpl(tpl)}
               >
-                ×
+                <span className="choice-icon" aria-hidden="true">
+                  <StudioIcon name={tpl.iconKey} size={17} />
+                </span>
+                <div>
+                  <span className="choice-option-title">{tpl.name}</span>
+                  <span className="choice-option-desc">{tpl.description}</span>
+                </div>
               </button>
-            </div>
+            ))}
+          </div>
 
-            <div className="two-col-tight">
-              {PROJECT_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  className={`style-choice-card ${selectedTpl.id === tpl.id ? 'selected' : ''}`}
-                  onClick={() => setSelectedTpl(tpl)}
-                >
-                  <span className="choice-emoji">{tpl.emoji}</span>
-                  <div>
-                    <strong>{tpl.name}</strong>
-                    <p>{tpl.description}</p>
-                  </div>
-                </button>
-              ))}
-            </div>
+          <label className="clean-field">
+            <span className="field-label">Título provisional (opcional)</span>
+            <input
+              className="app-input"
+              type="text"
+              placeholder="Ej. ¿Por qué necesitamos dormir bien?"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+            />
+            <span className="field-helper">Podrás cambiarlo o afinarlo en la Etapa V.</span>
+          </label>
 
-            <label className="clean-field">
-              <span>Título provisional (opcional)</span>
-              <input
-                type="text"
-                placeholder="Ej. ¿Por qué necesitamos dormir bien?"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-              />
-            </label>
-
-            <div className="row-end">
-              <button
-                type="button"
-                className="btn-glass-pill"
-                onClick={() => setShowNewModal(false)}
-              >
-                Cancelar
-              </button>
-              <button type="submit" className="btn-liquid-primary">
-                Comenzar en Etapa I <ArrowRight size={15} />
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+          <div className="row-end">
+            <button
+              type="button"
+              className="action-outline"
+              onClick={() => setShowNewModal(false)}
+            >
+              Cancelar
+            </button>
+            <button type="submit" className="btn-primary">
+              Comenzar en Etapa I
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </div>
   );
 };

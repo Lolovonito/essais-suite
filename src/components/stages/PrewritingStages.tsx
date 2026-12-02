@@ -8,6 +8,7 @@ import type {
   StageId,
   StudioCard,
 } from '../../core/types.ts';
+import { DiagramTableStudio } from '../DiagramTableStudio.tsx';
 import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { EmptyState } from '../ui/StateViews.tsx';
 import { GROUP_META, STARTER_TOPICS } from './stageMeta.ts';
@@ -23,6 +24,7 @@ interface PrewritingStagesProps {
   onDeleteCard: (id: string) => void;
   onAddFacet: (kind?: FacetKind) => void;
   onMoveFacet: (index: number, delta: -1 | 1) => void;
+  onDeleteFacet: (facetId: string) => void;
 }
 
 export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
@@ -36,6 +38,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
   onDeleteCard,
   onAddFacet,
   onMoveFacet,
+  onDeleteFacet,
 }) => {
   const [quickIdeaText, setQuickIdeaText] = useState('');
   const [quickIdeaGroup, setQuickIdeaGroup] = useState<FacetKind>('juicio_propio');
@@ -79,15 +82,15 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
   if (stage === 1) {
     return (
-      <div className="glass-card card-pad stack-md">
+      <div className="surface-sheet stack-md">
         <div className="stack-xs">
-          <span className="mini-heading">Sugerencias de partida (haz clic para probar una):</span>
-          <div className="starter-chips-wrap">
+          <span className="meta-label">Sugerencias de partida (haz clic para probar una):</span>
+          <div className="chip-row">
             {STARTER_TOPICS.map((st) => (
               <button
                 key={st.topic}
                 type="button"
-                className="starter-pill"
+                className="chip-option"
                 onClick={() =>
                   onChangeProject((p) => ({
                     ...p,
@@ -107,10 +110,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="two-col-spacious">
           <label className="clean-field">
-            <span>1. Tema general de interés</span>
+            <span className="field-label">1. Tema general de interés</span>
             <input
+              className="app-input"
               type="text"
-              placeholder="Ej. Los videojuegos, el uso del celular, el agua en tu ciudad..."
+              placeholder="Ej. Los videojuegos, el uso del celular, el agua en tu ciudad…"
               value={project.etapa1.generalTopic}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -119,12 +123,15 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 }))
               }
             />
+            <span className="field-helper" />
           </label>
 
           <label className="clean-field highlight">
-            <span>2. Pregunta o problema a discutir *</span>
+            <span className="field-label">2. Pregunta o problema a discutir (obligatorio)</span>
             <input
+              className="app-input"
               type="text"
+              aria-required="true"
               placeholder="Ej. ¿Los videojuegos nos aíslan o nos ayudan a convivir?"
               value={project.etapa1.initialProblem}
               onChange={(e) =>
@@ -134,14 +141,16 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 }))
               }
             />
+            <span className="field-helper">Formúlala de modo que admita distintos argumentos.</span>
           </label>
         </div>
 
         <label className="clean-field">
-          <span>3. ¿Por qué elegiste esta pregunta?</span>
+          <span className="field-label">3. ¿Por qué elegiste esta pregunta?</span>
           <textarea
+            className="app-textarea"
             rows={3}
-            placeholder="Anota en dos o tres líneas por qué este tema te genera curiosidad o debate..."
+            placeholder="Anota en dos o tres líneas por qué este tema te genera curiosidad o debate…"
             value={project.etapa1.whyItMatters}
             onChange={(e) =>
               onChangeProject((p) => ({
@@ -150,6 +159,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
               }))
             }
           />
+          <span className="field-helper" />
         </label>
       </div>
     );
@@ -159,22 +169,24 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
     return (
       <>
         <div className="two-col-spacious">
-          <div className="glass-card card-pad stack-sm">
-            <span className="kicker-chip">Punto de partida (Etapa I)</span>
-            <h3 className="card-h3">
+          <section className="surface-well stack-xs" aria-label="Punto de partida">
+            <h2 className="section-heading">Punto de partida (Etapa I)</h2>
+            <p className="item-entry-title">
               {project.etapa1.initialProblem || 'Aún sin pregunta inicial'}
-            </h3>
+            </p>
             <p className="muted-sm">
               {project.etapa1.whyItMatters || 'Puedes volver a la Etapa I si quieres anotar tu motivación.'}
             </p>
-          </div>
+          </section>
 
-          <div className="glass-card card-pad stack-sm">
-            <span className="kicker-chip">Hallazgos reunidos (Etapa II)</span>
-            <h3 className="card-h3 mono-num">
-              {project.sources.length} lectura(s) · {project.cards.length} ficha(s)
-            </h3>
-            <ul className="compact-findings-list">
+          <section className="surface-well stack-xs" aria-label="Hallazgos reunidos">
+            <h2 className="section-heading">
+              Hallazgos reunidos:{' '}
+              <span className="mono-num">
+                {project.sources.length} lectura(s) y {project.cards.length} ficha(s)
+              </span>
+            </h2>
+            <ul className="guide-list">
               {project.cards.slice(0, 3).map((c) => (
                 <li key={c.id}>
                   <strong>{c.title}:</strong> {c.content.slice(0, 92)}
@@ -185,15 +197,16 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 <li className="muted-sm">Todavía no guardas fichas en la Etapa II.</li>
               )}
             </ul>
-          </div>
+          </section>
         </div>
 
-        <div className="glass-card card-pad stack-md">
+        <div className="surface-sheet stack-md">
           <label className="clean-field">
-            <span>1. ¿Qué cambió o se precisó después de consultar tus fuentes?</span>
+            <span className="field-label">1. ¿Qué cambió o se precisó después de consultar tus fuentes?</span>
             <textarea
+              className="app-textarea"
               rows={2}
-              placeholder="Ej. Al revisar estudios reales descubrí que importa tanto el tipo de juego como las horas dedicadas..."
+              placeholder="Ej. Al revisar estudios reales descubrí que importa tanto el tipo de juego como las horas dedicadas…"
               value={project.etapa3.reflectionAfterResearch}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -202,14 +215,17 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 }))
               }
             />
+            <span className="field-helper" />
           </label>
 
           <div className="two-col-spacious">
             <label className="clean-field highlight">
-              <span>2. Pregunta definitiva del ensayo *</span>
+              <span className="field-label">2. Pregunta definitiva del ensayo (obligatorio)</span>
               <textarea
+                className="app-textarea"
                 rows={2}
-                placeholder="Escribe aquí la versión refinada de tu pregunta..."
+                aria-required="true"
+                placeholder="Escribe aquí la versión refinada de tu pregunta…"
                 value={project.etapa3.refinedProblem}
                 onChange={(e) =>
                   onChangeProject((p) => ({
@@ -218,13 +234,16 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                   }))
                 }
               />
+              <span className="field-helper" />
             </label>
 
             <label className="clean-field highlight">
-              <span>3. Tu postura personal (tesis o idea eje) *</span>
+              <span className="field-label">3. Tu postura personal o tesis eje (obligatorio)</span>
               <textarea
+                className="app-textarea"
                 rows={2}
-                placeholder="Resume en una frase clara qué defiendes o propones..."
+                aria-required="true"
+                placeholder="Resume en una frase clara qué defiendes o propones…"
                 value={project.etapa3.personalPosture}
                 onChange={(e) =>
                   onChangeProject((p) => ({
@@ -233,6 +252,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                   }))
                 }
               />
+              <span className="field-helper" />
             </label>
           </div>
         </div>
@@ -242,11 +262,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
   if (stage === 4) {
     return (
-      <div className="stage4-grid">
-        <div className="glass-card card-pad stack-md">
-          <div>
-            <span className="kicker-chip">Clasificación de fichas</span>
-            <h3 className="card-h3">¿Qué papel cumple cada idea en tu argumento?</h3>
+      <>
+        <div className="stage4-grid">
+        <div className="surface-well stack-md">
+          <div className="stack-xs">
+            <h2 className="section-heading">¿Qué papel cumple cada idea en tu argumento?</h2>
             <p className="muted-sm">
               Cambia el rol de cada ficha y observa cómo se reorganiza el mapa en tiempo real.
             </p>
@@ -254,6 +274,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
           <form className="quick-idea-bar" onSubmit={addQuickIdeaCard}>
             <select
+              className="app-select"
+              aria-label="Rol de la nueva idea"
               value={quickIdeaGroup}
               onChange={(e) => setQuickIdeaGroup(e.target.value as FacetKind)}
             >
@@ -264,46 +286,49 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
               ))}
             </select>
             <input
+              className="app-input"
               type="text"
-              placeholder="Anota otra idea, argumento o ejemplo concreto..."
+              aria-label="Anota una idea, argumento o ejemplo concreto"
+              placeholder="Anota otra idea, argumento o ejemplo concreto…"
               value={quickIdeaText}
               onChange={(e) => setQuickIdeaText(e.target.value)}
             />
-            <button type="submit" className="btn-liquid-primary sm">
-              <Plus size={15} /> Sumar
+            <button type="submit" className="action-outline sm tone-accent">
+              <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Sumar
             </button>
           </form>
 
           {project.cards.length === 0 ? (
             <EmptyState
-              icon={<Layers size={18} />}
+              icon={<Layers size={20} strokeWidth={1.5} />}
               title="Sin fichas para organizar todavía"
               description="Agrega una idea arriba o regresa a la Etapa II para crear fichas desde tus lecturas."
-              actionLabel="Ir a Etapa II (Fuentes)"
+              actionLabel="Ir a Etapa II"
               onAction={() => onGoToStage(2)}
             />
           ) : (
             <div className="stack-sm">
               {project.cards.map((card) => (
-                <div key={card.id} className="glass-mini-card stack-xs">
+                <div key={card.id} className="item-entry">
                   <div className="row-between">
-                    <strong>{card.title}</strong>
+                    <h3 className="item-entry-title">{card.title}</h3>
                     <button
                       type="button"
-                      className="btn-icon-glass danger"
+                      className="icon-action sm danger"
                       onClick={() => onDeleteCard(card.id)}
-                      aria-label="Eliminar ficha"
+                      aria-label={`Eliminar ficha ${card.title}`}
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                     </button>
                   </div>
-                  <p className="mini-card-body">{card.content}</p>
-                  <div className="group-chip-selector">
+                  <p className="item-entry-body">{card.content}</p>
+                  <div className="chip-row" role="group" aria-label="Rol de esta ficha">
                     {GROUP_META.map((g) => (
                       <button
                         key={g.kind}
                         type="button"
-                        className={card.group === g.kind ? 'group-pill active' : 'group-pill'}
+                        aria-pressed={card.group === g.kind}
+                        className={card.group === g.kind ? 'chip-option active' : 'chip-option'}
                         onClick={() =>
                           onChangeProject((p) => ({
                             ...p,
@@ -322,9 +347,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             </div>
           )}
 
-          <button type="button" className="btn-glass-pill" onClick={syncCardsToOutline}>
-            <Wand2 size={15} /> Llevar fichas al esqueleto (Etapa V)
-          </button>
+          <div>
+            <button type="button" className="action-outline" onClick={syncCardsToOutline}>
+              <Wand2 size={15} strokeWidth={1.5} aria-hidden="true" /> Pasar al esqueleto
+            </button>
+          </div>
         </div>
 
         <LogicMirrorPanel
@@ -334,17 +361,23 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           focusedBlockId={focusedBlockId}
           onJumpToStage={onGoToStage}
         />
-      </div>
+        </div>
+        <DiagramTableStudio
+          project={project}
+          onChangeProject={onChangeProject}
+          defaultOpen={false}
+        />
+      </>
     );
   }
 
-  // Etapa V: Planeación
+  // Stage V: Outline planning
   return (
     <>
-      <div className="glass-card card-pad stack-md">
+      <section className="surface-well stack-md" aria-label="Orden de exposición">
         <div className="row-between wrap-row">
-          <h3 className="card-h3">1. Orden de exposición</h3>
-          <label className="apa-toggle-pill">
+          <h2 className="section-heading">1. Orden de exposición</h2>
+          <label className="toggle-pill">
             <input
               type="checkbox"
               checked={project.meta.useApaBibliography}
@@ -359,98 +392,113 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           </label>
         </div>
 
-        <div className="two-col-spacious">
+        <div className="two-col-spacious" role="radiogroup" aria-label="Orden lógico del ensayo">
           <button
             type="button"
-            className={`style-choice-card ${project.meta.logic === 'deductivo' ? 'selected' : ''}`}
+            role="radio"
+            aria-checked={project.meta.logic === 'deductivo'}
+            className={`choice-option ${project.meta.logic === 'deductivo' ? 'selected' : ''}`}
             onClick={() =>
               onChangeProject((p) => ({ ...p, meta: { ...p.meta, logic: 'deductivo' } }))
             }
           >
             <div>
-              <strong>Directo al punto (Orden deductivo)</strong>
-              <p>Presentas tu postura desde el Inicio y luego la desarrollas con razones y ejemplos.</p>
+              <span className="choice-option-title">Directo al punto (deductivo)</span>
+              <span className="choice-option-desc">
+                Presentas tu postura desde el Inicio y luego la desarrollas con razones y ejemplos.
+              </span>
             </div>
           </button>
 
           <button
             type="button"
-            className={`style-choice-card ${project.meta.logic === 'inductivo' ? 'selected' : ''}`}
+            role="radio"
+            aria-checked={project.meta.logic === 'inductivo'}
+            className={`choice-option ${project.meta.logic === 'inductivo' ? 'selected' : ''}`}
             onClick={() =>
               onChangeProject((p) => ({ ...p, meta: { ...p.meta, logic: 'inductivo' } }))
             }
           >
             <div>
-              <strong>Como detective (Orden inductivo)</strong>
-              <p>Recorres casos, ejemplos y lecturas paso a paso para revelar tu conclusión al final.</p>
+              <span className="choice-option-title">Como detective (inductivo)</span>
+              <span className="choice-option-desc">
+                Recorres casos, ejemplos y lecturas paso a paso para revelar tu conclusión al final.
+              </span>
             </div>
           </button>
         </div>
-      </div>
+      </section>
 
-      <div className="glass-card card-pad stack-md">
-        <h3 className="card-h3">2. Esqueleto del ensayo (Inicio → Desarrollo → Cierre)</h3>
+      <section className="surface-well stack-md" aria-label="Esqueleto del ensayo">
+        <h2 className="section-heading">2. Esqueleto del ensayo (Inicio, Desarrollo y Cierre)</h2>
 
         <label className="clean-field">
-          <span>Título tentativo</span>
+          <span className="field-label">Título tentativo</span>
           <input
+            className="app-input"
             type="text"
-            placeholder="Escribe un título conciso que invite a leer..."
+            placeholder="Escribe un título conciso que invite a leer…"
             value={project.meta.title}
             onChange={(e) =>
               onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
             }
           />
+          <span className="field-helper" />
         </label>
 
         <label className="clean-field">
-          <span>Plan del Inicio (¿cómo abrirás la conversación?)</span>
+          <span className="field-label">Plan del Inicio (¿cómo abrirás la conversación?)</span>
           <input
+            className="app-input"
             type="text"
-            placeholder="Ej. Arrancar con una escena cotidiana y lanzar la pregunta guía..."
+            placeholder="Ej. Arrancar con una escena cotidiana y lanzar la pregunta guía…"
             value={project.intro.planHook}
             onChange={(e) =>
               onChangeProject((p) => ({ ...p, intro: { ...p.intro, planHook: e.target.value } }))
             }
           />
+          <span className="field-helper" />
         </label>
 
         <div className="stack-sm">
           <div className="row-between wrap-row">
-            <span className="mini-heading">Secuencia de párrafos del Desarrollo</span>
+            <span className="meta-label">Secuencia de párrafos del Desarrollo</span>
             <div className="row-end wrap-row">
               <button
                 type="button"
-                className="btn-glass-pill sm"
+                className="action-outline sm"
                 onClick={() => onAddFacet('juicio_propio')}
               >
-                <Plus size={13} /> Opinión
+                <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Opinión
               </button>
               <button
                 type="button"
-                className="btn-glass-pill sm"
+                className="action-outline sm"
                 onClick={() => onAddFacet('ejemplo_ilustrativo')}
               >
-                <Plus size={13} /> Ejemplo
+                <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Ejemplo
               </button>
               <button
                 type="button"
-                className="btn-glass-pill sm"
+                className="action-outline sm"
                 onClick={() => onAddFacet('confrontacion_autores')}
               >
-                <Plus size={13} /> Lectura
+                <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Lectura
               </button>
             </div>
           </div>
 
           {project.facets.map((f, idx) => (
-            <div key={f.id} className="skeleton-row-glass">
-              <span className="num-bubble mono-num">{idx + 1}</span>
-              <div className="skeleton-row-inputs">
+            <div key={f.id} className="outline-row">
+              <span className="num-badge mono-num" aria-hidden="true">
+                {idx + 1}
+              </span>
+              <div className="outline-inputs">
                 <input
                   type="text"
-                  className="skeleton-title-in"
-                  placeholder="Idea principal de este párrafo..."
+                  className="app-input outline-title-input"
+                  aria-label={`Idea principal del párrafo ${idx + 1}`}
+                  placeholder="Idea principal de este párrafo…"
                   value={f.title}
                   onChange={(e) =>
                     onChangeProject((p) => ({
@@ -463,7 +511,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 />
                 <input
                   type="text"
-                  className="skeleton-note-in"
+                  className="app-input"
+                  aria-label={`Nota de respaldo del párrafo ${idx + 1}`}
                   placeholder="Nota breve: ¿qué ejemplo o lectura respalda esta idea?"
                   value={f.planNote}
                   onChange={(e) =>
@@ -477,7 +526,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 />
               </div>
               <select
-                className="skeleton-kind-sel"
+                className="app-select"
+                aria-label={`Rol del párrafo ${idx + 1}`}
                 value={f.kind}
                 onChange={(e) =>
                   onChangeProject((p) => ({
@@ -497,35 +547,33 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
               <div className="row-end">
                 <button
                   type="button"
-                  className="btn-icon-glass"
+                  className="icon-action sm"
                   disabled={idx === 0}
                   onClick={() => onMoveFacet(idx, -1)}
+                  aria-label={`Subir párrafo ${idx + 1}`}
                   title="Subir"
                 >
-                  <ArrowUp size={13} />
+                  <ArrowUp size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
-                  className="btn-icon-glass"
+                  className="icon-action sm"
                   disabled={idx === project.facets.length - 1}
                   onClick={() => onMoveFacet(idx, 1)}
+                  aria-label={`Bajar párrafo ${idx + 1}`}
                   title="Bajar"
                 >
-                  <ArrowDown size={13} />
+                  <ArrowDown size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
                 {project.facets.length > 1 && (
                   <button
                     type="button"
-                    className="btn-icon-glass danger"
-                    onClick={() =>
-                      onChangeProject((p) => ({
-                        ...p,
-                        facets: p.facets.filter((x) => x.id !== f.id),
-                      }))
-                    }
+                    className="icon-action sm danger"
+                    onClick={() => onDeleteFacet(f.id)}
+                    aria-label={`Eliminar párrafo ${idx + 1}`}
                     title="Eliminar párrafo"
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -535,8 +583,9 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="two-col-spacious">
           <label className="clean-field">
-            <span>Plan del Cierre (conclusión principal)</span>
+            <span className="field-label">Plan del Cierre (conclusión principal)</span>
             <input
+              className="app-input"
               type="text"
               placeholder="¿Con qué síntesis quieres que se quede el lector?"
               value={project.conclusion.planSynthesis}
@@ -547,13 +596,15 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 }))
               }
             />
+            <span className="field-helper" />
           </label>
 
           <label className="clean-field">
-            <span>Pregunta abierta final para el lector</span>
+            <span className="field-label">Pregunta abierta final para el lector</span>
             <input
+              className="app-input"
               type="text"
-              placeholder="Ej. ¿Qué pasaría si probáramos...?"
+              placeholder="Ej. ¿Qué pasaría si probáramos…?"
               value={project.conclusion.readerQuestion}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -562,9 +613,16 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 }))
               }
             />
+            <span className="field-helper" />
           </label>
         </div>
-      </div>
+      </section>
+
+      <DiagramTableStudio
+        project={project}
+        onChangeProject={onChangeProject}
+        defaultOpen={false}
+      />
     </>
   );
 };

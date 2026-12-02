@@ -5,6 +5,7 @@ import {
   BookOpen,
   Compass,
   Edit3,
+  Globe,
   Layers,
   Link2,
   Plus,
@@ -16,8 +17,14 @@ import {
   type CatalogMode,
   type LanguageFilter,
   lookupSourceByDoi,
-  searchCuratedAcademicSources,
+  searchCuratedWithMeta,
 } from '../core/academicSearch.ts';
+import {
+  getConfiguredReaderProxyUrl,
+  isTauriEnvironment,
+  setConfiguredReaderProxyUrl,
+} from '../services/reader/hybridFetcher.ts';
+import { classifyQuery } from '../services/search/searchEngine.ts';
 import { formatShortSourceBadge } from '../core/apa.ts';
 import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
 import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
@@ -60,25 +67,28 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Importar por DOI
   const [showDoiBox, setShowDoiBox] = useState(false);
   const [doiInput, setDoiInput] = useState('');
   const [doiLoading, setDoiLoading] = useState(false);
+  const [showProxyBox, setShowProxyBox] = useState(false);
+  const [proxyInput, setProxyInput] = useState(() => getConfiguredReaderProxyUrl() ?? '');
+  const [searchMeta, setSearchMeta] = useState<{
+    fromCache: boolean;
+    partialErrors: string[];
+    queryType: 'doi' | 'url' | 'text';
+  } | null>(null);
 
-  // Filtro de fichas y edición inline
   const [cardFilter, setCardFilter] = useState('');
   const [editingCardId, setEditingCardId] = useState<string | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editContent, setEditContent] = useState('');
   const [editLocator, setEditLocator] = useState('');
 
-  // Fuente directa
   const [directKind, setDirectKind] = useState<'ejemplo' | 'vivencia' | 'intuicion'>('ejemplo');
   const [directTitle, setDirectTitle] = useState('');
   const [directContent, setDirectContent] = useState('');
   const [directGroup, setDirectGroup] = useState<FacetKind>('ejemplo_ilustrativo');
 
-  // Libro impreso
   const [showBookForm, setShowBookForm] = useState(false);
   const [bookTitle, setBookTitle] = useState('');
   const [bookFamily, setBookFamily] = useState('');
@@ -92,14 +102,27 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
 
   const [searchedOnce, setSearchedOnce] = useState(false);
 
-  const runSearch = async () => {
+  const runSearch = async (overrideLang?: LanguageFilter) => {
     if (!query.trim()) return;
+    const effectiveLang = overrideLang ?? lang;
     setLoading(true);
     setError(null);
     setSearchedOnce(true);
     try {
-      const found = await searchCuratedAcademicSources(query, lang, true, catalogMode);
-      setResults(found);
+      const detected = classifyQuery(query);
+      if (detected.type === 'doi') {
+        const direct = await lookupSourceByDoi(detected.value);
+        setResults([direct]);
+        setSearchMeta({ fromCache: false, partialErrors: [], queryType: 'doi' });
+        return;
+      }
+      const meta = await searchCuratedWithMeta(query, effectiveLang, true, catalogMode);
+      setResults(meta.results);
+      setSearchMeta({
+        fromCache: meta.fromCache,
+        partialErrors: meta.partialErrors,
+        queryType: meta.queryType,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos conectar con los catálogos.');
     } finally {
@@ -136,7 +159,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
     onCreateCard({
       kind: 'semilla_propia',
       seedType: directKind,
-      title: directTitle.trim() || 'Observación / Fuente directa',
+      title: directTitle.trim() || 'Observación directa',
       content: directContent.trim(),
       stance: 'respaldo' as SourceStance,
       group: directGroup,
@@ -196,33 +219,44 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
 
     if (isEditing) {
       return (
-        <div key={card.id} className="glass-inset-form">
-          <input
-            type="text"
-            value={editTitle}
-            onChange={(e) => setEditTitle(e.target.value)}
-            placeholder="Título de la ficha"
-          />
-          <textarea
-            rows={3}
-            value={editContent}
-            onChange={(e) => setEditContent(e.target.value)}
-          />
-          {card.sourceId && (
+        <div key={card.id} className="inset-form">
+          <label className="clean-field">
+            <span className="field-label">Título de la ficha</span>
             <input
+              className="app-input"
               type="text"
-              value={editLocator}
-              onChange={(e) => setEditLocator(e.target.value)}
-              placeholder="Página o párrafo (ej. p. 14)"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
             />
+          </label>
+          <label className="clean-field">
+            <span className="field-label">Contenido</span>
+            <textarea
+              className="app-textarea"
+              rows={3}
+              value={editContent}
+              onChange={(e) => setEditContent(e.target.value)}
+            />
+          </label>
+          {card.sourceId && (
+            <label className="clean-field">
+              <span className="field-label">Página o párrafo</span>
+              <input
+                className="app-input"
+                type="text"
+                value={editLocator}
+                onChange={(e) => setEditLocator(e.target.value)}
+                placeholder="Ej. p. 14"
+              />
+            </label>
           )}
           <div className="row-end">
-            <button type="button" className="btn-text" onClick={() => setEditingCardId(null)}>
+            <button type="button" className="action-quiet" onClick={() => setEditingCardId(null)}>
               Cancelar
             </button>
             <button
               type="button"
-              className="btn-liquid-primary sm"
+              className="action-outline sm tone-accent"
               onClick={() => saveEditCard(card)}
             >
               Guardar cambios
@@ -235,15 +269,15 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
     return (
       <article
         key={card.id}
-        className={`glass-mini-card ficha-card kind-${card.kind}`}
+        className={`item-entry ${allowInsert ? 'draggable' : ''}`}
         draggable={allowInsert}
         onDragStart={(e) => {
           e.dataTransfer.setData('application/x-essais-card', card.id);
           e.dataTransfer.effectAllowed = 'copy';
         }}
       >
-        <div className="row-between">
-          <span className={`soft-tag tag-${card.kind}`}>
+        <div className="row-between wrap-row">
+          <span className={`role-tag tag-${card.kind}`}>
             {card.kind === 'parafrasis'
               ? 'Paráfrasis'
               : card.kind === 'cita_textual'
@@ -251,51 +285,57 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 : 'Fuente directa'}
           </span>
           {src && (
-            <span className="apa-mini-chip" title={`${formatShortSourceBadge(src)}${card.locator ? `, ${card.locator}` : ''}`}>
+            <span
+              className="apa-badge"
+              title={`${formatShortSourceBadge(src)}${card.locator ? `, ${card.locator}` : ''}`}
+            >
               {formatShortSourceBadge(src)}
               {card.locator ? `, ${card.locator}` : ''}
             </span>
           )}
         </div>
-        <h4>{card.title}</h4>
-        <p className="mini-card-body">{card.content}</p>
-        <div className="mini-card-actions">
+        <h3 className="item-entry-title">{card.title}</h3>
+        <p className="item-entry-body">{card.content}</p>
+        <div className="item-actions">
           {allowInsert && onInsertCardIntoActive && (
             <button
               type="button"
-              className="btn-glass-pill sm"
+              className="action-outline sm tone-accent"
               onClick={() => onInsertCardIntoActive(card)}
             >
-              <Plus size={13} /> Insertar
+              <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Insertar
             </button>
           )}
           {src && (
             <button
               type="button"
-              className="btn-icon-glass"
+              className="icon-action sm"
               onClick={() => onOpenReader(src)}
+              aria-label="Abrir lectura de esta ficha"
               title="Abrir lectura"
             >
-              <BookOpen size={13} />
+              <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
           {onUpdateCard && (
             <button
               type="button"
-              className="btn-icon-glass"
+              className="icon-action sm"
               onClick={() => startEditCard(card)}
+              aria-label="Editar ficha"
               title="Editar ficha"
             >
-              <Edit3 size={13} />
+              <Edit3 size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>
           )}
           <button
             type="button"
-            className="btn-icon-glass danger"
+            className="icon-action sm danger"
             onClick={() => onDeleteCard(card.id)}
+            aria-label="Borrar ficha"
             title="Borrar ficha"
           >
-            <Trash2 size={13} />
+            <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
       </article>
@@ -305,108 +345,166 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   if (layout === 'stage') {
     return (
       <div className="stage2-grid">
-        <div className="glass-card card-pad stack-md">
-          <div className="segmented-liquid">
+        <div className="surface-well stack-md">
+          <div className="seg-group stretch" role="tablist" aria-label="Tipo de fuente">
             <button
               type="button"
-              className={sourceMode === 'indirecta' ? 'seg-btn active' : 'seg-btn'}
+              role="tab"
+              aria-selected={sourceMode === 'indirecta'}
+              className={sourceMode === 'indirecta' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setSourceMode('indirecta')}
             >
-              <Search size={14} /> Fuentes indirectas (Artículos y enciclopedia)
+              <Search size={14} strokeWidth={1.5} aria-hidden="true" /> Artículos y enciclopedia
             </button>
             <button
               type="button"
-              className={sourceMode === 'directa' ? 'seg-btn active' : 'seg-btn'}
+              role="tab"
+              aria-selected={sourceMode === 'directa'}
+              className={sourceMode === 'directa' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setSourceMode('directa')}
             >
-              <Sparkles size={14} /> Fuentes directas (Experiencias y testimonios)
+              <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" /> Experiencias directas
             </button>
           </div>
 
           {sourceMode === 'indirecta' ? (
             <div className="stack-md">
               <div className="row-between wrap-row">
-                <div className="lang-mini-group">
+                <div className="chip-row" role="tablist" aria-label="Filtro de catálogo">
                   <button
                     type="button"
-                    className={catalogMode === 'academico' ? 'lang-chip active' : 'lang-chip'}
+                    role="tab"
+                    aria-selected={catalogMode === 'academico'}
+                    className={catalogMode === 'academico' ? 'chip-option active' : 'chip-option'}
                     onClick={() => setCatalogMode('academico')}
                   >
-                    Artículos arbitrados
+                    Arbitrados
                   </button>
                   <button
                     type="button"
-                    className={catalogMode === 'enciclopedia' ? 'lang-chip active' : 'lang-chip'}
+                    role="tab"
+                    aria-selected={catalogMode === 'enciclopedia'}
+                    className={catalogMode === 'enciclopedia' ? 'chip-option active' : 'chip-option'}
                     onClick={() => setCatalogMode('enciclopedia')}
                   >
-                    Enciclopedia base
+                    Enciclopedia
                   </button>
                   <button
                     type="button"
-                    className={catalogMode === 'todo' ? 'lang-chip active' : 'lang-chip'}
+                    role="tab"
+                    aria-selected={catalogMode === 'todo'}
+                    className={catalogMode === 'todo' ? 'chip-option active' : 'chip-option'}
                     onClick={() => setCatalogMode('todo')}
                   >
-                    Todo el catálogo
+                    Todo
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  className="btn-glass-pill sm"
-                  onClick={() => setShowDoiBox((v) => !v)}
-                >
-                  <Link2 size={13} /> Pegar DOI
-                </button>
+                <div className="row-actions-compact">
+                  <button
+                    type="button"
+                    className="action-outline sm"
+                    aria-expanded={showDoiBox}
+                    onClick={() => setShowDoiBox((v) => !v)}
+                  >
+                    <Link2 size={14} strokeWidth={1.5} aria-hidden="true" /> Pegar DOI
+                  </button>
+                  {!isTauriEnvironment() && (
+                    <button
+                      type="button"
+                      className="action-outline sm"
+                      aria-expanded={showProxyBox}
+                      onClick={() => setShowProxyBox((v) => !v)}
+                    >
+                      <Globe size={14} strokeWidth={1.5} aria-hidden="true" /> Proxy lector
+                    </button>
+                  )}
+                </div>
               </div>
 
-              {showDoiBox && (
-                <form className="glass-inset-form" onSubmit={handleDoiImport}>
-                  <span className="mini-heading">Importar artículo directamente por su DOI</span>
-                  <div className="two-col-tight">
-                    <input
-                      type="text"
-                      placeholder="Ej. 10.1037/a0034857"
-                      value={doiInput}
-                      onChange={(e) => setDoiInput(e.target.value)}
-                    />
-                    <button type="submit" className="btn-liquid-primary sm" disabled={doiLoading}>
-                      {doiLoading ? 'Buscando...' : 'Importar'}
-                    </button>
-                  </div>
+              {showProxyBox && !isTauriEnvironment() && (
+                <form
+                  className="inset-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setConfiguredReaderProxyUrl(proxyInput);
+                    setShowProxyBox(false);
+                  }}
+                >
+                  <label className="clean-field">
+                    <span className="field-label">
+                      Endpoint proxy opcional para el visor Web/PWA (ej. https://tu-proxy/?url=)
+                    </span>
+                    <div className="two-col-tight">
+                      <input
+                        className="app-input"
+                        type="url"
+                        placeholder="https://proxy.ejemplo.org/?url="
+                        value={proxyInput}
+                        onChange={(e) => setProxyInput(e.target.value)}
+                      />
+                      <button type="submit" className="action-outline sm tone-accent">
+                        Guardar proxy
+                      </button>
+                    </div>
+                  </label>
                 </form>
               )}
 
-              <div className="context-tip-pill">
-                <Compass size={15} />
+              {showDoiBox && (
+                <form className="inset-form" onSubmit={handleDoiImport}>
+                  <label className="clean-field">
+                    <span className="field-label">Importar artículo por su DOI</span>
+                    <div className="two-col-tight">
+                      <input
+                        className="app-input"
+                        type="text"
+                        placeholder="Ej. 10.1037/a0034857"
+                        value={doiInput}
+                        onChange={(e) => setDoiInput(e.target.value)}
+                      />
+                      <button type="submit" className="action-outline sm tone-accent" disabled={doiLoading}>
+                        {doiLoading ? 'Buscando…' : 'Importar DOI'}
+                      </button>
+                    </div>
+                  </label>
+                </form>
+              )}
+
+              <div className="editorial-note">
+                <Compass size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
                 <span>
                   {catalogMode === 'enciclopedia'
                     ? 'Enciclopedia abierta: útil para entender un tema nuevo rápidamente. Respalda tus argumentos principales con artículos arbitrados.'
-                    : 'Catálogo académico abierto (OpenAlex + DOAJ + Crossref): solo artículos y libros reales verificados.'}
+                    : 'Catálogo académico abierto (OpenAlex, DOAJ y Crossref): solo artículos y libros reales verificados.'}
                 </span>
               </div>
 
-              <form className="search-bar-liquid" onSubmit={handleSearch}>
-                <Search size={16} className="search-ico" />
+              <form className="search-bar" onSubmit={handleSearch}>
+                <Search size={16} strokeWidth={1.5} className="search-ico" aria-hidden="true" />
                 <input
+                  className="search-field"
                   type="search"
-                  placeholder="Busca tu tema: videojuegos, reciclaje, redes sociales..."
+                  aria-label="Buscar fuentes académicas"
+                  placeholder="Busca un tema, pega un DOI (10.xxxx/…) o una URL…"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
-                <div className="lang-mini-group">
+                <div className="lang-group" role="group" aria-label="Idioma de búsqueda">
                   {(['es', 'all', 'en'] as LanguageFilter[]).map((l) => (
                     <button
                       key={l}
                       type="button"
                       className={lang === l ? 'lang-chip active' : 'lang-chip'}
+                      aria-pressed={lang === l}
                       onClick={() => setLang(l)}
                     >
                       {l === 'es' ? 'ES' : l === 'en' ? 'EN' : 'ES+EN'}
                     </button>
                   ))}
                 </div>
-                <button type="submit" className="btn-liquid-primary sm" disabled={loading}>
-                  {loading ? 'Buscando...' : 'Buscar'}
+                <button type="submit" className="btn-primary sm" disabled={loading}>
+                  {loading ? 'Buscando…' : 'Buscar'}
                 </button>
               </form>
 
@@ -415,70 +513,94 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 <ErrorState
                   title="Error al consultar el catálogo"
                   message={error}
-                  onRetry={runSearch}
+                  onRetry={() => runSearch()}
                   retryLabel="Reintentar búsqueda"
                 />
               )}
               {!loading && !error && searchedOnce && results.length === 0 && (
                 <EmptyState
-                  icon={<Search size={18} />}
+                  icon={<Search size={20} strokeWidth={1.5} />}
                   title="Sin resultados para esta consulta"
-                  description="Prueba con palabras clave más cortas o cambia el idioma a ES+EN."
-                  actionLabel="Cambiar a ES+EN y buscar"
+                  description="Prueba con palabras clave más cortas o amplía el idioma a español e inglés."
+                  actionLabel="Buscar en ES+EN"
                   onAction={() => {
                     setLang('all');
-                    setTimeout(() => runSearch(), 20);
+                    void runSearch('all');
                   }}
                 />
               )}
 
               {!loading && results.length > 0 && (
-                <div className="results-scroll-area">
+                <>
+                  {searchMeta && (searchMeta.fromCache || searchMeta.partialErrors.length > 0 || searchMeta.queryType !== 'text') && (
+                    <div className="editorial-note">
+                      <Compass size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
+                      <span>
+                        {searchMeta.queryType === 'doi'
+                          ? 'DOI detectado y resuelto directamente. '
+                          : searchMeta.queryType === 'url'
+                            ? 'URL detectada en la consulta. '
+                            : ''}
+                        {searchMeta.fromCache
+                          ? 'Resultados cargados desde caché local (24 h).'
+                          : `Mostrando ${results.length} fuentes ordenadas por acceso abierto y completitud APA 7.`}
+                        {searchMeta.partialErrors.length > 0
+                          ? ` Sin respuesta de: ${searchMeta.partialErrors.join(', ')}.`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+                <div className="results-scroll">
                   {results.map((item) => {
                     const saved = savedIds.has(item.id);
                     return (
-                      <article key={item.id} className="glass-mini-card">
-                        <div className="row-between">
-                          <span className="apa-mini-chip">{formatShortSourceBadge(item)}</span>
+                      <article key={item.id} className="item-entry">
+                        <div className="row-between wrap-row">
+                          <span className="apa-badge">{formatShortSourceBadge(item)}</span>
                           <span
                             className={
                               item.sourceType === 'encyclopedia'
-                                ? 'soft-tag tag-cita_textual'
-                                : 'soft-tag tag-semilla_propia'
+                                ? 'role-tag tag-curiosity'
+                                : 'role-tag tag-example'
                             }
                           >
                             {item.sourceType === 'encyclopedia'
                               ? 'Enciclopedia'
                               : item.pdfUrl
-                                ? 'PDF Abierto'
-                                : 'Acceso Abierto'}
+                                ? 'PDF abierto'
+                                : 'Acceso abierto'}
                           </span>
                         </div>
-                        <h4>{item.title}</h4>
+                        <h3 className="item-entry-title">{item.title}</h3>
                         <span className="venue-sub">{item.venue}</span>
                         {item.abstract && (
-                          <p className="mini-card-body">
+                          <p className="item-entry-body">
                             {item.abstract.slice(0, 175)}
                             {item.abstract.length > 175 ? '…' : ''}
                           </p>
                         )}
-                        <div className="mini-card-actions">
+                        <div className="item-actions">
                           <button
                             type="button"
-                            className="btn-liquid-primary sm"
+                            className="action-outline sm tone-accent"
                             onClick={() => {
                               if (!saved) onSaveSource(item);
                               onOpenReader(item);
                             }}
                           >
-                            <BookOpen size={13} /> Leer y crear ficha
+                            <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" /> Leer y fichar
                           </button>
                           <button
                             type="button"
-                            className="btn-glass-pill sm"
+                            className="action-outline sm"
+                            disabled={saved}
                             onClick={() => !saved && onSaveSource(item)}
                           >
-                            {saved ? <BookmarkCheck size={13} /> : <BookmarkPlus size={13} />}
+                            {saved ? (
+                              <BookmarkCheck size={14} strokeWidth={1.5} aria-hidden="true" />
+                            ) : (
+                              <BookmarkPlus size={14} strokeWidth={1.5} aria-hidden="true" />
+                            )}
                             {saved ? 'Guardada' : 'Guardar'}
                           </button>
                         </div>
@@ -486,113 +608,148 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                     );
                   })}
                 </div>
+                </>
               )}
 
-              <div className="saved-books-bar">
-                <div className="row-between">
-                  <span className="mini-heading">Lecturas guardadas ({sources.length})</span>
+              <div className="saved-list-block">
+                <div className="row-between wrap-row">
+                  <h2 className="section-heading">
+                    Lecturas guardadas <span className="mono-num muted-count">({sources.length})</span>
+                  </h2>
                   <button
                     type="button"
-                    className="btn-glass-pill sm"
+                    className="action-outline sm"
+                    aria-expanded={showBookForm}
                     onClick={() => setShowBookForm((v) => !v)}
                   >
-                    <Plus size={13} /> Agregar libro de papel
+                    <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Libro de papel
                   </button>
                 </div>
 
                 {showBookForm && (
-                  <form className="glass-inset-form" onSubmit={handleAddManualBook}>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Título del libro *"
-                      value={bookTitle}
-                      onChange={(e) => setBookTitle(e.target.value)}
-                    />
-                    <div className="two-col-tight">
+                  <form className="inset-form" onSubmit={handleAddManualBook}>
+                    <label className="clean-field">
+                      <span className="field-label">Título del libro (obligatorio)</span>
                       <input
+                        className="app-input"
                         type="text"
                         required
-                        placeholder="Apellido del autor *"
-                        value={bookFamily}
-                        onChange={(e) => setBookFamily(e.target.value)}
+                        aria-required="true"
+                        placeholder="Ej. Ensayos escogidos"
+                        value={bookTitle}
+                        onChange={(e) => setBookTitle(e.target.value)}
                       />
-                      <input
-                        type="text"
-                        placeholder="Nombre"
-                        value={bookGiven}
-                        onChange={(e) => setBookGiven(e.target.value)}
-                      />
+                    </label>
+                    <div className="two-col-tight">
+                      <label className="clean-field">
+                        <span className="field-label">Apellido del autor (obligatorio)</span>
+                        <input
+                          className="app-input"
+                          type="text"
+                          required
+                          aria-required="true"
+                          placeholder="Ej. Montaigne"
+                          value={bookFamily}
+                          onChange={(e) => setBookFamily(e.target.value)}
+                        />
+                      </label>
+                      <label className="clean-field">
+                        <span className="field-label">Nombre</span>
+                        <input
+                          className="app-input"
+                          type="text"
+                          placeholder="Ej. Michel de"
+                          value={bookGiven}
+                          onChange={(e) => setBookGiven(e.target.value)}
+                        />
+                      </label>
                     </div>
                     <div className="two-col-tight">
-                      <input
-                        type="number"
-                        placeholder="Año"
-                        value={bookYear}
-                        onChange={(e) => setBookYear(e.target.value)}
-                      />
-                      <input
-                        type="text"
-                        placeholder="Editorial"
-                        value={bookVenue}
-                        onChange={(e) => setBookVenue(e.target.value)}
-                      />
+                      <label className="clean-field">
+                        <span className="field-label">Año</span>
+                        <input
+                          className="app-input"
+                          type="number"
+                          value={bookYear}
+                          onChange={(e) => setBookYear(e.target.value)}
+                        />
+                      </label>
+                      <label className="clean-field">
+                        <span className="field-label">Editorial</span>
+                        <input
+                          className="app-input"
+                          type="text"
+                          placeholder="Ej. Fondo de Cultura Económica"
+                          value={bookVenue}
+                          onChange={(e) => setBookVenue(e.target.value)}
+                        />
+                      </label>
                     </div>
                     <div className="row-end">
-                      <button type="button" className="btn-text" onClick={() => setShowBookForm(false)}>
+                      <button type="button" className="action-quiet" onClick={() => setShowBookForm(false)}>
                         Cancelar
                       </button>
-                      <button type="submit" className="btn-liquid-primary sm">
+                      <button type="submit" className="action-outline sm tone-accent">
                         Guardar libro
                       </button>
                     </div>
                   </form>
                 )}
 
-                <div className="stack-sm">
-                  {sources.map((src) => (
-                    <div key={src.id} className="saved-source-pill-row">
-                      <div className="saved-source-text">
-                        <strong>{src.title}</strong>
-                        <span>
-                          {formatShortSourceBadge(src)} · {src.venue}
-                        </span>
+                {sources.length === 0 ? (
+                  <EmptyState
+                    icon={<BookOpen size={20} strokeWidth={1.5} />}
+                    title="Todavía no guardas lecturas"
+                    description="Busca un artículo arriba, pega un DOI o registra un libro impreso para armar tu bibliografía APA 7."
+                  />
+                ) : (
+                  <div className="stack-xs">
+                    {sources.map((src) => (
+                      <div key={src.id} className="saved-source-row">
+                        <div className="saved-source-copy">
+                          <strong>{src.title}</strong>
+                          <span className="muted-xs">
+                            {formatShortSourceBadge(src)}, {src.venue}
+                          </span>
+                        </div>
+                        <div className="row-end">
+                          <button
+                            type="button"
+                            className="action-outline sm"
+                            onClick={() => onOpenReader(src)}
+                          >
+                            <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" /> Leer
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-action sm danger"
+                            onClick={() => onRemoveSource(src.id)}
+                            aria-label={`Quitar fuente ${src.title}`}
+                            title="Quitar fuente"
+                          >
+                            <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
-                      <div className="row-end">
-                        <button
-                          type="button"
-                          className="btn-glass-pill sm"
-                          onClick={() => onOpenReader(src)}
-                        >
-                          <BookOpen size={13} /> Leer / Fichar
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon-glass danger"
-                          onClick={() => onRemoveSource(src.id)}
-                          title="Quitar fuente"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           ) : (
             <form className="stack-md" onSubmit={handleAddDirectCard}>
-              <div className="context-tip-pill mint">
-                <Sparkles size={15} />
+              <div className="editorial-note tone-success">
+                <Sparkles size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
                 <span>
-                  <strong>Fuentes directas:</strong> Testimonios, entrevistas, experiencias propias o ejemplos reales que observaste.
+                  <strong>Fuentes directas:</strong> testimonios, entrevistas, experiencias propias o ejemplos reales que observaste.
                 </span>
               </div>
 
               <div className="two-col-tight">
                 <label className="clean-field">
-                  <span>Tipo de fuente directa</span>
+                  <span className="field-label">Tipo de fuente directa</span>
                   <select
+                    className="app-select"
                     value={directKind}
                     onChange={(e) => setDirectKind(e.target.value as 'ejemplo' | 'vivencia' | 'intuicion')}
                   >
@@ -603,8 +760,9 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 </label>
 
                 <label className="clean-field">
-                  <span>¿Dónde te servirá mejor?</span>
+                  <span className="field-label">¿Dónde te servirá mejor?</span>
                   <select
+                    className="app-select"
                     value={directGroup}
                     onChange={(e) => setDirectGroup(e.target.value as FacetKind)}
                   >
@@ -616,45 +774,53 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               </div>
 
               <label className="clean-field">
-                <span>Nombre corto de tu ficha</span>
+                <span className="field-label">Nombre corto de tu ficha</span>
                 <input
+                  className="app-input"
                   type="text"
-                  placeholder="Ej. Entrevista a mi maestra o la historia con mi amigo..."
+                  placeholder="Ej. Entrevista a mi maestra o la historia con mi amigo…"
                   value={directTitle}
                   onChange={(e) => setDirectTitle(e.target.value)}
                 />
+                <span className="field-helper" />
               </label>
 
               <label className="clean-field">
-                <span>Cuéntalo con claridad *</span>
+                <span className="field-label">Cuéntalo con claridad (obligatorio)</span>
                 <textarea
+                  className="app-textarea"
                   rows={4}
                   required
-                  placeholder="Describe lo que observaste, viviste o te contaron..."
+                  aria-required="true"
+                  placeholder="Describe lo que observaste, viviste o te contaron…"
                   value={directContent}
                   onChange={(e) => setDirectContent(e.target.value)}
                 />
+                <span className="field-helper" />
               </label>
 
-              <button type="submit" className="btn-liquid-primary">
-                <Plus size={16} /> Guardar ficha directa
-              </button>
+              <div>
+                <button type="submit" className="btn-primary">
+                  <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Guardar ficha directa
+                </button>
+              </div>
             </form>
           )}
         </div>
 
-        <aside className="glass-card card-pad stack-md">
+        <aside className="surface-well stack-md" aria-label="Colección de fichas guardadas">
           <div className="row-between">
-            <div>
-              <span className="kicker-chip">Tu colección de hallazgos</span>
-              <h3 className="card-h3">Fichas guardadas ({cards.length})</h3>
-            </div>
+            <h2 className="section-heading">
+              Fichas guardadas <span className="mono-num muted-count">({cards.length})</span>
+            </h2>
           </div>
 
           {cards.length > 2 && (
             <input
+              className="app-input"
               type="search"
-              placeholder="Filtrar fichas..."
+              aria-label="Filtrar fichas guardadas"
+              placeholder="Filtrar fichas…"
               value={cardFilter}
               onChange={(e) => setCardFilter(e.target.value)}
             />
@@ -662,7 +828,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
 
           {filteredCards.length === 0 ? (
             <EmptyState
-              icon={<Layers size={18} />}
+              icon={<Layers size={20} strokeWidth={1.5} />}
               title={cards.length === 0 ? 'Aún no tienes fichas' : 'Sin coincidencias'}
               description={
                 cards.length === 0
@@ -684,31 +850,35 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   }
 
   return (
-    <aside className="glass-side-drawer">
-      <div className="segmented-liquid compact">
+    <aside className="side-drawer" aria-label="Fichero y lecturas de apoyo">
+      <div className="seg-group stretch" role="tablist" aria-label="Panel izquierdo de redacción">
         <button
           type="button"
-          className={drawerTab === 'fichas' ? 'seg-btn active' : 'seg-btn'}
+          role="tab"
+          aria-selected={drawerTab === 'fichas'}
+          className={drawerTab === 'fichas' ? 'seg-tab active' : 'seg-tab'}
           onClick={() => setDrawerTab('fichas')}
         >
-          <Layers size={13} /> Mis Fichas ({cards.length})
+          <Layers size={14} strokeWidth={1.5} aria-hidden="true" /> Fichas ({cards.length})
         </button>
         <button
           type="button"
-          className={drawerTab === 'fuentes' ? 'seg-btn active' : 'seg-btn'}
+          role="tab"
+          aria-selected={drawerTab === 'fuentes'}
+          className={drawerTab === 'fuentes' ? 'seg-tab active' : 'seg-tab'}
           onClick={() => setDrawerTab('fuentes')}
         >
-          <BookOpen size={13} /> Lecturas ({sources.length})
+          <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" /> Lecturas ({sources.length})
         </button>
       </div>
 
-      <div className="drawer-scroll-inner">
+      <div className="drawer-scroll">
         {drawerTab === 'fichas' ? (
           cards.length === 0 ? (
             <EmptyState
-              icon={<Layers size={18} />}
+              icon={<Layers size={20} strokeWidth={1.5} />}
               title="Sin fichas todavía"
-              description="Crea tus fichas en la Etapa II (Fuentes) para arrastrarlas o insertarlas aquí."
+              description="Crea tus fichas en la Etapa II para arrastrarlas o insertarlas aquí."
             />
           ) : (
             <div className="stack-sm">
@@ -716,34 +886,40 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               {cards.map((c) => renderFichaCard(c, true))}
             </div>
           )
+        ) : sources.length === 0 ? (
+          <EmptyState
+            icon={<BookOpen size={20} strokeWidth={1.5} />}
+            title="Sin lecturas guardadas"
+            description="Guarda artículos o libros en la Etapa II para citarlos directamente desde aquí."
+          />
         ) : (
           <div className="stack-sm">
             {sources.map((src) => {
               const isUsed = usedSet.has(src.id);
               return (
-                <article key={src.id} className="glass-mini-card">
+                <article key={src.id} className="item-entry">
                   <div className="row-between">
-                    <span className="apa-mini-chip">{formatShortSourceBadge(src)}</span>
-                    <span className={isUsed ? 'soft-tag tag-semilla_propia' : 'soft-tag'}>
+                    <span className="apa-badge">{formatShortSourceBadge(src)}</span>
+                    <span className={isUsed ? 'role-tag tag-example' : 'role-tag'}>
                       {isUsed ? 'Citada' : 'Sin usar'}
                     </span>
                   </div>
-                  <h4>{src.title}</h4>
-                  <div className="mini-card-actions">
+                  <h3 className="item-entry-title">{src.title}</h3>
+                  <div className="item-actions">
                     <button
                       type="button"
-                      className="btn-glass-pill sm"
+                      className="action-outline sm"
                       onClick={() => onOpenReader(src)}
                     >
-                      <BookOpen size={13} /> Leer
+                      <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" /> Leer
                     </button>
                     {onQuickCite && (
                       <button
                         type="button"
-                        className="btn-glass-pill sm"
+                        className="action-outline sm tone-accent"
                         onClick={() => onQuickCite(src, 'narrativa')}
                       >
-                        + Citar APA
+                        Citar APA
                       </button>
                     )}
                   </div>
