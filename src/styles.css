@@ -1,8 +1,5 @@
-/* Hallmark · shape: app screen · genre: editorial · theme: brand · redesign: full
- * paper: oklch(96.6% 0.007 205) · accent: oklch(43% 0.088 212) · display: Literata · body: Source Sans 3
- * nav: floating-island-topbar · signature: live-radial-logic-mirror · states: loading,empty,error,populated,undo
- * axes: mineral-paper/editorial-serif/petroleum-teal · posture: Restrained · contrast: pass · v2.0.0 */
-/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, unified all 7 stages and hub under one restrained editorial surface ladder with floating island chrome and 0 nested cards */
+@layer reset, tokens, base, layout, components;
+
 @import url('./styles/tokens.css');
 @import url('./styles/base.css');
 @import url('./styles/chrome.css');

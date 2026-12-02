@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  Check,
   Compass,
   Copy,
   Download,
@@ -8,9 +9,11 @@ import {
   FilePlus2,
   FolderOpen,
   Home,
+  Moon,
   Plus,
+  Search,
   Settings,
-  Sparkles,
+  Sun,
   Trash2,
   Upload,
   X,
@@ -25,6 +28,7 @@ import type {
   EssayModality,
   EssayProject,
   HubSection,
+  StageId,
   UserProfile,
 } from '../core/types.ts';
 import { ENCARTA_GUIDE_CARDS } from '../core/writingToolkit.ts';
@@ -43,6 +47,8 @@ interface HomeHubProps {
   profile: UserProfile;
   settings: AppSettings;
   onOpenProject: (projectId: string) => void;
+  onOpenProjectAtStage: (projectId: string, stage: StageId) => void;
+  onOpenCommandPalette: () => void;
   onCreateProject: (opts: {
     title?: string;
     modality: EssayModality;
@@ -59,17 +65,31 @@ interface HomeHubProps {
 }
 
 const THEME_OPTIONS: Array<{ id: AuroraTheme; label: string; desc: string }> = [
-  { id: 'cielo', label: 'Papel Mineral', desc: 'Claro con acento azul petróleo' },
-  { id: 'menta', label: 'Atlas Botánico', desc: 'Fresco con acento verde bosque' },
-  { id: 'lavanda', label: 'Tinta y Lino', desc: 'Lino frío con acento índigo editorial' },
-  { id: 'nocturno', label: 'Estudio Nocturno', desc: 'Oscuro descansado de alto contraste' },
+  { id: 'cielo', label: 'Atlas Mineral', desc: 'Papel mineral con tinta azul Prusia' },
+  { id: 'menta', label: 'Herbario', desc: 'Papel botánico con acento verde salvia' },
+  { id: 'lavanda', label: 'Encuadernación', desc: 'Piedra cálida con acento burdeos de imprenta' },
+  { id: 'nocturno', label: 'Lámpara Nocturna', desc: 'Estudio oscuro de alto contraste sin deslumbramiento' },
 ];
 
-const HUB_NAV_ITEMS: Array<{ id: HubSection; label: string; icon: React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }> }> = [
-  { id: 'inicio', label: 'Proyectos', icon: Home },
+const HUB_NAV_ITEMS: Array<{
+  id: HubSection;
+  label: string;
+  icon: React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>;
+}> = [
+  { id: 'inicio', label: 'Mesa de ensayos', icon: Home },
   { id: 'curiosidad', label: 'Curiosidad', icon: Compass },
-  { id: 'guia', label: 'Guía', icon: BookOpen },
-  { id: 'ajustes', label: 'Perfil', icon: Settings },
+  { id: 'guia', label: 'Guía del ensayista', icon: BookOpen },
+  { id: 'ajustes', label: 'Perfil y ambiente', icon: Settings },
+];
+
+const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string }> = [
+  { id: 1, roman: 'I', short: 'Tema' },
+  { id: 2, roman: 'II', short: 'Fuentes' },
+  { id: 3, roman: 'III', short: 'Postura' },
+  { id: 4, roman: 'IV', short: 'Mapa' },
+  { id: 5, roman: 'V', short: 'Plan' },
+  { id: 6, roman: 'VI', short: 'Prosa' },
+  { id: 7, roman: 'VII', short: 'APA 7' },
 ];
 
 export const HomeHub: React.FC<HomeHubProps> = ({
@@ -83,6 +103,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   profile,
   settings,
   onOpenProject,
+  onOpenProjectAtStage,
+  onOpenCommandPalette,
   onCreateProject,
   onDuplicateProject,
   onDeleteProject,
@@ -93,7 +115,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onUpdateSettings,
 }) => {
   const [showNewModal, setShowNewModal] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
   const [newTitle, setNewTitle] = useState('');
   const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
@@ -101,11 +122,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const importFileRef = useRef<HTMLInputElement | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
 
-  const latestProject = projects.find((p) => p.id === activeProjectId) ?? projects[0];
+  const latestProject = projects.find((p) => p.id === activeProjectId) ?? projects[0] ?? null;
+  const secondaryProjects = latestProject
+    ? projects.filter((p) => p.id !== latestProject.id)
+    : [];
+
+  const latestDiag = useMemo(
+    () => (latestProject ? evaluateEssayDiagnostics(latestProject) : null),
+    [latestProject]
+  );
+
   const activeRealm =
     CURIOSITY_REALMS.find((r) => r.id === selectedRealmId) ?? CURIOSITY_REALMS[0];
 
-  // Deterministic daily rotation across all curiosity articles
   const dailySpotlight = useMemo(() => {
     const all = CURIOSITY_REALMS.flatMap((realm) =>
       realm.articles.map((article) => ({ realmName: realm.name, article }))
@@ -115,15 +144,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86_400_000);
     return all[dayOfYear % all.length] ?? all[0];
   }, []);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileMenuOpen]);
 
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,162 +158,161 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   };
 
   const firstName = profile.name.trim().split(' ')[0];
-  const activeNavLabel = HUB_NAV_ITEMS.find((n) => n.id === section)?.label ?? 'Proyectos';
 
   return (
     <div className="hub-shell">
-      <header className="nav-shell">
-        <div className="floating-nav">
-          <div className="nav-brand">
-            <div className="brand-mark" aria-hidden="true">
-              <Feather size={16} strokeWidth={1.5} />
+      <aside className="hub-sidebar" aria-label="Navegación del vestíbulo">
+        <div className="hub-sidebar-top">
+          <div className="brand-lockup">
+            <div className="brand-seal" aria-hidden="true">
+              <Feather size={15} strokeWidth={1.6} />
             </div>
             <div className="brand-copy">
               <span className="brand-wordmark">Essais</span>
-              <span className="brand-meta">Estudio de ensayos</span>
+              <span className="brand-meta">Gabinete de escritura</span>
             </div>
           </div>
 
-          <nav className="nav-rail" aria-label="Navegación principal">
+          <div className="hub-mobile-actions">
+            <button
+              type="button"
+              className="cmd-trigger-btn hub-cmd"
+              onClick={onOpenCommandPalette}
+            >
+              <span className="row-actions-compact">
+                <Search size={13} strokeWidth={1.6} aria-hidden="true" />
+                <span>Ir a…</span>
+              </span>
+              <kbd>Ctrl K</kbd>
+            </button>
+
+            <button
+              type="button"
+              className="icon-action sm hub-mobile-theme-btn"
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  theme: settings.theme === 'nocturno' ? 'cielo' : 'nocturno',
+                })
+              }
+              aria-label={
+                settings.theme === 'nocturno'
+                  ? 'Cambiar a modo claro Atlas Mineral'
+                  : 'Cambiar a Lámpara Nocturna'
+              }
+              title={settings.theme === 'nocturno' ? 'Modo claro' : 'Lámpara Nocturna'}
+            >
+              {settings.theme === 'nocturno' ? (
+                <Sun size={15} strokeWidth={1.6} aria-hidden="true" />
+              ) : (
+                <Moon size={15} strokeWidth={1.6} aria-hidden="true" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        <nav aria-label="Salas principales">
+          <ul className="sidebar-nav-list">
             {HUB_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`nav-pill ${isActive ? 'active' : ''}`}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => onChangeSection(item.id)}
-                >
-                  <Icon size={15} strokeWidth={1.5} aria-hidden={true} /> {item.label}
-                </button>
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className={`sidebar-nav-btn ${isActive ? 'active' : ''}`}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => onChangeSection(item.id)}
+                  >
+                    <span className="sidebar-nav-left">
+                      <Icon size={15} strokeWidth={1.6} aria-hidden={true} />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.id === 'inicio' && (
+                      <span className="sidebar-count">{projects.length}</span>
+                    )}
+                    {item.id === 'curiosidad' && (
+                      <span className="sidebar-count">{CURIOSITY_REALMS.length}</span>
+                    )}
+                  </button>
+                </li>
               );
             })}
-          </nav>
+          </ul>
+        </nav>
 
-          <div className="nav-actions">
-            <button
-              type="button"
-              className="mobile-nav-trigger"
-              aria-expanded={mobileMenuOpen}
-              aria-label="Abrir menú de navegación"
-              onClick={() => setMobileMenuOpen((v) => !v)}
-            >
-              <span>{activeNavLabel}</span>
-              <span className="hamburger-box" aria-hidden="true">
-                <span className="hamburger-line top" />
-                <span className="hamburger-line bottom" />
-              </span>
-            </button>
-
-            {latestProject && (
-              <button
-                type="button"
-                className="action-outline sm hub-resume-btn"
-                onClick={() => onOpenProject(latestProject.id)}
-              >
-                Retomar ensayo
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {mobileMenuOpen && (
-        <div
-          className="mobile-menu-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navegación principal"
-        >
-          <div className="row-between" style={{ maxWidth: 480, width: '100%', marginInline: 'auto' }}>
-            <span className="brand-wordmark">Essais</span>
-            <button
-              type="button"
-              className="icon-action"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Cerrar menú"
-            >
-              <X size={20} strokeWidth={1.5} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="mobile-menu-list">
-            {HUB_NAV_ITEMS.map((item, idx) => {
-              const isActive = section === item.id;
+        <div className="sidebar-foot">
+          <span className="sidebar-foot-label">Atmósfera de lectura</span>
+          <div className="atmosphere-swatches" role="radiogroup" aria-label="Cambiar atmósfera cromática">
+            {THEME_OPTIONS.map((t) => {
+              const checked = settings.theme === t.id;
               return (
                 <button
-                  key={item.id}
+                  key={t.id}
                   type="button"
-                  className={`mobile-menu-item ${isActive ? 'active' : ''}`}
-                  style={{ '--i': idx } as React.CSSProperties}
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => {
-                    onChangeSection(item.id);
-                    setMobileMenuOpen(false);
-                  }}
+                  role="radio"
+                  aria-checked={checked}
+                  aria-label={t.label}
+                  title={t.label}
+                  className="swatch-btn"
+                  onClick={() => onUpdateSettings({ ...settings, theme: t.id })}
                 >
-                  <span>{item.label}</span>
-                  <span className="mobile-menu-status">{isActive ? 'Actual' : ''}</span>
+                  <span className={`swatch-dot swatch-${t.id}`} aria-hidden="true">
+                    {checked && <Check size={9} strokeWidth={2.8} className="swatch-check" />}
+                  </span>
                 </button>
               );
             })}
-            {latestProject && (
-              <button
-                type="button"
-                className="mobile-menu-item"
-                style={{ '--i': HUB_NAV_ITEMS.length } as React.CSSProperties}
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenProject(latestProject.id);
-                }}
-              >
-                <span>Retomar ensayo</span>
-                <span className="mobile-menu-status">Estudio</span>
-              </button>
-            )}
           </div>
+          <span className="muted-xs">Biblioteca 100% local en este equipo</span>
         </div>
-      )}
+      </aside>
 
-      <main className="stage-canvas stage-enter" key={section}>
+      <main className="hub-main">
         {section === 'inicio' && (
-          <div className="stack-xl">
-            <section className="hub-bento" aria-label="Bienvenida y tema sugerido">
-              <div className="bezel-frame">
-                <div className="bezel-core hub-hero-copy">
+          <>
+            <section className="hub-plate" aria-label="Cabecera del estudio">
+              <div className="hub-plate-media" aria-hidden="true">
+                <img
+                  src="/atelier-plate.jpg"
+                  alt="Cuaderno abierto en papel lino con compás de latón, estilográfica azul Prusia y hoja prensada de ginkgo"
+                  width={1376}
+                  height={768}
+                  fetchPriority="high"
+                />
+              </div>
+
+              <div className="hub-plate-inner">
+                <div className="hub-plate-copy">
                   <h1 className="display-heading">
                     {firstName
-                      ? `Hola, ${firstName}. ¿Qué pregunta investigamos hoy?`
-                      : 'Investiga fuentes reales y escribe con tu propia voz.'}
+                      ? `Hola, ${firstName}. ¿Qué pregunta ensayamos hoy?`
+                      : 'Pesar ideas, investigar fuentes y escribir con voz propia'}
                   </h1>
                   <p className="hub-hero-lead">
-                    Consulta artículos en acceso abierto, ordena tus argumentos en un mapa vivo y entrega con formato APA 7.
+                    Consulta artículos reales en acceso abierto, organiza tus argumentos en un mapa vivo y prepara tu entrega en formato APA 7 sin salir del escritorio.
                   </p>
                   <div className="hub-cta-row">
                     <button
                       type="button"
-                      className="btn-primary has-island"
+                      className={latestProject ? 'action-outline tone-accent' : 'btn-primary'}
                       onClick={() => setShowNewModal(true)}
                     >
-                      <span>Nuevo ensayo</span>
-                      <span className="cta-trail" aria-hidden="true">
-                        <Plus size={15} strokeWidth={1.6} />
-                      </span>
+                      <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Nuevo ensayo
                     </button>
                     <button
                       type="button"
                       className="action-outline"
                       onClick={() => onChangeSection('curiosidad')}
                     >
-                      <Compass size={15} strokeWidth={1.5} aria-hidden="true" /> Explorar temas
+                      <Compass size={15} strokeWidth={1.6} aria-hidden="true" /> Explorar curiosidad
                     </button>
                     <button
                       type="button"
                       className="action-quiet"
                       onClick={() => importFileRef.current?.click()}
                     >
-                      <FolderOpen size={15} strokeWidth={1.5} aria-hidden="true" /> Abrir .essais
+                      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /> Abrir .essais
                     </button>
                     <input
                       ref={importFileRef}
@@ -310,17 +329,302 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                   </div>
                 </div>
               </div>
+            </section>
 
-              <aside className="hub-spotlight" aria-label="Tema sugerido del día">
-                <div className="stack-xs">
-                  <h2 className="spotlight-title">{dailySpotlight.article.title}</h2>
-                  <p className="muted-sm">{dailySpotlight.article.wonderFact}</p>
-                  <span className="spotlight-meta">Sugerencia del día: {dailySpotlight.realmName}</span>
+            <div className="hub-body">
+              <section className="stack-md" aria-label="Ensayo en curso">
+                <div className="hub-section-head">
+                  <h2 className="section-heading">
+                    Sobre tu mesa de trabajo <span className="mono-num muted-count">({projects.length})</span>
+                  </h2>
+                  <span className="muted-xs">Guardado automático sin conexión</span>
                 </div>
-                <div>
+
+                {loading ? (
+                  <SkeletonList count={2} label="Cargando tus ensayos guardados" />
+                ) : loadError ? (
+                  <ErrorState
+                    title="No pudimos leer tu biblioteca local"
+                    message={loadError}
+                    onRetry={onRetryLoad}
+                  />
+                ) : !latestProject || !latestDiag ? (
+                  <EmptyState
+                    icon={<FilePlus2 size={20} strokeWidth={1.5} />}
+                    title="Todavía no tienes ensayos guardados"
+                    description="Crea tu primer proyecto desde cero o elige una plantilla guiada para comenzar."
+                    actionLabel="Crear primer ensayo"
+                    onAction={() => setShowNewModal(true)}
+                  />
+                ) : (
+                  <article className="active-desk">
+                    <div className="active-desk-main">
+                      <div className="row-between wrap-row">
+                        <span className="role-tag tag-opinion">
+                          {latestProject.meta.modality === 'expositivo'
+                            ? 'Ensayo expositivo'
+                            : latestProject.meta.modality === 'critico'
+                              ? 'Ensayo crítico'
+                              : 'Ensayo argumentativo'}
+                        </span>
+                        <time className="muted-xs mono-num" dateTime={latestProject.updatedAt}>
+                          Actualizado{' '}
+                          {new Date(latestProject.updatedAt).toLocaleDateString('es-MX', {
+                            day: 'numeric',
+                            month: 'short',
+                          })}
+                        </time>
+                      </div>
+
+                      <h3 className="active-desk-title">
+                        {latestProject.meta.title.trim() || 'Ensayo sin título'}
+                      </h3>
+                      <p className="active-desk-question">
+                        {latestProject.etapa3.refinedProblem ||
+                          latestProject.etapa1.initialProblem ||
+                          'Define tu pregunta guía en la Etapa I para activar el mapa lógico.'}
+                      </p>
+
+                      <div className="desk-stage-strip" role="group" aria-label="Saltar directo a una etapa">
+                        {STAGE_CHIPS.map((st) => {
+                          const mat = latestDiag.stageMaturity[st.id];
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              className={`desk-stage-cell mat-${mat}`}
+                              onClick={() => onOpenProjectAtStage(latestProject.id, st.id)}
+                              title={`Abrir en Etapa ${st.roman}: ${st.short}`}
+                            >
+                              <span className="desk-stage-top">
+                                <span className="desk-stage-roman">{st.roman}</span>
+                                {mat === 'solido' && (
+                                  <Check size={12} strokeWidth={2.2} aria-hidden="true" />
+                                )}
+                              </span>
+                              <span className="desk-stage-name">{st.short}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="active-desk-side">
+                      <div className="stack-sm">
+                        <div className="desk-metrics">
+                          <div>
+                            <span className="desk-metric-val">{latestDiag.totalWords}</span>
+                            <span className="desk-metric-label">Palabras</span>
+                          </div>
+                          <div>
+                            <span className="desk-metric-val">{latestDiag.ownVoicePercent}%</span>
+                            <span className="desk-metric-label">Voz propia</span>
+                          </div>
+                          <div>
+                            <span className="desk-metric-val">{latestProject.sources.length}</span>
+                            <span className="desk-metric-label">Fuentes</span>
+                          </div>
+                        </div>
+
+                        <div className="stack-xs">
+                          <div className="row-between muted-xs">
+                            <span>Avance general en 7 etapas</span>
+                            <strong className="mono-num">{latestDiag.readinessPercent}%</strong>
+                          </div>
+                          <div
+                            className="meter-track"
+                            role="progressbar"
+                            aria-valuenow={latestDiag.readinessPercent}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label="Progreso del ensayo activo"
+                          >
+                            <div
+                              className="meter-fill"
+                              style={{ transform: `scaleX(${latestDiag.readinessPercent / 100})` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="row-between wrap-row">
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() =>
+                            onOpenProjectAtStage(
+                              latestProject.id,
+                              latestDiag.readinessPercent >= 80 ? 6 : 1
+                            )
+                          }
+                        >
+                          Continuar en estudio
+                        </button>
+
+                        <div className="row-end">
+                          <button
+                            type="button"
+                            className="icon-action sm"
+                            onClick={() => onDuplicateProject(latestProject)}
+                            aria-label="Duplicar ensayo"
+                            title="Duplicar ensayo"
+                          >
+                            <Copy size={15} strokeWidth={1.5} aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-action sm"
+                            onClick={() => {
+                              exportProjectJson(latestProject);
+                              onNotify('Proyecto descargado en formato .essais.json.');
+                            }}
+                            aria-label="Exportar proyecto (.essais.json)"
+                            title="Exportar .essais.json"
+                          >
+                            <Download size={15} strokeWidth={1.5} aria-hidden="true" />
+                          </button>
+                          {projects.length > 1 && (
+                            <button
+                              type="button"
+                              className="icon-action sm danger"
+                              onClick={() => onDeleteProject(latestProject.id)}
+                              aria-label="Eliminar ensayo"
+                              title="Eliminar ensayo"
+                            >
+                              <Trash2 size={15} strokeWidth={1.5} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                )}
+
+                {secondaryProjects.length > 0 && (
+                  <div className="projects-grid">
+                    {secondaryProjects.map((proj) => {
+                      const diag = evaluateEssayDiagnostics(proj);
+                      const dateLabel = new Date(proj.updatedAt).toLocaleDateString('es-MX', {
+                        day: 'numeric',
+                        month: 'short',
+                      });
+                      return (
+                        <article key={proj.id} className="project-item">
+                          <div className="row-between">
+                            <span className="role-tag tag-opinion">
+                              {proj.meta.modality === 'expositivo'
+                                ? 'Expositivo'
+                                : proj.meta.modality === 'critico'
+                                  ? 'Crítico'
+                                  : 'Argumentativo'}
+                            </span>
+                            <time className="muted-xs mono-num" dateTime={proj.updatedAt}>
+                              {dateLabel}
+                            </time>
+                          </div>
+                          <h3 className="project-title">
+                            {proj.meta.title.trim() || 'Ensayo sin título'}
+                          </h3>
+                          <p className="project-question">
+                            {proj.etapa3.refinedProblem ||
+                              proj.etapa1.initialProblem ||
+                              'Elige tu pregunta guía en la Etapa I.'}
+                          </p>
+                          <div className="row-between muted-xs mono-num">
+                            <span>{diag.totalWords} pal.</span>
+                            <span>{diag.readinessPercent}% avance</span>
+                            <span>{proj.sources.length} fuente(s)</span>
+                          </div>
+                          <div className="row-between project-footer">
+                            <button
+                              type="button"
+                              className="action-outline sm tone-accent"
+                              onClick={() => onOpenProject(proj.id)}
+                            >
+                              Abrir estudio
+                            </button>
+                            <div className="row-end">
+                              <button
+                                type="button"
+                                className="icon-action sm"
+                                onClick={() => onDuplicateProject(proj)}
+                                aria-label="Duplicar ensayo"
+                                title="Duplicar"
+                              >
+                                <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-action sm"
+                                onClick={() => {
+                                  exportProjectJson(proj);
+                                  onNotify('Proyecto descargado en formato .essais.json.');
+                                }}
+                                aria-label="Exportar proyecto (.essais.json)"
+                                title="Exportar"
+                              >
+                                <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-action sm danger"
+                                onClick={() => onDeleteProject(proj.id)}
+                                aria-label="Eliminar ensayo"
+                                title="Eliminar"
+                              >
+                                <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <section className="stack-md" aria-label="Atlas de curiosidad Encarta">
+                <div className="hub-section-head">
+                  <h2 className="section-heading">Rincón de la Curiosidad</h2>
                   <button
                     type="button"
-                    className="action-outline sm"
+                    className="action-quiet"
+                    onClick={() => onChangeSection('curiosidad')}
+                  >
+                    Ver todos los artículos
+                  </button>
+                </div>
+
+                <div className="realms-grid">
+                  {CURIOSITY_REALMS.map((realm) => (
+                    <button
+                      key={realm.id}
+                      type="button"
+                      className="realm-card"
+                      onClick={() => {
+                        setSelectedRealmId(realm.id);
+                        onChangeSection('curiosidad');
+                      }}
+                    >
+                      <div className="stack-xs">
+                        <div className="realm-icon-row">
+                          <StudioIcon name={realm.iconKey} size={18} />
+                          <span className="muted-xs mono-num">
+                            {realm.articles.length === 1
+                              ? '1 tema'
+                              : `${realm.articles.length} temas`}
+                          </span>
+                        </div>
+                        <span className="realm-title">{realm.name}</span>
+                        <span className="realm-tagline">{realm.tagline}</span>
+                      </div>
+                      <span className="realm-cta">Explorar sala</span>
+                    </button>
+                  ))}
+
+                  <button
+                    type="button"
+                    className="realm-card realm-spotlight"
                     onClick={() =>
                       onCreateProject({
                         title: '',
@@ -330,143 +634,28 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       })
                     }
                   >
-                    Ensayar este tema
+                    <div className="stack-xs">
+                      <div className="realm-icon-row">
+                        <Compass size={18} strokeWidth={1.6} aria-hidden="true" />
+                        <span className="muted-xs">Sugerencia del día</span>
+                      </div>
+                      <span className="realm-title">{dailySpotlight.article.title}</span>
+                      <span className="realm-tagline">{dailySpotlight.article.wonderFact}</span>
+                    </div>
+                    <span className="realm-cta">Ensayar este tema</span>
                   </button>
                 </div>
-              </aside>
-            </section>
-
-            <section className="stack-md" aria-label="Biblioteca local de ensayos">
-              <div className="hub-section-head">
-                <h2 className="section-heading">
-                  Mis ensayos <span className="mono-num muted-count">({projects.length})</span>
-                </h2>
-                <span className="muted-xs">Guardados sin conexión en este dispositivo</span>
-              </div>
-
-              {loading ? (
-                <SkeletonList count={2} label="Cargando tus ensayos guardados" />
-              ) : loadError ? (
-                <ErrorState
-                  title="No pudimos leer tu biblioteca local"
-                  message={loadError}
-                  onRetry={onRetryLoad}
-                />
-              ) : projects.length === 0 ? (
-                <EmptyState
-                  icon={<FilePlus2 size={20} strokeWidth={1.5} />}
-                  title="Todavía no tienes ensayos guardados"
-                  description="Crea tu primer proyecto desde cero o elige una plantilla guiada para comenzar."
-                  actionLabel="Crear primer ensayo"
-                  onAction={() => setShowNewModal(true)}
-                />
-              ) : (
-                <div className="projects-grid">
-                  {projects.map((proj) => {
-                    const diag = evaluateEssayDiagnostics(proj);
-                    const dateLabel = new Date(proj.updatedAt).toLocaleDateString('es-MX', {
-                      day: 'numeric',
-                      month: 'short',
-                    });
-                    return (
-                      <article key={proj.id} className="project-item">
-                        <div className="row-between">
-                          <span className="role-tag tag-opinion">
-                            {proj.meta.modality === 'expositivo'
-                              ? 'Expositivo'
-                              : proj.meta.modality === 'critico'
-                                ? 'Crítico'
-                                : 'Argumentativo'}
-                          </span>
-                          <time className="muted-xs mono-num" dateTime={proj.updatedAt}>
-                            {dateLabel}
-                          </time>
-                        </div>
-
-                        <h3 className="project-title">
-                          {proj.meta.title.trim() || 'Ensayo sin título'}
-                        </h3>
-                        <p className="project-question">
-                          {proj.etapa3.refinedProblem ||
-                            proj.etapa1.initialProblem ||
-                            'Elige tu pregunta guía en la Etapa I.'}
-                        </p>
-
-                        <div className="stack-xs">
-                          <div className="row-between muted-xs">
-                            <span>Progreso en 7 etapas</span>
-                            <strong className="mono-num">{diag.readinessPercent}%</strong>
-                          </div>
-                          <div className="meter-track" role="progressbar" aria-valuenow={diag.readinessPercent} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso del ensayo">
-                            <div
-                              className="meter-fill"
-                              style={{ transform: `scaleX(${diag.readinessPercent / 100})` }}
-                            />
-                          </div>
-                          <div className="row-between muted-xs mono-num">
-                            <span>{diag.totalWords} palabras</span>
-                            <span>{proj.sources.length} fuente(s)</span>
-                          </div>
-                        </div>
-
-                        <div className="row-between project-footer">
-                          <button
-                            type="button"
-                            className="action-outline sm tone-accent"
-                            onClick={() => onOpenProject(proj.id)}
-                          >
-                            Abrir estudio
-                          </button>
-                          <div className="row-end">
-                            <button
-                              type="button"
-                              className="icon-action sm"
-                              onClick={() => onDuplicateProject(proj)}
-                              aria-label="Duplicar ensayo"
-                              title="Duplicar ensayo"
-                            >
-                              <Copy size={15} strokeWidth={1.5} aria-hidden="true" />
-                            </button>
-                            <button
-                              type="button"
-                              className="icon-action sm"
-                              onClick={() => {
-                                exportProjectJson(proj);
-                                onNotify('Proyecto descargado en formato .essais.json.');
-                              }}
-                              aria-label="Exportar proyecto (.essais.json)"
-                              title="Exportar .essais.json"
-                            >
-                              <Download size={15} strokeWidth={1.5} aria-hidden="true" />
-                            </button>
-                            {projects.length > 1 && (
-                              <button
-                                type="button"
-                                className="icon-action sm danger"
-                                onClick={() => onDeleteProject(proj.id)}
-                                aria-label="Eliminar ensayo"
-                                title="Eliminar ensayo"
-                              >
-                                <Trash2 size={15} strokeWidth={1.5} aria-hidden="true" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
+              </section>
+            </div>
+          </>
         )}
 
         {section === 'curiosidad' && (
-          <div className="stack-lg">
+          <div className="hub-body">
             <div className="section-intro">
               <h1 className="display-sub">Rincón de la Curiosidad</h1>
               <p className="muted-sm">
-                Selecciona una temática y convierte cualquiera de estas preguntas en el punto de partida de tu próximo ensayo.
+                Selecciona una sala temática y convierte cualquiera de estas preguntas en el punto de partida de tu próximo ensayo.
               </p>
 
               <div className="chip-row" role="tablist" aria-label="Temáticas de curiosidad">
@@ -495,7 +684,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                   </div>
                   <p className="article-body">{art.wonderFact}</p>
                   <div className="editorial-note">
-                    <Sparkles size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
+                    <Compass size={15} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
                     <span>
                       <strong>Pregunta detonadora:</strong> {art.starterQuestion}
                     </span>
@@ -523,11 +712,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         )}
 
         {section === 'guia' && (
-          <div className="stack-lg">
+          <div className="hub-body">
             <div className="section-intro">
               <h1 className="display-sub">Guía del joven ensayista</h1>
               <p className="muted-sm">
-                Principios esenciales del género ensayístico y de las 7 etapas de Lengua y Comunicación III, explicados sin rodeos.
+                Principios esenciales del género ensayístico (Montaigne, Hernández y Llaca) y de las 7 etapas de Lengua y Comunicación III.
               </p>
             </div>
 
@@ -536,7 +725,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 <article key={card.id} className="editorial-article">
                   <div className="guide-head-row">
                     <div className="guide-icon-frame" aria-hidden="true">
-                      <StudioIcon name={card.iconKey} size={19} />
+                      <StudioIcon name={card.iconKey} size={18} />
                     </div>
                     <div className="stack-xs">
                       <h2 className="section-heading">{card.title}</h2>
@@ -556,7 +745,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         )}
 
         {section === 'ajustes' && (
-          <div className="stack-lg">
+          <div className="hub-body">
             <div className="section-intro">
               <h1 className="display-sub">Perfil escolar y ambiente de lectura</h1>
               <p className="muted-sm">
@@ -565,7 +754,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </div>
 
             <div className="settings-grid">
-              <section className="surface-well stack-md" aria-label="Tu perfil escolar">
+              <section className="surface-sheet stack-md" aria-label="Tu perfil escolar">
                 <div className="stack-xs">
                   <h2 className="section-heading">Tu perfil escolar</h2>
                   <p className="muted-sm">
@@ -628,7 +817,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 </div>
               </section>
 
-              <section className="surface-well stack-md" aria-label="Personaliza el estudio">
+              <section className="surface-sheet stack-md" aria-label="Personaliza el estudio">
                 <h2 className="section-heading">Personaliza el estudio</h2>
 
                 <div className="choice-grid-2" role="radiogroup" aria-label="Atmósfera cromática">
@@ -685,14 +874,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                         onNotify(`Respaldo completo descargado (${projects.length} ensayos).`);
                       }}
                     >
-                      <Download size={15} strokeWidth={1.5} aria-hidden="true" /> Respaldar ({projects.length})
+                      <Download size={14} strokeWidth={1.5} aria-hidden="true" /> Respaldar ({projects.length})
                     </button>
                     <button
                       type="button"
                       className="action-outline sm"
                       onClick={() => backupFileRef.current?.click()}
                     >
-                      <Upload size={15} strokeWidth={1.5} aria-hidden="true" /> Restaurar copia
+                      <Upload size={14} strokeWidth={1.5} aria-hidden="true" /> Restaurar copia
                     </button>
                     <input
                       ref={backupFileRef}
@@ -742,7 +931,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 onClick={() => setSelectedTpl(tpl)}
               >
                 <span className="choice-icon" aria-hidden="true">
-                  <StudioIcon name={tpl.iconKey} size={17} />
+                  <StudioIcon name={tpl.iconKey} size={16} />
                 </span>
                 <div>
                   <span className="choice-option-title">{tpl.name}</span>

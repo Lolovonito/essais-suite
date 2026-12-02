@@ -5,12 +5,12 @@ import {
   BookOpen,
   Compass,
   Edit3,
+  Feather,
   Globe,
   Layers,
   Link2,
   Plus,
   Search,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -276,7 +276,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
           e.dataTransfer.effectAllowed = 'copy';
         }}
       >
-        <div className="row-between wrap-row">
+        <div className="item-meta-row">
           <span className={`role-tag tag-${card.kind}`}>
             {card.kind === 'parafrasis'
               ? 'Paráfrasis'
@@ -363,7 +363,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               className={sourceMode === 'directa' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setSourceMode('directa')}
             >
-              <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" /> Experiencias directas
+              <Feather size={14} strokeWidth={1.5} aria-hidden="true" /> Experiencias directas
             </button>
           </div>
 
@@ -739,7 +739,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
           ) : (
             <form className="stack-md" onSubmit={handleAddDirectCard}>
               <div className="editorial-note tone-success">
-                <Sparkles size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
+                <Feather size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
                 <span>
                   <strong>Fuentes directas:</strong> testimonios, entrevistas, experiencias propias o ejemplos reales que observaste.
                 </span>
@@ -851,6 +851,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
 
   return (
     <aside className="side-drawer" aria-label="Fichero y lecturas de apoyo">
+      <h2 className="drawer-head-title">Fichero y lecturas</h2>
       <div className="seg-group stretch" role="tablist" aria-label="Panel izquierdo de redacción">
         <button
           type="button"

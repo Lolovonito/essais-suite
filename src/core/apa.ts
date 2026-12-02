@@ -69,6 +69,16 @@ export interface FormattedReferenceParts {
   url?: string;
 }
 
+function endWithPeriod(text: string): string {
+  const clean = text.trim();
+  if (!clean) return '';
+  return /[.?!]$/.test(clean) ? clean : `${clean}.`;
+}
+
+function normalizePageRange(pages: string): string {
+  return pages.trim().replace(/(\d)\s*-\s*(\d)/g, '$1–$2');
+}
+
 export function formatApaReference(source: AcademicSource): FormattedReferenceParts {
   const authorsText = formatAuthorsReference(source.authors);
   const yearText = source.year ? `(${source.year}).` : '(s. f.).';
@@ -78,12 +88,13 @@ export function formatApaReference(source: AcademicSource): FormattedReferencePa
       : `https://doi.org/${source.doi.replace(/^doi:\s*/i, '')}`
     : undefined;
   const link = cleanDoi || source.openAccessUrl || source.pdfUrl;
+  const formattedTitle = endWithPeriod(source.title);
 
   if (source.sourceType === 'encyclopedia') {
     return {
       id: source.id,
       authorsAndYear: `${authorsText} ${yearText}`,
-      title: `${source.title}.`,
+      title: formattedTitle,
       italicTitle: false,
       venueItalic: 'En Wikipedia.',
       venueRest: '',
@@ -95,22 +106,22 @@ export function formatApaReference(source: AcademicSource): FormattedReferencePa
     return {
       id: source.id,
       authorsAndYear: `${authorsText} ${yearText}`,
-      title: `${source.title}.`,
+      title: formattedTitle,
       italicTitle: true,
       venueItalic: '',
-      venueRest: source.venue ? `${source.venue}.` : '',
+      venueRest: source.venue ? endWithPeriod(source.venue) : '',
       url: link,
     };
   }
 
   const vol = source.volume ? `, ${source.volume}` : '';
   const issue = source.issue ? `(${source.issue})` : '';
-  const pages = source.pages ? `, ${source.pages}` : '';
+  const pages = source.pages ? `, ${normalizePageRange(source.pages)}` : '';
 
   return {
     id: source.id,
     authorsAndYear: `${authorsText} ${yearText}`,
-    title: `${source.title}.`,
+    title: formattedTitle,
     italicTitle: false,
     venueItalic: `${source.venue}${vol}`,
     venueRest: `${issue}${pages}.`,

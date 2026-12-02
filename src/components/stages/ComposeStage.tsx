@@ -306,7 +306,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         />
       )}
 
-      <div className="compose-center stack-md">
+      <div className="compose-center">
+        <div className="compose-sheet-inner">
         <div className="compose-heading-panel">
           <div className="row-between wrap-row">
             <span className="muted-xs mono-num">
@@ -337,14 +338,20 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               </button>
             </div>
           </div>
-          <input
-            type="text"
+          <textarea
             className="compose-title-input"
+            rows={1}
             aria-label="Título de tu ensayo"
             placeholder="Título de tu ensayo…"
             value={project.meta.title}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.preventDefault();
+            }}
             onChange={(e) =>
-              onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
+              onChangeProject((p) => ({
+                ...p,
+                meta: { ...p.meta, title: e.target.value.replace(/\r?\n/g, ' ') },
+              }))
             }
           />
           {(project.etapa3.refinedProblem || project.etapa1.initialProblem) && (
@@ -533,13 +540,13 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           );
         })}
 
-        <div className="row-center">
+        <div className="compose-add-row">
           <button
             type="button"
-            className="action-outline"
+            className="action-outline sm"
             onClick={() => onAddFacet('juicio_propio')}
           >
-            <Plus size={15} strokeWidth={1.5} aria-hidden="true" /> Añadir párrafo
+            <Plus size={14} strokeWidth={1.6} aria-hidden="true" /> Añadir párrafo de desarrollo
           </button>
         </div>
 
@@ -580,7 +587,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           />
         </article>
 
-        {footer}
+        <div className="compose-footer-wrap">{footer}</div>
+        </div>
       </div>
 
       {!focusWriteMode && (

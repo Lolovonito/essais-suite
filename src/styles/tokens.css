@@ -1,236 +1,266 @@
-:root {
-  color-scheme: light;
+/* Essais v3.0 — Atelier Enciclopédico (OKLCH 5-Surface Ladder · WCAG + APCA Verified) */
+@layer tokens {
+  :root {
+    color-scheme: light;
 
-  /* Spacing scale (strict 4px base, 2px optical hairline) */
-  --space-3xs: 2px;
-  --space-2xs: 4px;
-  --space-xs: 8px;
-  --space-sm: 12px;
-  --space-md: 16px;
-  --space-ml: 20px;
-  --space-lg: 24px;
-  --space-xl-s: 32px;
-  --space-xl: 40px;
-  --space-2xl: 64px;
-  --space-3xl: 96px;
-  --space-4xl: 144px;
+    /* 4px Spacing Scale */
+    --space-3xs: 2px;
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-ml: 20px;
+    --space-lg: 24px;
+    --space-xl-s: 32px;
+    --space-xl: 40px;
+    --space-2xl: 56px;
+    --space-3xl: 80px;
 
-  /* App type scale (16px root, ratio ~1.18, zero micro-text under 12px) */
-  --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.1875rem;
-  --text-xl: 1.4375rem;
-  --text-2xl: 1.75rem;
-  --text-3xl: 2.125rem;
-  --text-display-s: 1.4375rem;
-  --text-display: clamp(1.75rem, 2.4vw, 2.25rem);
-  --text-section: 1.375rem;
-  --text-title: 1.0625rem;
-  --text-lead: 1.0625rem;
+    /* Fixed Operate Scale + Editorial Display */
+    --text-xs: 0.785rem;       /* ~12.5px -> never below 11.5px */
+    --text-sm: 0.875rem;       /* 14px */
+    --text-md: 0.96875rem;     /* 15.5px crisp UI & reading */
+    --text-prose: 1.0625rem;   /* 17px essay drafting prose */
+    --text-lg: 1.1875rem;      /* 19px */
+    --text-xl: 1.5rem;         /* 24px */
+    --text-2xl: 1.95rem;       /* ~31px */
+    --text-display: clamp(2.25rem, 3.8vw, 3.2rem);
+    --text-section: 1.45rem;
+    --text-title: 1.0625rem;
+    --text-lead: 1.03125rem;
 
-  /* Two families, three weights (400, 600, 700) */
-  --font-display: 'Literata', Georgia, 'Times New Roman', serif;
-  --font-body: 'Source Sans 3', system-ui, -apple-system, sans-serif;
-  --font-paper: 'Literata', Georgia, 'Times New Roman', serif;
-  --font-outlier: var(--font-display);
-  --display-weight: 600;
-  --tracking-display: -0.02em;
+    /* Historic Montaigne Display (EB Garamond Roman) + Modern Academic UI (IBM Plex Sans + Mono) */
+    --font-display: 'EB Garamond', Georgia, 'Times New Roman', serif;
+    --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    --font-paper: 'EB Garamond', Georgia, 'Times New Roman', serif;
+    --display-weight: 500;
+    --body-weight: 400;
+    --tracking-display: -0.018em;
 
-  /* Motion choreography (custom spring-like deceleration, never linear/ease-in-out defaults) */
-  --ease-out: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
-  --ease-toggle: cubic-bezier(0.22, 1, 0.36, 1);
-  --dur-micro: 140ms;
-  --dur-short: 240ms;
-  --dur-long: 420ms;
+    /* Emil Kowalski Motion Physics */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --dur-micro: 140ms;
+    --dur-short: 210ms;
 
-  /* Layout & z-index layers */
-  --container: 1440px;
-  --container-studio: 1520px;
-  --gutter: 40px;
-  --gap-columns: 24px;
-  --section-gap-s: 64px;
-  --section-gap: 96px;
-  --section-gap-l: 120px;
-  --z-base: 1;
-  --z-raised: 10;
-  --z-grain: 20;
-  --z-dropdown: 100;
-  --z-sticky: 200;
-  --z-sticky-nav: 300;
-  --z-modal: 400;
-  --z-toast: 500;
-  --z-tooltip: 600;
+    /* Layout & Z-Layers */
+    --sidebar-w: 236px;
+    --topbar-h: 54px;
+    --container: 1240px;
+    --container-studio: 1560px;
+    --gutter: 32px;
+    --z-base: 1;
+    --z-raised: 10;
+    --z-dropdown: 100;
+    --z-sticky: 200;
+    --z-sticky-nav: 300;
+    --z-modal: 400;
+    --z-toast: 500;
 
-  /* Radii (concentric: outer tray 24px -> inner core 20px) */
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-card: 16px;
-  --radius-core: 20px;
-  --radius-tray: 24px;
-  --radius-pill: 999px;
-  --rule-hair: 1px;
+    /* Architectural Radii (Strict 3px / 4px / 6px / 8px; 0px on plates & APA sheets) */
+    --radius-xs: 3px;
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-card: 6px;
+    --radius-core: 6px;
+    --radius-tray: 8px;
+    --radius-pill: 4px;
+    --rule-hair: 1px;
 
-  /* Default atmosphere: Papel Mineral (cielo) — OKLCH, 0 WCAG fails */
-  --color-paper: oklch(96.6% 0.007 205);
-  --color-paper-2: oklch(93.4% 0.011 205);
-  --color-paper-3: oklch(89.8% 0.014 205);
-  --color-surface: oklch(99.1% 0.005 205);
-  --color-nav-float: oklch(98.4% 0.006 205 / 0.96);
-  --color-bezel-tray: oklch(93.8% 0.010 205);
+    /* Atmosphere 1 (Default): Atlas Mineral — Warm Archival Limestone + Prussian Cartography Blue */
+    --surface-inset: oklch(93.6% 0.003 90);      /* -1 Inset (Sidebar / Research Drawer) */
+    --color-paper: oklch(96.6% 0.002 90);        /*  0 Canvas (Main Workspace) */
+    --color-paper-2: oklch(93.6% 0.003 90);      /* Alias -1 */
+    --color-paper-3: oklch(89.6% 0.004 90);      /* Recessed track */
+    --color-surface: oklch(99.1% 0.001 90);      /* +1 Surface (Manuscript / Panels) */
+    --color-elevated: oklch(94.8% 0.003 90);     /* +2 Hover / Active row */
+    --color-floating: oklch(99.5% 0.001 90);     /* +3 Floating Popover / Modal */
 
-  --color-ink: oklch(21% 0.018 220);
-  --color-ink-2: oklch(36% 0.018 220);
-  --color-muted: oklch(47% 0.016 220);
+    /* 4-Ink Hierarchy (Prussian-tinted deep print ink — never flat dead black) */
+    --color-ink: oklch(20.0% 0.020 246);
+    --color-ink-2: oklch(34.0% 0.016 242);
+    --color-muted: oklch(44.0% 0.013 240);
 
-  --color-rule: oklch(84% 0.012 210);
-  --color-rule-strong: oklch(72% 0.014 212);
-  --color-border-field: oklch(57% 0.016 215);
+    --color-rule: oklch(84.4% 0.005 90);
+    --color-rule-strong: oklch(71.8% 0.007 90);
+    --color-border-field: oklch(58.0% 0.009 90);
 
-  --color-accent: oklch(43% 0.088 212);
-  --color-accent-hover: oklch(36% 0.084 212);
-  --color-accent-soft: oklch(92.5% 0.022 212);
-  --color-accent-border: oklch(68% 0.058 212);
-  --color-accent-ink: oklch(98.5% 0.006 205);
-  --color-accent-island: oklch(98.5% 0.006 205 / 0.16);
-  --color-focus: oklch(48% 0.145 212);
+    /* Single Primary Domain Accent: Prussian Ink Blue (WCAG 8.1:1 | APCA Lc 88+) */
+    --color-accent: oklch(41.5% 0.125 242);
+    --color-accent-hover: oklch(35.0% 0.120 242);
+    --color-accent-soft: oklch(92.8% 0.024 242);
+    --color-accent-border: oklch(68.0% 0.072 242);
+    --color-accent-ink: oklch(98.5% 0.002 90);
+    --color-accent-island: oklch(98.5% 0.002 90 / 0.18);
+    --color-focus: oklch(46.0% 0.155 242);
 
-  /* Semantic roles (all verified >= 5.5:1 on soft fills) */
-  --color-success: oklch(44% 0.105 156);
-  --color-success-soft: oklch(93.5% 0.024 156);
-  --color-success-border: oklch(72% 0.06 156);
-  --color-warning: oklch(46% 0.115 68);
-  --color-warning-soft: oklch(94% 0.028 78);
-  --color-warning-border: oklch(74% 0.068 72);
-  --color-error: oklch(47% 0.165 22);
-  --color-error-soft: oklch(94% 0.026 22);
-  --color-error-border: oklch(70% 0.085 22);
+    /* Semantic Status Tokens (Solid composited, WCAG >= 5.5:1) */
+    --color-success: oklch(37.0% 0.105 154);
+    --color-success-soft: oklch(93.2% 0.026 154);
+    --color-success-border: oklch(72.0% 0.068 154);
+    --color-warning: oklch(41.0% 0.115 62);
+    --color-warning-soft: oklch(94.0% 0.032 72);
+    --color-warning-border: oklch(74.0% 0.078 68);
+    --color-error: oklch(43.0% 0.155 22);
+    --color-error-soft: oklch(94.0% 0.028 22);
+    --color-error-border: oklch(72.0% 0.088 22);
 
-  /* Logic Mirror node palette */
-  --node-opinion: oklch(43% 0.088 212);
-  --node-opinion-soft: oklch(92.5% 0.022 212);
-  --node-example: oklch(44% 0.105 156);
-  --node-example-soft: oklch(93.5% 0.024 156);
-  --node-source: oklch(42% 0.098 255);
-  --node-source-soft: oklch(93% 0.022 255);
-  --node-curiosity: oklch(46% 0.115 68);
-  --node-curiosity-soft: oklch(94% 0.028 78);
-  --node-ink: oklch(98.5% 0.006 205);
+    /* Logic Mirror Encoded Palette (Editorial Ink Codes) */
+    --node-opinion: oklch(41.5% 0.125 242);
+    --node-opinion-soft: oklch(92.8% 0.024 242);
+    --node-example: oklch(38.0% 0.105 154);
+    --node-example-soft: oklch(93.2% 0.026 154);
+    --node-source: oklch(41.0% 0.130 18);
+    --node-source-soft: oklch(93.5% 0.024 18);
+    --node-curiosity: oklch(43.0% 0.115 62);
+    --node-curiosity-soft: oklch(94.0% 0.032 72);
+    --node-ink: oklch(98.5% 0.002 90);
 
-  /* APA 7 Manuscript Paper (always warm archival print sheet) */
-  --paper-apa-bg: oklch(99% 0.007 88);
-  --paper-apa-ink: oklch(20% 0.012 220);
-  --paper-apa-muted: oklch(46% 0.01 220);
-  --paper-apa-rule: oklch(86% 0.01 88);
+    /* APA 7 Archival Manuscript Paper (invariant print-ink contrast in light & dark modes) */
+    --paper-apa-bg: oklch(99.3% 0.002 90);
+    --paper-apa-ink: oklch(19.0% 0.012 246);
+    --paper-apa-muted: oklch(44.5% 0.012 240);
+    --paper-apa-rule: oklch(84.0% 0.006 90);
+    --paper-apa-link: oklch(38.0% 0.122 242);
 
-  /* Theme preview swatches */
-  --swatch-cielo: oklch(43% 0.088 212);
-  --swatch-menta: oklch(43% 0.088 164);
-  --swatch-lavanda: oklch(41% 0.118 274);
-  --swatch-nocturno: oklch(18% 0.018 225);
+    /* Theme Swatches */
+    --swatch-cielo: oklch(41.5% 0.125 242);
+    --swatch-menta: oklch(40.5% 0.108 156);
+    --swatch-lavanda: oklch(41.5% 0.138 18);
+    --swatch-nocturno: oklch(22.0% 0.010 82);
 
-  /* Ambient elevation (soft atmospheric, never harsh black drop shadows, never paired with hairline borders) */
-  --shadow-card: 0 1px 2px oklch(20% 0.015 215 / 0.05), 0 8px 24px oklch(20% 0.015 215 / 0.045);
-  --shadow-float: 0 2px 6px oklch(20% 0.015 215 / 0.06), 0 14px 36px oklch(20% 0.015 215 / 0.08);
-  --shadow-popover: 0 4px 12px oklch(20% 0.015 215 / 0.08), 0 20px 44px oklch(20% 0.015 215 / 0.12);
-  --shadow-bezel-inset: inset 0 1px 0 oklch(100% 0 0 / 0.72);
-  --backdrop-scrim: oklch(18% 0.015 215 / 0.44);
-  --color-print-paper: oklch(99.5% 0.003 205);
-}
+    /* Scrim for Hero Plate Integration */
+    --plate-scrim-a: oklch(93.8% 0.003 90 / 0.96);
+    --plate-scrim-b: oklch(93.8% 0.003 90 / 0.86);
+    --plate-scrim-c: oklch(93.8% 0.003 90 / 0.36);
+    --plate-scrim-d: oklch(93.8% 0.003 90 / 0.0);
 
-/* Atmosphere 2: Atlas Botánico (menta) */
-.theme-menta {
-  --color-paper: oklch(96.6% 0.009 162);
-  --color-paper-2: oklch(93.2% 0.014 162);
-  --color-paper-3: oklch(89.6% 0.017 162);
-  --color-surface: oklch(99.1% 0.005 162);
-  --color-nav-float: oklch(98.4% 0.007 162 / 0.96);
-  --color-bezel-tray: oklch(93.6% 0.012 162);
-  --color-rule: oklch(84% 0.014 162);
-  --color-rule-strong: oklch(72% 0.016 162);
-  --color-border-field: oklch(57% 0.018 162);
-  --color-accent: oklch(43% 0.088 164);
-  --color-accent-hover: oklch(36% 0.082 164);
-  --color-accent-soft: oklch(92.8% 0.024 164);
-  --color-accent-border: oklch(68% 0.058 164);
-  --color-focus: oklch(47% 0.135 164);
-}
+    /* Elevation: 0 card drop shadows (1px hairlines + OKLCH ladder); single shadow for floating overlays only */
+    --shadow-card: none;
+    --shadow-popover: 0 0 0 1px var(--color-rule-strong), 0 12px 30px -8px oklch(20% 0.018 246 / 0.16);
+    --backdrop-scrim: oklch(16% 0.016 246 / 0.48);
+    --color-print-paper: oklch(99.5% 0.002 95);
+  }
 
-/* Atmosphere 3: Tinta y Lino (lavanda — cool stone linen + deep editorial indigo) */
-.theme-lavanda {
-  --color-paper: oklch(96.5% 0.007 268);
-  --color-paper-2: oklch(93.2% 0.012 268);
-  --color-paper-3: oklch(89.6% 0.015 268);
-  --color-surface: oklch(99.1% 0.005 268);
-  --color-nav-float: oklch(98.4% 0.006 268 / 0.96);
-  --color-bezel-tray: oklch(93.6% 0.011 268);
-  --color-rule: oklch(84% 0.012 268);
-  --color-rule-strong: oklch(72% 0.016 268);
-  --color-border-field: oklch(57% 0.016 268);
-  --color-accent: oklch(41% 0.118 274);
-  --color-accent-hover: oklch(35% 0.11 274);
-  --color-accent-soft: oklch(92.8% 0.025 274);
-  --color-accent-border: oklch(68% 0.068 274);
-  --color-focus: oklch(48% 0.165 274);
-}
+  /* Atmosphere 2: Herbario (menta) — Botanical Archival Paper + Deep Sage */
+  .theme-menta {
+    --surface-inset: oklch(92.6% 0.011 142);
+    --color-paper: oklch(96.0% 0.008 142);
+    --color-paper-2: oklch(92.6% 0.011 142);
+    --color-paper-3: oklch(88.6% 0.014 142);
+    --color-surface: oklch(98.7% 0.005 142);
+    --color-elevated: oklch(94.2% 0.011 142);
+    --color-floating: oklch(99.3% 0.003 142);
+    --color-ink: oklch(20.5% 0.018 156);
+    --color-ink-2: oklch(35.0% 0.016 154);
+    --color-muted: oklch(44.5% 0.014 152);
+    --color-rule: oklch(83.2% 0.014 142);
+    --color-rule-strong: oklch(70.5% 0.016 142);
+    --color-border-field: oklch(57.5% 0.017 142);
+    --color-accent: oklch(40.5% 0.108 156);
+    --color-accent-hover: oklch(34.5% 0.102 156);
+    --color-accent-soft: oklch(92.6% 0.025 156);
+    --color-accent-border: oklch(68.0% 0.064 156);
+    --color-focus: oklch(46.0% 0.138 156);
+    --plate-scrim-a: oklch(92.8% 0.011 142 / 0.96);
+    --plate-scrim-b: oklch(92.8% 0.011 142 / 0.86);
+    --plate-scrim-c: oklch(92.8% 0.011 142 / 0.35);
+    --plate-scrim-d: oklch(92.8% 0.011 142 / 0.0);
+  }
 
-/* Atmosphere 4: Estudio Nocturno (nocturno — all semantic & node colors tuned >= 6.39:1) */
-.theme-nocturno {
-  color-scheme: dark;
+  /* Atmosphere 3: Encuadernación (lavanda) — Stone Rag Paper + Bookbinder Burgundy (0 Wave-1 purple) */
+  .theme-lavanda {
+    --surface-inset: oklch(92.4% 0.009 65);
+    --color-paper: oklch(95.8% 0.007 65);
+    --color-paper-2: oklch(92.4% 0.009 65);
+    --color-paper-3: oklch(88.4% 0.012 65);
+    --color-surface: oklch(98.6% 0.004 65);
+    --color-elevated: oklch(94.0% 0.009 65);
+    --color-floating: oklch(99.2% 0.003 65);
+    --color-ink: oklch(20.5% 0.014 30);
+    --color-ink-2: oklch(35.0% 0.014 30);
+    --color-muted: oklch(44.5% 0.013 30);
+    --color-rule: oklch(83.0% 0.012 65);
+    --color-rule-strong: oklch(70.5% 0.015 65);
+    --color-border-field: oklch(57.5% 0.015 65);
+    --color-accent: oklch(41.5% 0.138 18);
+    --color-accent-hover: oklch(35.0% 0.132 18);
+    --color-accent-soft: oklch(93.2% 0.024 18);
+    --color-accent-border: oklch(69.0% 0.075 18);
+    --color-focus: oklch(47.0% 0.160 18);
+    --plate-scrim-a: oklch(92.6% 0.009 65 / 0.96);
+    --plate-scrim-b: oklch(92.6% 0.009 65 / 0.86);
+    --plate-scrim-c: oklch(92.6% 0.009 65 / 0.35);
+    --plate-scrim-d: oklch(92.6% 0.009 65 / 0.0);
+  }
 
-  --color-paper: oklch(15.5% 0.016 225);
-  --color-paper-2: oklch(19.5% 0.018 225);
-  --color-paper-3: oklch(25% 0.02 225);
-  --color-surface: oklch(22.2% 0.019 225);
-  --color-nav-float: oklch(20.5% 0.018 225 / 0.96);
-  --color-bezel-tray: oklch(18% 0.017 225);
+  /* Atmosphere 4: Lámpara Nocturna (nocturno) — Warm Library Obsidian (+4% L Inverse Ladder, Optical Weight 350) */
+  .theme-nocturno,
+  [data-mode='dark'] {
+    color-scheme: dark;
+    --body-weight: 350;
 
-  --color-ink: oklch(94.5% 0.008 215);
-  --color-ink-2: oklch(81.5% 0.014 215);
-  --color-muted: oklch(70% 0.016 215);
+    --surface-inset: oklch(11.8% 0.008 82);      /* -1 Sidebar / Drawer */
+    --color-paper: oklch(15.6% 0.010 82);        /*  0 Main Canvas (+3.8% L) */
+    --color-paper-2: oklch(11.8% 0.008 82);
+    --color-paper-3: oklch(24.6% 0.012 82);
+    --color-surface: oklch(19.8% 0.011 82);      /* +1 Sheet / Panel (+4.2% L) */
+    --color-elevated: oklch(24.0% 0.013 82);     /* +2 Hover / Active (+4.2% L) */
+    --color-floating: oklch(27.8% 0.014 82);     /* +3 Floating Modal (+3.8% L) */
 
-  --color-rule: oklch(32% 0.018 222);
-  --color-rule-strong: oklch(42% 0.02 222);
-  --color-border-field: oklch(58% 0.018 220);
+    --color-ink: oklch(94.0% 0.008 88);
+    --color-ink-2: oklch(83.0% 0.010 86);
+    --color-muted: oklch(74.8% 0.011 84);
 
-  --color-accent: oklch(74% 0.105 206);
-  --color-accent-hover: oklch(80% 0.105 206);
-  --color-accent-soft: oklch(27.5% 0.04 210);
-  --color-accent-border: oklch(48% 0.065 208);
-  --color-accent-ink: oklch(15% 0.02 215);
-  --color-accent-island: oklch(15% 0.02 215 / 0.18);
-  --color-focus: oklch(78% 0.14 206);
+    --color-rule: oklch(31.8% 0.012 82);
+    --color-rule-strong: oklch(42.0% 0.014 82);
+    --color-border-field: oklch(50.0% 0.015 82);
 
-  --color-success: oklch(77% 0.12 156);
-  --color-success-soft: oklch(27% 0.042 156);
-  --color-success-border: oklch(46% 0.07 156);
-  --color-warning: oklch(82% 0.125 76);
-  --color-warning-soft: oklch(28% 0.045 74);
-  --color-warning-border: oklch(50% 0.075 76);
-  --color-error: oklch(75% 0.145 22);
-  --color-error-soft: oklch(27.5% 0.052 22);
-  --color-error-border: oklch(48% 0.095 22);
+    /* Restrained Prussian-sky accent for dark mode (zero neon cyan glare, WCAG > 8:1) */
+    --color-accent: oklch(75.0% 0.088 238);
+    --color-accent-hover: oklch(80.5% 0.088 238);
+    --color-accent-soft: oklch(25.2% 0.032 238);
+    --color-accent-border: oklch(49.0% 0.062 238);
+    --color-accent-ink: oklch(13.0% 0.014 238);
+    --color-accent-island: oklch(13.0% 0.014 238 / 0.22);
+    --color-focus: oklch(76.5% 0.115 238);
 
-  --node-opinion: oklch(74% 0.105 206);
-  --node-opinion-soft: oklch(27.5% 0.04 210);
-  --node-example: oklch(77% 0.12 156);
-  --node-example-soft: oklch(27% 0.042 156);
-  --node-source: oklch(77% 0.11 255);
-  --node-source-soft: oklch(27.5% 0.045 255);
-  --node-curiosity: oklch(82% 0.125 76);
-  --node-curiosity-soft: oklch(28% 0.045 74);
-  --node-ink: oklch(15% 0.02 215);
+    --color-success: oklch(81.0% 0.105 154);
+    --color-success-soft: oklch(24.8% 0.038 154);
+    --color-success-border: oklch(45.0% 0.070 154);
+    --color-warning: oklch(84.0% 0.105 72);
+    --color-warning-soft: oklch(25.6% 0.040 68);
+    --color-warning-border: oklch(47.0% 0.078 70);
+    --color-error: oklch(81.0% 0.125 22);
+    --color-error-soft: oklch(25.6% 0.048 22);
+    --color-error-border: oklch(47.0% 0.088 22);
 
-  --shadow-card: 0 1px 2px oklch(5% 0.01 225 / 0.24), 0 10px 26px oklch(5% 0.01 225 / 0.26);
-  --shadow-float: 0 4px 12px oklch(5% 0.01 225 / 0.28), 0 18px 40px oklch(5% 0.01 225 / 0.34);
-  --shadow-popover: 0 8px 20px oklch(5% 0.01 225 / 0.34), 0 24px 48px oklch(5% 0.01 225 / 0.42);
-  --shadow-bezel-inset: inset 0 1px 0 oklch(96% 0.01 215 / 0.08);
-  --backdrop-scrim: oklch(8% 0.015 225 / 0.68);
-}
+    --node-opinion: oklch(75.0% 0.088 238);
+    --node-opinion-soft: oklch(25.2% 0.032 238);
+    --node-example: oklch(80.0% 0.105 154);
+    --node-example-soft: oklch(24.8% 0.038 154);
+    --node-source: oklch(80.0% 0.115 22);
+    --node-source-soft: oklch(25.6% 0.042 22);
+    --node-curiosity: oklch(83.0% 0.105 72);
+    --node-curiosity-soft: oklch(25.6% 0.040 68);
+    --node-ink: oklch(13.0% 0.014 238);
 
-.scale-grande {
-  --text-md: 1.125rem;
-  --text-sm: 0.9375rem;
-  --text-xs: 0.8125rem;
+    --swatch-nocturno: oklch(24.0% 0.013 82);
+
+    --plate-scrim-a: oklch(15.6% 0.010 82 / 0.96);
+    --plate-scrim-b: oklch(15.6% 0.010 82 / 0.88);
+    --plate-scrim-c: oklch(15.6% 0.010 82 / 0.56);
+    --plate-scrim-d: oklch(15.6% 0.010 82 / 0.22);
+
+    --shadow-card: none;
+    --shadow-popover: 0 0 0 1px var(--color-rule-strong), 0 18px 42px -10px oklch(0% 0 0 / 0.72);
+    --backdrop-scrim: oklch(6% 0.008 82 / 0.76);
+  }
+
+  .scale-grande {
+    --text-md: 1.0625rem;
+    --text-prose: 1.15625rem;
+    --text-sm: 0.9375rem;
+    --text-xs: 0.84375rem;
+  }
 }

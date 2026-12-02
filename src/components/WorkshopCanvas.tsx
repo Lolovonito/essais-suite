@@ -130,13 +130,11 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
       {stage < 7 && (
         <button
           type="button"
-          className="btn-primary has-island"
+          className="btn-primary"
           onClick={() => onGoToStage((stage + 1) as StageId)}
         >
           <span>Pasar a Etapa {stage + 1}</span>
-          <span className="cta-trail" aria-hidden="true">
-            <ChevronRight size={15} strokeWidth={1.6} />
-          </span>
+          <ChevronRight size={15} strokeWidth={1.6} aria-hidden="true" />
         </button>
       )}
     </footer>
@@ -145,7 +143,9 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   return (
     <main
       key={stage}
-      className={`stage-canvas stage-enter ${stage === 6 ? 'wide-compose' : ''}`}
+      className={`stage-canvas stage-enter ${stage === 6 ? 'wide-compose' : ''} ${
+        stage === 7 ? 'wide-review' : ''
+      }`}
     >
       <header className="stage-header no-print">
         <div className="stage-header-row">

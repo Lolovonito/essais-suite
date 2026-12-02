@@ -4,6 +4,7 @@ interface ModalDialogProps {
   open: boolean;
   label: string;
   wide?: boolean;
+  size?: 'default' | 'wide' | 'cmd';
   onClose: () => void;
   children: React.ReactNode;
 }
@@ -12,6 +13,7 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
   open,
   label,
   wide = false,
+  size,
   onClose,
   children,
 }) => {
@@ -35,19 +37,32 @@ export const ModalDialog: React.FC<ModalDialogProps> = ({
 
   if (!open) return null;
 
+  const sizeClass = size === 'cmd' ? 'cmd-size' : wide || size === 'wide' ? 'wide' : '';
+
   return (
     <dialog
       ref={dialogRef}
-      className={`app-dialog ${wide ? 'wide' : ''}`}
+      className={`app-dialog ${sizeClass}`}
       aria-label={label}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onClose={() => {
+        if (open) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
       onClick={(e) => {
-        if (e.target === dialogRef.current) {
-          onClose();
-        }
+        const dialog = dialogRef.current;
+        if (!dialog || e.target !== dialog) return;
+        if ('closedBy' in HTMLDialogElement.prototype) return;
+        const rect = dialog.getBoundingClientRect();
+        const inside =
+          rect.top <= e.clientY &&
+          e.clientY <= rect.top + rect.height &&
+          rect.left <= e.clientX &&
+          e.clientX <= rect.left + rect.width;
+        if (!inside) onClose();
       }}
     >
       {children}

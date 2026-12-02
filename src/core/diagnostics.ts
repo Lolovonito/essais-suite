@@ -134,8 +134,8 @@ export function evaluateEssayDiagnostics(
       id: 'ok-question',
       severity: 'logro',
       stage: 3,
-      title: '¡Tu pregunta central está lista!',
-      message: 'Todas las partes de tu ensayo se conectarán alrededor de esta idea.',
+      title: 'Pregunta central definida',
+      message: 'Todas las secciones del ensayo se articulan alrededor de esta pregunta.',
     });
   }
 
@@ -144,17 +144,17 @@ export function evaluateEssayDiagnostics(
       id: 'more-own-voice',
       severity: 'atencion',
       stage: 6,
-      title: `Queremos escuchar más tu voz (${ownVoicePercent}%)`,
+      title: `Refuerza tu propia voz (${ownVoicePercent}%)`,
       message:
-        'Hay muchas frases copiadas entre comillas. Explica con tus propias palabras qué opinas tú.',
+        'Hay demasiadas frases textuales entre comillas. Explica con tus palabras qué postura sostienes.',
     });
   } else if (totalWords >= 70) {
     items.push({
       id: 'good-voice',
       severity: 'logro',
       stage: 6,
-      title: `¡Se nota tu propia voz! (${ownVoicePercent}%)`,
-      message: 'Equilibras muy bien tus ideas propias con las lecturas que investigaste.',
+      title: `Equilibrio sólido de voz propia (${ownVoicePercent}%)`,
+      message: 'Tu postura personal se distingue con claridad frente a las fuentes citadas.',
     });
   }
 

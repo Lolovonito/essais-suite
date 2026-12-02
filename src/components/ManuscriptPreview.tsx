@@ -79,7 +79,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
           </button>
           <button
             type="button"
-            className="btn-primary has-island"
+            className="btn-primary sm"
             disabled={exportingDocx}
             onClick={async () => {
               setExportingDocx(true);
@@ -93,10 +93,8 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               }
             }}
           >
+            <FileDown size={15} strokeWidth={1.6} aria-hidden="true" />
             <span>{exportingDocx ? 'Generando Word…' : 'Descargar Word (.docx)'}</span>
-            <span className="cta-trail" aria-hidden="true">
-              <FileDown size={15} strokeWidth={1.6} />
-            </span>
           </button>
         </div>
       </div>
@@ -156,120 +154,114 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
         </div>
       )}
 
-      <div className="apa-sheets-stack">
-        <div className="apa-bezel">
-          <section className="apa-paper-sheet" aria-label="Hoja 1: Portada APA 7">
-            <div className="apa-page-num mono-num">1</div>
-            <div className="apa-cover-block">
-              <p className="apa-cover-title">{fullTitle}</p>
-              <div className="apa-cover-meta">
-                <p>{project.meta.author || 'Tu Nombre'}</p>
-                <p>{project.meta.institution || 'Tu Escuela'}</p>
-                <p>{project.meta.course || 'Lengua y Comunicación III'}</p>
-                <p>{project.meta.instructor || 'Profesor/a'}</p>
-                <p>{project.meta.date}</p>
-              </div>
+      <figure className="apa-sheets-stack" aria-label="Vista previa de hojas APA 7">
+        <section className="apa-paper-sheet" aria-label="Hoja 1: Portada APA 7">
+          <div className="apa-page-num mono-num">1</div>
+          <div className="apa-cover-block">
+            <p className="apa-cover-title">{fullTitle}</p>
+            <div className="apa-cover-meta">
+              <p>{project.meta.author || 'Tu Nombre'}</p>
+              <p>{project.meta.institution || 'Tu Escuela'}</p>
+              <p>{project.meta.course || 'Lengua y Comunicación III'}</p>
+              <p>{project.meta.instructor || 'Profesor/a'}</p>
+              <p>{project.meta.date}</p>
             </div>
-          </section>
-        </div>
+          </div>
+        </section>
 
-        <div className="apa-bezel">
-          <section className="apa-paper-sheet" aria-label="Hoja 2: Cuerpo del ensayo">
-            <div className="apa-page-num mono-num">2</div>
-            <p className="apa-body-centered-title">{fullTitle}</p>
-            {renderProseParagraphs(project.intro.content, 'intro')}
-            {project.facets.map((f) => renderProseParagraphs(f.content, f.id))}
-            {renderProseParagraphs(project.conclusion.content, 'conc')}
+        <section className="apa-paper-sheet" aria-label="Hoja 2: Cuerpo del ensayo">
+          <div className="apa-page-num mono-num">2</div>
+          <p className="apa-body-centered-title">{fullTitle}</p>
+          {renderProseParagraphs(project.intro.content, 'intro')}
+          {project.facets.map((f) => renderProseParagraphs(f.content, f.id))}
+          {renderProseParagraphs(project.conclusion.content, 'conc')}
 
-            {(project.figures ?? []).map((fig) => (
-              <figure key={fig.id} className="apa-paper-figure">
-                <p className="apa-paper-figure-num">Figura {fig.number}</p>
-                <p className="apa-paper-figure-title">{fig.title}</p>
-                {fig.pngDataUrl ? (
-                  <img
-                    src={fig.pngDataUrl}
-                    alt={`Figura ${fig.number}: ${fig.title}`}
-                    className="apa-paper-figure-media"
-                  />
-                ) : fig.svgMarkup ? (
-                  <div
-                    className="apa-paper-figure-media"
-                    dangerouslySetInnerHTML={{ __html: fig.svgMarkup }}
-                  />
-                ) : null}
-                {fig.note && (
-                  <figcaption className="apa-paper-figure-note">
-                    <em>Nota.</em> {fig.note}
-                  </figcaption>
-                )}
-              </figure>
-            ))}
+          {(project.figures ?? []).map((fig) => (
+            <figure key={fig.id} className="apa-paper-figure">
+              <p className="apa-paper-figure-num">Figura {fig.number}</p>
+              <p className="apa-paper-figure-title">{fig.title}</p>
+              {fig.pngDataUrl ? (
+                <img
+                  src={fig.pngDataUrl}
+                  alt={`Figura ${fig.number}: ${fig.title}`}
+                  className="apa-paper-figure-media"
+                />
+              ) : fig.svgMarkup ? (
+                <div
+                  className="apa-paper-figure-media"
+                  dangerouslySetInnerHTML={{ __html: fig.svgMarkup }}
+                />
+              ) : null}
+              {fig.note && (
+                <figcaption className="apa-paper-figure-note">
+                  <em>Nota.</em> {fig.note}
+                </figcaption>
+              )}
+            </figure>
+          ))}
 
-            {(project.tables ?? []).map((tbl) => (
-              <div key={tbl.id} className="apa-paper-table-block">
-                <p className="apa-paper-figure-num">Tabla {tbl.number}</p>
-                <p className="apa-paper-figure-title">{tbl.title}</p>
-                <table className="apa-paper-table">
-                  <thead>
-                    <tr>
-                      {tbl.headers.map((h, idx) => (
-                        <th key={idx}>{h}</th>
+          {(project.tables ?? []).map((tbl) => (
+            <div key={tbl.id} className="apa-paper-table-block">
+              <p className="apa-paper-figure-num">Tabla {tbl.number}</p>
+              <p className="apa-paper-figure-title">{tbl.title}</p>
+              <table className="apa-paper-table">
+                <thead>
+                  <tr>
+                    {tbl.headers.map((h, idx) => (
+                      <th key={idx}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {tbl.rows.map((row, rIdx) => (
+                    <tr key={rIdx}>
+                      {tbl.headers.map((_, cIdx) => (
+                        <td key={cIdx}>{row[cIdx] ?? ''}</td>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {tbl.rows.map((row, rIdx) => (
-                      <tr key={rIdx}>
-                        {tbl.headers.map((_, cIdx) => (
-                          <td key={cIdx}>{row[cIdx] ?? ''}</td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {tbl.note && (
-                  <p className="apa-paper-figure-note">
-                    <em>Nota.</em> {tbl.note}
-                  </p>
-                )}
-              </div>
-            ))}
-          </section>
-        </div>
+                  ))}
+                </tbody>
+              </table>
+              {tbl.note && (
+                <p className="apa-paper-figure-note">
+                  <em>Nota.</em> {tbl.note}
+                </p>
+              )}
+            </div>
+          ))}
+        </section>
 
         {project.meta.useApaBibliography && (
-          <div className="apa-bezel">
-            <section className="apa-paper-sheet" aria-label="Hoja 3: Referencias APA 7">
-              <div className="apa-page-num mono-num">3</div>
-              <p className="apa-body-centered-title">Referencias</p>
-              {bibliography.length === 0 ? (
-                <p className="apa-empty-refs">
-                  Cuando menciones lecturas en la Etapa VI (Composición), Essais armará aquí tus referencias APA 7 en orden alfabético automáticamente.
-                </p>
-              ) : (
-                <div>
-                  {bibliography.map((src) => {
-                    const r = formatApaReference(src);
-                    return (
-                      <p key={src.id} className="apa-hanging-ref">
-                        {r.authorsAndYear}{' '}
-                        {r.italicTitle ? <em>{r.title}</em> : r.title}{' '}
-                        {r.venueItalic && <em>{r.venueItalic}</em>}
-                        {r.venueRest}{' '}
-                        {r.url && (
-                          <a href={r.url} target="_blank" rel="noreferrer">
-                            {r.url}
-                          </a>
-                        )}
-                      </p>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          </div>
+          <section className="apa-paper-sheet" aria-label="Hoja 3: Referencias APA 7">
+            <div className="apa-page-num mono-num">3</div>
+            <p className="apa-body-centered-title">Referencias</p>
+            {bibliography.length === 0 ? (
+              <p className="apa-empty-refs">
+                Cuando menciones lecturas en la Etapa VI (Composición), Essais armará aquí tus referencias APA 7 en orden alfabético automáticamente.
+              </p>
+            ) : (
+              <div>
+                {bibliography.map((src) => {
+                  const r = formatApaReference(src);
+                  return (
+                    <p key={src.id} className="apa-hanging-ref">
+                      {r.authorsAndYear}{' '}
+                      {r.italicTitle ? <em>{r.title}</em> : r.title}{' '}
+                      {r.venueItalic && <em>{r.venueItalic}</em>}
+                      {r.venueRest}{' '}
+                      {r.url && (
+                        <a href={r.url} target="_blank" rel="noreferrer">
+                          {r.url}
+                        </a>
+                      )}
+                    </p>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
-      </div>
+      </figure>
     </div>
   );
 };

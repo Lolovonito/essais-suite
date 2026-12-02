@@ -8,7 +8,6 @@ import {
   Lightbulb,
   Network,
   Plus,
-  Sparkles,
   Workflow,
 } from 'lucide-react';
 import { countWords, formatShortSourceBadge } from '../core/apa.ts';
@@ -117,11 +116,11 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           };
         });
 
-  // Generous viewBox + adaptive radius + quadrant label alignment prevents clipping/overlap
-  const cx = 225;
-  const cy = 180;
+  // Crisp cartographic orbital constellation (numbered nodes) paired with full-title index below
+  const cx = 180;
+  const cy = 112;
   const count = Math.max(1, bubbleItems.length);
-  const radius = count > 6 ? 110 : 96;
+  const radius = count > 6 ? 82 : 76;
 
   const activateOnKey = (e: React.KeyboardEvent, action: () => void) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -132,7 +131,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
 
   return (
     <aside
-      className={layout === 'stage' ? 'surface-well stack-md' : 'side-drawer'}
+      className={layout === 'stage' ? 'surface-well stack-md' : 'side-drawer is-mirror'}
       aria-label="Espejo lógico del ensayo"
     >
       <div className="row-between wrap-row">
@@ -189,9 +188,9 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
         ) : (
           <div className="map-stage">
             <svg
-              viewBox="0 0 450 360"
+              viewBox="0 0 360 224"
               className="bubbles-svg"
-              role="img"
+              role="group"
               aria-label={`Mapa radial de ${bubbleItems.length} ideas alrededor de la pregunta central`}
             >
               <circle
@@ -209,39 +208,9 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                 const sinA = Math.sin(angle);
                 const nx = cx + radius * cosA;
                 const ny = cy + radius * sinA;
-                const nodeR = Math.min(22, Math.max(16, 15 + Math.sqrt(item.words) * 0.7));
+                const nodeR = Math.min(20, Math.max(15, 14 + Math.sqrt(item.words) * 0.55));
                 const theme = KIND_THEME[item.kind];
                 const isFocused = focusedBlockId === item.id;
-
-                const isVertical = Math.abs(cosA) < 0.35;
-                let anchor: 'middle' | 'start' | 'end' = 'middle';
-                let labelX = nx;
-                let titleY = ny + nodeR + 15;
-                let badgeY = ny + nodeR + 28;
-
-                if (isVertical) {
-                  anchor = 'middle';
-                  labelX = nx;
-                  if (sinA < 0) {
-                    titleY = ny - nodeR - (item.badge ? 20 : 10);
-                    badgeY = ny - nodeR - 7;
-                  } else {
-                    titleY = ny + nodeR + 16;
-                    badgeY = ny + nodeR + 29;
-                  }
-                } else if (cosA > 0) {
-                  anchor = 'start';
-                  labelX = nx + nodeR + 8;
-                  titleY = item.badge ? ny - 2 : ny + 4;
-                  badgeY = ny + 12;
-                } else {
-                  anchor = 'end';
-                  labelX = nx - nodeR - 8;
-                  titleY = item.badge ? ny - 2 : ny + 4;
-                  badgeY = ny + 12;
-                }
-
-                const maxChars = isVertical ? 20 : 14;
                 const canJump = layout === 'sidebar';
 
                 return (
@@ -269,41 +238,19 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                       cy={ny}
                       r={nodeR}
                       fill={theme.colorVar}
-                      stroke="var(--color-surface)"
-                      strokeWidth={isFocused ? 3.5 : 2}
+                      stroke={isFocused ? 'var(--color-ink)' : 'var(--color-surface)'}
+                      strokeWidth={isFocused ? 3 : 2}
                     />
                     <text
                       x={nx}
-                      y={ny + 4}
+                      y={ny + 4.5}
                       textAnchor="middle"
                       fill="var(--node-ink)"
-                      fontSize="12"
+                      fontSize="13"
                       fontWeight="700"
                     >
                       {i + 1}
                     </text>
-                    <text
-                      x={labelX}
-                      y={titleY}
-                      textAnchor={anchor}
-                      fill="var(--color-ink)"
-                      fontSize="11"
-                      fontWeight="600"
-                    >
-                      {truncate(item.title, maxChars)}
-                    </text>
-                    {item.badge && (
-                      <text
-                        x={labelX}
-                        y={badgeY}
-                        textAnchor={anchor}
-                        fill="var(--color-accent)"
-                        fontSize="10"
-                        fontWeight="600"
-                      >
-                        {truncate(item.badge, maxChars)}
-                      </text>
-                    )}
                   </g>
                 );
               })}
@@ -320,32 +267,65 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                   className="svg-node-ring"
                   cx={cx}
                   cy={cy}
-                  r={44}
+                  r={38}
                   fill="var(--color-surface)"
                   stroke="var(--color-accent)"
                   strokeWidth="2.2"
                 />
                 <text
                   x={cx}
-                  y={cy - 4}
+                  y={cy - 3}
                   textAnchor="middle"
                   fill="var(--color-accent)"
-                  fontSize="10.5"
+                  fontSize="11"
                   fontWeight="700"
                 >
-                  Pregunta eje
+                  Eje central
                 </text>
                 <text
                   x={cx}
-                  y={cy + 11}
+                  y={cy + 12}
                   textAnchor="middle"
-                  fill="var(--color-ink-2)"
+                  fill="var(--color-muted)"
                   fontSize="10"
+                  fontWeight="500"
                 >
-                  {truncate(centralQuestion, 14)}
+                  {bubbleItems.length === 1 ? '1 idea' : `${bubbleItems.length} ideas`}
                 </text>
               </g>
             </svg>
+
+            <ul className="map-node-index" aria-label="Índice completo de ideas del mapa">
+              {bubbleItems.map((item, i) => {
+                const theme = KIND_THEME[item.kind];
+                const isFocused = focusedBlockId === item.id;
+                const canJump = layout === 'sidebar';
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`map-node-btn ${isFocused ? 'focused' : ''}`}
+                      onClick={() => (canJump ? onJumpToStage(6, item.id) : onJumpToStage(4))}
+                    >
+                      <span
+                        className="map-node-num"
+                        style={{ background: theme.colorVar }}
+                        aria-hidden="true"
+                      >
+                        {i + 1}
+                      </span>
+                      <span className="map-node-text">
+                        <span className="map-node-title">{item.title || 'Sin título'}</span>
+                        <span className="map-node-meta">
+                          {theme.label}
+                          {item.badge ? ` · ${item.badge}` : ''}
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
 
             <div className="map-legend" aria-label="Leyenda de tipos de idea">
               <span className="legend-item">
@@ -361,12 +341,6 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                 <span className="legend-swatch curiosity" aria-hidden="true" /> Curiosidad
               </span>
             </div>
-
-            <p className="muted-xs center-text">
-              {layout === 'stage'
-                ? 'Cada ficha clasificada ilumina un ángulo de tu pregunta central.'
-                : 'Haz clic o pulsa Enter en un nodo para ir directo a ese párrafo.'}
-            </p>
           </div>
         )
       ) : (
@@ -439,7 +413,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
       <div className="voice-gauge">
         <div className="row-between">
           <span className="voice-label">
-            <Sparkles size={15} strokeWidth={1.5} aria-hidden="true" /> Tu propia voz
+            <Feather size={14} strokeWidth={1.6} aria-hidden="true" /> Tu propia voz
           </span>
           <strong className="mono-num">{diagnostics.ownVoicePercent}%</strong>
         </div>
@@ -457,8 +431,14 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           />
         </div>
         <div className="row-between muted-xs mono-num">
-          <span>{diagnostics.totalWords} palabras</span>
-          <span>{diagnostics.usedSourceIds.length} cita(s) APA</span>
+          <span>
+            {diagnostics.totalWords === 1 ? '1 palabra' : `${diagnostics.totalWords} palabras`}
+          </span>
+          <span>
+            {diagnostics.usedSourceIds.length === 1
+              ? '1 cita APA'
+              : `${diagnostics.usedSourceIds.length} citas APA`}
+          </span>
         </div>
       </div>
 

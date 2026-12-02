@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Feather, Gauge, Quote, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Feather, Gauge, Quote } from 'lucide-react';
 import { formatParentheticalCitation } from '../core/apa.ts';
 import type { EssayProject, StageId } from '../core/types.ts';
 import { runVoiceAudit } from '../services/auditor/voiceAuditor.ts';
@@ -161,7 +161,7 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
           className={activeTab === 'cliches' ? 'seg-tab active' : 'seg-tab'}
           onClick={() => setActiveTab('cliches')}
         >
-          <Sparkles size={13} strokeWidth={1.5} aria-hidden="true" /> Clichés ({report.cliches.length})
+          <AlertTriangle size={13} strokeWidth={1.5} aria-hidden="true" /> Clichés ({report.cliches.length})
         </button>
         <button
           type="button"
@@ -331,11 +331,19 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
         </div>
         <button
           type="button"
-          className="action-outline sm"
+          className={
+            !expanded && totalNotices > 0
+              ? 'action-outline sm tone-warning'
+              : 'action-outline sm'
+          }
           aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
         >
-          {expanded ? 'Ocultar auditor' : `Revisar avisos (${totalNotices})`}
+          {expanded
+            ? 'Ocultar auditor'
+            : totalNotices === 1
+              ? 'Revisar 1 aviso'
+              : `Revisar avisos (${totalNotices})`}
         </button>
       </div>
       {expanded && body}

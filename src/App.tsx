@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Feather, Home, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
 import { exportProjectJson } from './core/exportApa.ts';
@@ -18,6 +18,7 @@ import {
 import type {
   AcademicSource,
   AppSettings,
+  AuroraTheme,
   EssayModality,
   EssayProject,
   HubSection,
@@ -27,6 +28,7 @@ import type {
 } from './core/types.ts';
 import { HomeHub } from './components/HomeHub.tsx';
 import { SourceReader } from './components/SourceReader.tsx';
+import { CommandPalette } from './components/ui/CommandPalette.tsx';
 import { UndoToast, type ToastNotice } from './components/ui/UndoToast.tsx';
 import { WorkshopCanvas } from './components/WorkshopCanvas.tsx';
 
@@ -92,6 +94,7 @@ export const App: React.FC = () => {
   const [readerSource, setReaderSource] = useState<AcademicSource | null>(null);
   const [savedIndicator, setSavedIndicator] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
   const [notice, setNotice] = useState<ToastNotice | null>(null);
 
   const [profile, setProfile] = useState<UserProfile>(() => loadUserProfile());
@@ -106,6 +109,27 @@ export const App: React.FC = () => {
     },
     []
   );
+
+  const updateSettings = useCallback((next: AppSettings) => {
+    setSettings(next);
+    saveAppSettings(next);
+  }, []);
+
+  // Sync data-mode with theme for dark-mode parity and external OS/audit toggles
+  useEffect(() => {
+    document.documentElement.dataset.mode = settings.theme === 'nocturno' ? 'dark' : 'light';
+  }, [settings.theme]);
+
+  useEffect(() => {
+    const obs = new MutationObserver(() => {
+      const mode = document.documentElement.dataset.mode;
+      if (mode === 'dark' && settings.theme !== 'nocturno') {
+        setSettings((prev) => ({ ...prev, theme: 'nocturno' }));
+      }
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] });
+    return () => obs.disconnect();
+  }, [settings.theme]);
 
   const flushPendingSave = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -191,8 +215,14 @@ export const App: React.FC = () => {
     [activeProject]
   );
 
+  // Global keyboard shortcuts: Ctrl/Cmd+K (0ms command palette) & Ctrl/Cmd+S (save)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
         flushPendingSave();
@@ -250,34 +280,41 @@ export const App: React.FC = () => {
     }, 1800);
   };
 
-  const handleOpenProject = (projectId: string) => {
-    flushPendingSave();
-    const found = projects.find((p) => p.id === projectId);
-    if (!found) return;
-    setActiveId(found.id);
-    setFocusedBlockId(found.facets[0]?.id ?? null);
-    setActiveStage(1);
-    setViewMode('studio');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleOpenProjectAtStage = useCallback(
+    (projectId: string, stage: StageId = 1) => {
+      flushPendingSave();
+      const found = projects.find((p) => p.id === projectId);
+      if (!found) return;
+      setActiveId(found.id);
+      setFocusedBlockId(found.facets[0]?.id ?? null);
+      setActiveStage(stage);
+      setViewMode('studio');
+      setMobileMenuOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [flushPendingSave, projects]
+  );
 
-  const handleCreateProject = async (opts: {
-    title?: string;
-    modality: EssayModality;
-    topic: string;
-    question: string;
-  }) => {
-    flushPendingSave();
-    const created = createBlankProject(profile, opts.modality, opts.topic, opts.question);
-    if (opts.title) created.meta.title = opts.title;
-    await saveProjectToStore(created);
-    setProjects((list) => [created, ...list]);
-    setActiveId(created.id);
-    setFocusedBlockId(created.facets[0]?.id ?? null);
-    setActiveStage(1);
-    setViewMode('studio');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const handleOpenProject = useCallback(
+    (projectId: string) => handleOpenProjectAtStage(projectId, 1),
+    [handleOpenProjectAtStage]
+  );
+
+  const handleCreateProject = useCallback(
+    async (opts: { title?: string; modality: EssayModality; topic: string; question: string }) => {
+      flushPendingSave();
+      const created = createBlankProject(profile, opts.modality, opts.topic, opts.question);
+      if (opts.title) created.meta.title = opts.title;
+      await saveProjectToStore(created);
+      setProjects((list) => [created, ...list]);
+      setActiveId(created.id);
+      setFocusedBlockId(created.facets[0]?.id ?? null);
+      setActiveStage(1);
+      setViewMode('studio');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [flushPendingSave, profile]
+  );
 
   const handleDuplicateProject = async (proj: EssayProject) => {
     const copy = duplicateProject(proj);
@@ -342,8 +379,7 @@ export const App: React.FC = () => {
         saveUserProfile(restored.profile);
       }
       if (restored.settings) {
-        setSettings(restored.settings);
-        saveAppSettings(restored.settings);
+        updateSettings(restored.settings);
       }
       await fetchProjects();
       notify(`Copia restaurada con ${restored.projects.length} ensayo(s).`);
@@ -501,13 +537,18 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleSelectTheme = useCallback(
+    (nextTheme: AuroraTheme) => {
+      updateSettings({ ...settings, theme: nextTheme });
+    },
+    [settings, updateSettings]
+  );
+
   const activeStageMeta = SEVEN_STAGES.find((s) => s.id === activeStage) ?? SEVEN_STAGES[0];
   const rootClass = `app-root theme-${settings.theme} scale-${settings.fontScale}`;
 
   return (
     <div className={rootClass}>
-      <div className="editorial-grain no-print" aria-hidden="true" />
-
       {viewMode === 'hub' || !activeProject || !diagnostics ? (
         <HomeHub
           section={hubSection}
@@ -520,6 +561,8 @@ export const App: React.FC = () => {
           profile={profile}
           settings={settings}
           onOpenProject={handleOpenProject}
+          onOpenProjectAtStage={handleOpenProjectAtStage}
+          onOpenCommandPalette={() => setCmdOpen(true)}
           onCreateProject={handleCreateProject}
           onDuplicateProject={handleDuplicateProject}
           onDeleteProject={handleDeleteProject}
@@ -530,28 +573,28 @@ export const App: React.FC = () => {
             setProfile(next);
             saveUserProfile(next);
           }}
-          onUpdateSettings={(next) => {
-            setSettings(next);
-            saveAppSettings(next);
-          }}
+          onUpdateSettings={updateSettings}
         />
       ) : (
         <>
-          <header className="nav-shell no-print">
-            <div className="floating-nav">
-              <div className="nav-brand">
-                <button
-                  type="button"
-                  className="action-quiet"
-                  onClick={() => {
-                    flushPendingSave();
-                    setViewMode('hub');
-                  }}
-                >
-                  <Home size={15} strokeWidth={1.5} aria-hidden="true" /> Inicio
-                </button>
-                <div className="brand-mark" aria-hidden="true">
-                  <Feather size={16} strokeWidth={1.5} />
+          <header className="studio-topbar no-print">
+            <div className="studio-brand-col">
+              <button
+                type="button"
+                className="action-quiet"
+                aria-label="Volver a la mesa de ensayos"
+                onClick={() => {
+                  flushPendingSave();
+                  setViewMode('hub');
+                }}
+              >
+                <ArrowLeft size={15} strokeWidth={1.6} aria-hidden="true" />
+                <span className="studio-home-text">Mesa</span>
+              </button>
+              <span className="topbar-sep" aria-hidden="true" />
+              <div className="brand-lockup">
+                <div className="brand-seal" aria-hidden="true">
+                  <Feather size={14} strokeWidth={1.6} />
                 </div>
                 <div className="brand-copy">
                   <span className="brand-wordmark">Essais</span>
@@ -561,62 +604,89 @@ export const App: React.FC = () => {
                   </span>
                 </div>
               </div>
+            </div>
 
-              <nav className="nav-rail studio-rail" aria-label="7 etapas de elaboración del ensayo">
-                {SEVEN_STAGES.map((st) => {
-                  const mat = diagnostics.stageMaturity[st.id];
-                  const isActive = activeStage === st.id;
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      className={`nav-pill ${isActive ? 'active' : ''} mat-${mat}`}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => handleGoToStage(st.id)}
-                    >
-                      <span className="stage-index mono-num">
-                        {mat === 'solido' && !isActive ? (
-                          <Check size={12} strokeWidth={2} aria-hidden="true" />
-                        ) : (
-                          st.roman
-                        )}
-                      </span>
-                      <span>{st.short}</span>
-                    </button>
-                  );
-                })}
-              </nav>
+            <nav className="studio-stage-rail" aria-label="7 etapas de elaboración del ensayo">
+              {SEVEN_STAGES.map((st) => {
+                const mat = diagnostics.stageMaturity[st.id];
+                const isActive = activeStage === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    className={`stage-tab ${isActive ? 'active' : ''} mat-${mat}`}
+                    aria-current={isActive ? 'page' : undefined}
+                    onClick={() => handleGoToStage(st.id)}
+                  >
+                    <span className="stage-num">
+                      {mat === 'solido' && !isActive ? (
+                        <Check size={11} strokeWidth={2.2} aria-hidden="true" />
+                      ) : (
+                        st.roman
+                      )}
+                    </span>
+                    <span>{st.short}</span>
+                  </button>
+                );
+              })}
+            </nav>
 
-              <div className="nav-actions">
-                <button
-                  type="button"
-                  className="mobile-nav-trigger studio-trigger"
-                  aria-expanded={mobileMenuOpen}
-                  aria-label="Abrir mapa de etapas"
-                  onClick={() => setMobileMenuOpen((v) => !v)}
-                >
-                  <span className="mono-num">
-                    {activeStageMeta.roman}/VII {activeStageMeta.short}
-                  </span>
-                  <span className="hamburger-box" aria-hidden="true">
-                    <span className="hamburger-line top" />
-                    <span className="hamburger-line bottom" />
-                  </span>
-                </button>
+            <div className="studio-actions-col">
+              <button
+                type="button"
+                className="mobile-stage-trigger"
+                aria-expanded={mobileMenuOpen}
+                aria-label="Seleccionar etapa del ensayo"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+              >
+                <span className="mono-num">
+                  {activeStageMeta.roman}/VII {activeStageMeta.short}
+                </span>
+                <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
+              </button>
 
-                <button
-                  type="button"
-                  className="icon-action"
-                  onClick={() => {
-                    exportProjectJson(activeProject);
-                    notify('Proyecto descargado en formato .essais.json.');
-                  }}
-                  aria-label="Descargar respaldo del ensayo (.essais.json)"
-                  title="Descargar proyecto (.essais.json)"
-                >
-                  <Download size={16} strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              </div>
+              <button
+                type="button"
+                className="cmd-trigger-btn compact studio-cmd-btn"
+                onClick={() => setCmdOpen(true)}
+                aria-label="Abrir paleta de comandos (Ctrl K)"
+              >
+                <Search size={13} strokeWidth={1.6} aria-hidden="true" />
+                <kbd className="desktop-cmd-label">Ctrl K</kbd>
+              </button>
+
+              <button
+                type="button"
+                className="icon-action"
+                onClick={() =>
+                  handleSelectTheme(settings.theme === 'nocturno' ? 'cielo' : 'nocturno')
+                }
+                aria-label={
+                  settings.theme === 'nocturno'
+                    ? 'Cambiar a modo claro Atlas Mineral'
+                    : 'Cambiar a Lámpara Nocturna'
+                }
+                title={settings.theme === 'nocturno' ? 'Modo claro' : 'Lámpara Nocturna'}
+              >
+                {settings.theme === 'nocturno' ? (
+                  <Sun size={16} strokeWidth={1.6} aria-hidden="true" />
+                ) : (
+                  <Moon size={16} strokeWidth={1.6} aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="icon-action"
+                onClick={() => {
+                  exportProjectJson(activeProject);
+                  notify('Proyecto descargado en formato .essais.json.');
+                }}
+                aria-label="Descargar respaldo del ensayo (.essais.json)"
+                title="Descargar proyecto (.essais.json)"
+              >
+                <Download size={16} strokeWidth={1.6} aria-hidden="true" />
+              </button>
             </div>
           </header>
 
@@ -639,7 +709,7 @@ export const App: React.FC = () => {
                 </button>
               </div>
               <div className="mobile-menu-list">
-                {SEVEN_STAGES.map((st, idx) => {
+                {SEVEN_STAGES.map((st) => {
                   const mat = diagnostics.stageMaturity[st.id];
                   const isActive = activeStage === st.id;
                   const statusLabel =
@@ -649,7 +719,6 @@ export const App: React.FC = () => {
                       key={st.id}
                       type="button"
                       className={`mobile-menu-item ${isActive ? 'active' : ''}`}
-                      style={{ '--i': idx } as React.CSSProperties}
                       aria-current={isActive ? 'page' : undefined}
                       onClick={() => handleGoToStage(st.id)}
                     >
@@ -704,6 +773,30 @@ export const App: React.FC = () => {
           }
         />
       )}
+
+      <CommandPalette
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        viewMode={viewMode}
+        projects={projects}
+        activeProject={activeProject}
+        stageMaturity={diagnostics?.stageMaturity}
+        theme={settings.theme}
+        onGoHub={(sec) => {
+          flushPendingSave();
+          setHubSection(sec);
+          setViewMode('hub');
+        }}
+        onOpenProjectAtStage={handleOpenProjectAtStage}
+        onQuickCreate={() =>
+          void handleCreateProject({
+            modality: 'argumentativo',
+            topic: '',
+            question: '',
+          })
+        }
+        onSelectTheme={handleSelectTheme}
+      />
 
       <UndoToast notice={notice} onDismiss={() => setNotice(null)} />
     </div>
