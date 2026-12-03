@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BookOpen,
   Check,
+  Cloud,
   Compass,
   Copy,
   Download,
@@ -248,13 +249,30 @@ export const HomeHub: React.FC<HomeHubProps> = ({
       <aside className="hub-sidebar" aria-label="Navegación del vestíbulo">
         <div className="hub-sidebar-top">
           <div className="hub-brand-row">
-            <div className="brand-lockup" title="Essais · Gabinete de escritura">
-              <div className="brand-seal" aria-hidden="true">
+            <div
+              className="brand-lockup"
+              title={
+                userAccount
+                  ? `Essais · Sesión activa (${userAccount.name})`
+                  : 'Essais · Modo local (sin sesión)'
+              }
+            >
+              <div
+                className={`brand-seal ${userAccount ? 'is-auth' : 'is-guest'}`}
+                aria-hidden="true"
+              >
                 <Feather size={15} strokeWidth={1.6} />
+                {userAccount && (
+                  <span className="brand-seal-badge">
+                    <Cloud size={8} strokeWidth={2.4} />
+                  </span>
+                )}
               </div>
               <div className="brand-copy">
                 <span className="brand-wordmark">Essais</span>
-                <span className="brand-meta">Gabinete de escritura</span>
+                <span className="brand-meta">
+                  {userAccount ? 'Gabinete en nube' : 'Gabinete local'}
+                </span>
               </div>
             </div>
 

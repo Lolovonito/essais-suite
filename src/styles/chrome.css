@@ -104,10 +104,6 @@
       overflow: visible;
     }
 
-    .hub-collapse-btn {
-      display: none;
-    }
-
     .hub-shell.is-collapsed .hub-brand-row {
       flex-direction: row;
     }
@@ -119,11 +115,12 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 2px 4px;
+    padding: 3px 4px;
     min-width: 0;
   }
 
   .brand-seal {
+    position: relative;
     width: 30px;
     height: 30px;
     border-radius: var(--radius-sm);
@@ -132,6 +129,43 @@
     display: grid;
     place-items: center;
     flex-shrink: 0;
+    transition: background-color var(--dur-micro) var(--ease-out),
+      border-color var(--dur-micro) var(--ease-out),
+      box-shadow var(--dur-micro) var(--ease-out);
+  }
+
+  .brand-seal.is-guest {
+    background: var(--color-surface);
+    color: var(--color-ink-2);
+    border: 1.5px solid var(--color-rule-strong);
+  }
+
+  .brand-seal.is-auth {
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    box-shadow: 0 0 0 2px var(--surface-inset), 0 0 0 3.5px var(--color-accent);
+  }
+
+  .studio-topbar .brand-seal.is-auth {
+    box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 3.5px var(--color-accent);
+  }
+
+  .brand-seal-badge {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--color-success);
+    color: var(--color-accent-ink);
+    border: 1.5px solid var(--surface-inset);
+    display: grid;
+    place-items: center;
+  }
+
+  .studio-topbar .brand-seal-badge {
+    border-color: var(--color-surface);
   }
 
   .brand-copy {
@@ -520,7 +554,7 @@
   }
 
   .hub-shell.is-collapsed .brand-lockup {
-    padding: 0;
+    padding: 4px 0 2px;
     justify-content: center;
   }
 
@@ -587,6 +621,10 @@
       justify-content: space-between;
       gap: 10px;
     }
+    .icon-action.hub-collapse-btn,
+    .hub-collapse-btn {
+      display: none;
+    }
     .hub-shell.is-collapsed .brand-copy {
       display: flex;
     }
@@ -596,12 +634,15 @@
       display: inline;
     }
     .hub-shell.is-collapsed .brand-lockup {
-      padding: 2px 4px;
+      padding: 3px 4px;
       justify-content: flex-start;
     }
     .hub-shell.is-collapsed .hub-mobile-actions {
       width: auto;
       justify-content: flex-end;
+    }
+    .hub-shell.is-collapsed .sidebar-foot-collapsed {
+      display: none;
     }
     .hub-mobile-theme-btn {
       display: inline-grid;

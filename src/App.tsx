@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { ArrowLeft, Check, ChevronDown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Cloud, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
 import {
@@ -843,9 +843,24 @@ export const App: React.FC = () => {
                 <span className="studio-home-text">Mesa</span>
               </button>
               <span className="topbar-sep" aria-hidden="true" />
-              <div className="brand-lockup">
-                <div className="brand-seal" aria-hidden="true">
+              <div
+                className="brand-lockup"
+                title={
+                  authUser
+                    ? `Essais · Sesión activa (${authUser.displayName || authUser.email || 'Google'})`
+                    : 'Essais · Modo local (sin sesión)'
+                }
+              >
+                <div
+                  className={`brand-seal ${authUser ? 'is-auth' : 'is-guest'}`}
+                  aria-hidden="true"
+                >
                   <Feather size={14} strokeWidth={1.6} />
+                  {authUser && (
+                    <span className="brand-seal-badge">
+                      <Cloud size={8} strokeWidth={2.4} />
+                    </span>
+                  )}
                 </div>
                 <div className="brand-copy">
                   <span className="brand-wordmark">Essais</span>
