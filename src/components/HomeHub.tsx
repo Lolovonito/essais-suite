@@ -41,6 +41,7 @@ import type {
   UserProfile,
 } from '../core/types.ts';
 import { ENCARTA_GUIDE_CARDS } from '../core/writingToolkit.ts';
+import { STAGE_HEADERS } from './stages/stageMeta.ts';
 import { ModalDialog } from './ui/ModalDialog.tsx';
 import { ErrorState, SkeletonList } from './ui/StateViews.tsx';
 import { StudioIcon } from './ui/StudioIcon.tsx';
@@ -143,6 +144,18 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     return localStorage.getItem('essais.sidebarCollapsed.v1') === '1';
   });
   const [signOutStep, setSignOutStep] = useState<0 | 1 | 2>(0);
+  const [stagePopupId, setStagePopupId] = useState<StageId | null>(null);
+  const [stagePopupStep, setStagePopupStep] = useState<'info' | 'pick'>('info');
+
+  const openStagePopup = (stageId: StageId) => {
+    setStagePopupId(stageId);
+    setStagePopupStep('info');
+  };
+
+  const closeStagePopup = () => {
+    setStagePopupId(null);
+    setStagePopupStep('info');
+  };
 
   const toggleSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -587,23 +600,15 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <div
                       className="desk-stage-strip is-full"
                       role="group"
-                      aria-label="Comenzar un ensayo en cualquiera de las 7 etapas"
+                      aria-label="Explorar cualquiera de las 7 etapas"
                     >
                       {STAGE_CHIPS.map((st) => (
                         <button
                           key={st.id}
                           type="button"
                           className="desk-stage-cell is-expanded"
-                          onClick={() =>
-                            onCreateProject({
-                              title: '',
-                              modality: 'argumentativo',
-                              topic: '',
-                              question: '',
-                              initialStage: st.id,
-                            })
-                          }
-                          title={`Comenzar en Etapa ${st.roman}: ${st.full}`}
+                          onClick={() => openStagePopup(st.id)}
+                          title={`Ver detalle de Etapa ${st.roman}: ${st.full}`}
                         >
                           <span className="desk-stage-top">
                             <span className="desk-stage-roman">{st.roman}</span>
@@ -643,7 +648,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           'Define tu pregunta guía en la Etapa I para activar el mapa lógico.'}
                       </p>
 
-                      <div className="desk-stage-strip" role="group" aria-label="Saltar directo a una etapa">
+                      <div className="desk-stage-strip" role="group" aria-label="Explorar las 7 etapas del ensayo">
                         {STAGE_CHIPS.map((st) => {
                           const mat = latestDiag.stageMaturity[st.id];
                           return (
@@ -651,8 +656,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                               key={st.id}
                               type="button"
                               className={`desk-stage-cell mat-${mat}`}
-                              onClick={() => onOpenProjectAtStage(latestProject.id, st.id)}
-                              title={`Abrir en Etapa ${st.roman}: ${st.short}`}
+                              onClick={() => openStagePopup(st.id)}
+                              title={`Ver detalle de Etapa ${st.roman}: ${st.short}`}
                             >
                               <span className="desk-stage-top">
                                 <span className="desk-stage-roman">{st.roman}</span>
@@ -1312,6 +1317,191 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </>
           )}
         </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={stagePopupId !== null}
+        label={stagePopupId ? `Detalle de Etapa ${STAGE_HEADERS[stagePopupId].roman}` : 'Detalle de etapa'}
+        onClose={closeStagePopup}
+      >
+        {stagePopupId && (() => {
+          const meta = STAGE_HEADERS[stagePopupId];
+          return (
+            <div className="dialog-surface stack-md">
+              <div className="row-between">
+                <div className="row-start">
+                  <span className="stage-folio mono-num" aria-hidden="true">
+                    {meta.roman}
+                  </span>
+                  <div className="stack-xs">
+                    <span className="stage-step-caption">{meta.stepCaption}</span>
+                    <h2 className="section-heading">{meta.stageName}</h2>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="icon-action sm"
+                  onClick={closeStagePopup}
+                  aria-label="Cerrar ventana de etapa"
+                >
+                  <X size={16} strokeWidth={1.6} aria-hidden="true" />
+                </button>
+              </div>
+
+              {stagePopupStep === 'info' ? (
+                <>
+                  <div className="stack-sm">
+                    <p className="stage-popup-lead">{meta.title}</p>
+                    <p className="muted-sm">{meta.subtitle}</p>
+                    <div className="editorial-note">
+                      <Compass size={16} strokeWidth={1.6} className="editorial-note-icon" aria-hidden="true" />
+                      <span>
+                        <strong>En qué consiste:</strong> {meta.why}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="row-end wrap-row">
+                    <button type="button" className="action-outline" onClick={closeStagePopup}>
+                      Cerrar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => setStagePopupStep('pick')}
+                    >
+                      Ir a Etapa {meta.roman}
+                    </button>
+                  </div>
+                </>
+              ) : projects.length === 0 ? (
+                <>
+                  <div className="editorial-note tone-warning" role="status">
+                    <AlertTriangle size={16} strokeWidth={1.6} aria-hidden="true" />
+                    <span>
+                      <strong>Aún no tienes ningún ensayo disponible.</strong> Crea tu primer archivo{' '}
+                      <code>.essai</code> y te llevaremos directamente a la Etapa {meta.roman} ({meta.stageName}).
+                    </span>
+                  </div>
+
+                  <div className="row-end wrap-row">
+                    <button
+                      type="button"
+                      className="action-outline"
+                      onClick={() => setStagePopupStep('info')}
+                    >
+                      Volver
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        const targetStage = stagePopupId;
+                        closeStagePopup();
+                        onCreateProject({
+                          title: '',
+                          modality: 'argumentativo',
+                          topic: '',
+                          question: '',
+                          initialStage: targetStage,
+                        });
+                      }}
+                    >
+                      <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Crear nuevo ensayo
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="stack-xs">
+                    <p className="meta-label">
+                      Selecciona el ensayo para abrir en Etapa {meta.roman}
+                    </p>
+                    <p className="muted-xs">
+                      {userAccount
+                        ? `Mostrando tus ensayos sincronizados en la nube (${projects.length}/${maxEssays}).`
+                        : `Mostrando tus ensayos guardados en este navegador (${projects.length}/${maxEssays}).`}
+                    </p>
+                  </div>
+
+                  <ul className="stage-picker-list" aria-label="Lista de ensayos disponibles">
+                    {projects.map((proj) => {
+                      const diag = evaluateEssayDiagnostics(proj);
+                      const mat = diag.stageMaturity[stagePopupId];
+                      const matLabel =
+                        mat === 'solido'
+                          ? 'Completa'
+                          : mat === 'en_curso'
+                            ? 'En curso'
+                            : 'Pendiente';
+                      return (
+                        <li key={proj.id}>
+                          <button
+                            type="button"
+                            className="stage-picker-row"
+                            onClick={() => {
+                              const targetStage = stagePopupId;
+                              closeStagePopup();
+                              onOpenProjectAtStage(proj.id, targetStage);
+                            }}
+                          >
+                            <div className="stack-xs" style={{ minWidth: 0 }}>
+                              <span className="stage-picker-title">
+                                {proj.meta.title.trim() || 'Ensayo sin título'}
+                              </span>
+                              <span className="muted-xs mono-num">
+                                {diag.totalWords} pal. · {diag.readinessPercent}% avance ·{' '}
+                                {userAccount ? 'Nube' : 'Local'}
+                              </span>
+                            </div>
+                            <span
+                              className={
+                                mat === 'solido'
+                                  ? 'role-tag tag-example'
+                                  : mat === 'en_curso'
+                                    ? 'role-tag tag-opinion'
+                                    : 'role-tag'
+                              }
+                            >
+                              {matLabel}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+
+                  <div className="row-between wrap-row">
+                    <button
+                      type="button"
+                      className="action-outline sm"
+                      onClick={() => setStagePopupStep('info')}
+                    >
+                      Volver
+                    </button>
+                    <button
+                      type="button"
+                      className="action-outline sm tone-accent"
+                      onClick={() => {
+                        const targetStage = stagePopupId;
+                        closeStagePopup();
+                        onCreateProject({
+                          title: '',
+                          modality: 'argumentativo',
+                          topic: '',
+                          question: '',
+                          initialStage: targetStage,
+                        });
+                      }}
+                    >
+                      <Plus size={14} strokeWidth={1.6} aria-hidden="true" /> Crear nuevo en Etapa {meta.roman}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })()}
       </ModalDialog>
     </div>
   );
