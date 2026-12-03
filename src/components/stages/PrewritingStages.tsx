@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, Layers, Plus, Trash2, Wand2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ClipboardCheck, Layers, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { DOCUMENT_TYPE_META } from '../../core/sampleProject.ts';
 import type {
   DiagnosticReport,
   EssayProject,
@@ -8,6 +9,7 @@ import type {
   StageId,
   StudioCard,
 } from '../../core/types.ts';
+import { analyzeAdvisorGuidelines } from '../../services/ai/academicAi.ts';
 import { DiagramTableStudio } from '../DiagramTableStudio.tsx';
 import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { EmptyState } from '../ui/StateViews.tsx';
@@ -18,6 +20,8 @@ interface PrewritingStagesProps {
   project: EssayProject;
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
+  canUseAi?: boolean;
+  isReadOnly?: boolean;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onCreateCard: (card: Omit<StudioCard, 'id'>) => void;
@@ -32,6 +36,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
   project,
   diagnostics,
   focusedBlockId,
+  canUseAi = true,
+  isReadOnly = false,
   onGoToStage,
   onChangeProject,
   onCreateCard,
@@ -42,6 +48,35 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 }) => {
   const [quickIdeaText, setQuickIdeaText] = useState('');
   const [quickIdeaGroup, setQuickIdeaGroup] = useState<FacetKind>('juicio_propio');
+  const [showRubricCard, setShowRubricCard] = useState(Boolean(project.advisorGuidelines));
+  const [rubricInput, setRubricInput] = useState(project.advisorGuidelines?.rawInstructions ?? '');
+  const [analyzingRubric, setAnalyzingRubric] = useState(false);
+  const [rubricNotice, setRubricNotice] = useState<string | null>(null);
+  const [rubricError, setRubricError] = useState<string | null>(null);
+
+  const docSpec =
+    DOCUMENT_TYPE_META[project.meta.documentType ?? 'ensayo'] ?? DOCUMENT_TYPE_META.ensayo;
+
+  const handleAnalyzeRubric = async () => {
+    if (!canUseAi || isReadOnly || !rubricInput.trim()) return;
+    setAnalyzingRubric(true);
+    setRubricError(null);
+    setRubricNotice(null);
+    try {
+      const res = await analyzeAdvisorGuidelines(rubricInput);
+      onChangeProject((prev) => ({
+        ...prev,
+        advisorGuidelines: res.guidelines,
+      }));
+      if (res.notice) setRubricNotice(res.notice);
+    } catch (err) {
+      setRubricError(
+        err instanceof Error ? err.message : 'No fue posible analizar las indicaciones del docente.'
+      );
+    } finally {
+      setAnalyzingRubric(false);
+    }
+  };
 
   const addQuickIdeaCard = (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +117,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
   if (stage === 1) {
     return (
+      <>
       <div className="surface-sheet stack-md">
         <div className="stack-xs">
           <span className="meta-label">Sugerencias de partida (haz clic para probar una):</span>
@@ -127,7 +163,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           </label>
 
           <label className="clean-field highlight">
-            <span className="field-label">2. Pregunta o problema a discutir (obligatorio)</span>
+            <span className="field-label">2. {docSpec.problemLabel} (obligatorio)</span>
             <input
               className="app-input"
               type="text"
@@ -162,6 +198,114 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           <span className="field-helper" />
         </label>
       </div>
+
+      <section className="surface-well stack-md" aria-label="Indicaciones del docente y rúbrica">
+        <div className="row-between wrap-row">
+          <div className="row-actions-compact">
+            <ClipboardCheck size={16} strokeWidth={1.6} aria-hidden="true" />
+            <h2 className="section-heading">Indicaciones del docente / Rúbrica</h2>
+            <span className="role-tag tag-opinion">Premium</span>
+          </div>
+          <button
+            type="button"
+            className="action-outline sm"
+            aria-expanded={showRubricCard}
+            onClick={() => setShowRubricCard((v) => !v)}
+          >
+            {showRubricCard ? 'Ocultar rúbrica' : 'Configurar rúbrica'}
+          </button>
+        </div>
+
+        {showRubricCard && (
+          <div className="stack-md">
+            <p className="muted-sm">
+              Pega la consigna o rúbrica de tu profesor. Essais extraerá extensión, secciones obligatorias, tono y reglas de citación para mantenerlas visibles durante las 7 etapas.
+            </p>
+
+            {!canUseAi || isReadOnly ? (
+              <div className="editorial-note tone-warning">
+                <span>
+                  {isReadOnly
+                    ? 'Modo solo lectura por licencia vencida. Puedes exportar tus archivos sin restricciones.'
+                    : 'El análisis asistido de rúbricas forma parte del Plan Premium.'}
+                </span>
+              </div>
+            ) : (
+              <>
+                <label className="clean-field">
+                  <span className="field-label">Instrucciones o criterios del docente</span>
+                  <textarea
+                    className="app-textarea"
+                    rows={4}
+                    placeholder="Ej. Entregar un ensayo crítico de 1200 palabras con introducción, desarrollo, contraargumento, conclusión y al menos 4 fuentes en APA 7…"
+                    value={rubricInput}
+                    onChange={(e) => setRubricInput(e.target.value)}
+                  />
+                </label>
+                <div className="row-end wrap-row">
+                  <button
+                    type="button"
+                    className="btn-primary sm"
+                    disabled={analyzingRubric || !rubricInput.trim()}
+                    onClick={handleAnalyzeRubric}
+                  >
+                    <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+                    {analyzingRubric ? 'Analizando criterios…' : 'Analizar indicaciones'}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {rubricError && (
+              <div className="editorial-note tone-warning" role="alert">
+                <span>{rubricError}</span>
+              </div>
+            )}
+
+            {rubricNotice && (
+              <div className="editorial-note" role="status">
+                <span>{rubricNotice}</span>
+              </div>
+            )}
+
+            {project.advisorGuidelines && (
+              <div className="guidelines-summary-box">
+                <div className="row-between wrap-row">
+                  <strong className="auditor-block-name">Criterios extraídos para tu proyecto</strong>
+                  {project.advisorGuidelines.wordCountTarget && (
+                    <span className="role-tag tag-example mono-num">
+                      Meta: {project.advisorGuidelines.wordCountTarget} palabras
+                    </span>
+                  )}
+                </div>
+                <p className="muted-sm">
+                  <strong>Tono:</strong> {project.advisorGuidelines.tone}
+                </p>
+                <p className="muted-sm">
+                  <strong>Citación:</strong> {project.advisorGuidelines.citationRules}
+                </p>
+                {project.advisorGuidelines.requiredSections.length > 0 && (
+                  <div className="chip-row">
+                    {project.advisorGuidelines.requiredSections.map((sec) => (
+                      <span key={sec} className="role-tag tag-source">
+                        {sec}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {project.advisorGuidelines.keyConstraints.length > 0 && (
+                  <ul className="guide-list">
+                    {project.advisorGuidelines.keyConstraints.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+      </>
     );
   }
 
@@ -220,7 +364,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
           <div className="two-col-spacious">
             <label className="clean-field highlight">
-              <span className="field-label">2. Pregunta definitiva del ensayo (obligatorio)</span>
+              <span className="field-label">2. {docSpec.problemLabel} definitiva (obligatorio)</span>
               <textarea
                 className="app-textarea"
                 rows={2}
@@ -238,7 +382,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             </label>
 
             <label className="clean-field highlight">
-              <span className="field-label">3. Tu postura personal o tesis eje (obligatorio)</span>
+              <span className="field-label">3. {docSpec.postureLabel} (obligatorio)</span>
               <textarea
                 className="app-textarea"
                 rows={2}
@@ -429,8 +573,10 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
         </div>
       </section>
 
-      <section className="surface-well stack-md" aria-label="Esqueleto del ensayo">
-        <h2 className="section-heading">2. Esqueleto del ensayo (Inicio, Desarrollo y Cierre)</h2>
+      <section className="surface-well stack-md" aria-label="Esqueleto del documento">
+        <h2 className="section-heading">
+          2. Esqueleto del {docSpec.label.toLowerCase()} ({docSpec.introLabel}, {docSpec.bodyLabel} y {docSpec.conclusionLabel})
+        </h2>
 
         <label className="clean-field">
           <span className="field-label">Título tentativo</span>

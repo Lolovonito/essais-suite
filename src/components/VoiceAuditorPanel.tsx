@@ -1,14 +1,29 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Feather, Gauge, Quote } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Feather,
+  Gauge,
+  Quote,
+  ShieldCheck,
+  Wand2,
+} from 'lucide-react';
 import { formatParentheticalCitation } from '../core/apa.ts';
 import type { EssayProject, StageId } from '../core/types.ts';
-import { runVoiceAudit } from '../services/auditor/voiceAuditor.ts';
+import {
+  evaluateOriginalityGuard,
+  polishAcademicParagraph,
+  suggestApaParaphrase,
+} from '../services/ai/academicAi.ts';
+import { extractAuditBlocks, runVoiceAudit } from '../services/auditor/voiceAuditor.ts';
 
 interface VoiceAuditorPanelProps {
   project: EssayProject;
   onChangeProject?: (updater: (prev: EssayProject) => EssayProject) => void;
   onFocusBlock?: (blockId: string) => void;
   onGoToStage?: (stage: StageId, blockId?: string) => void;
+  canUseAi?: boolean;
+  isReadOnly?: boolean;
   compact?: boolean;
   defaultOpen?: boolean;
 }
@@ -64,13 +79,30 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
   onChangeProject,
   onFocusBlock,
   onGoToStage,
+  canUseAi = true,
+  isReadOnly = false,
   compact = false,
   defaultOpen = true,
 }) => {
   const [expanded, setExpanded] = useState(defaultOpen);
-  const [activeTab, setActiveTab] = useState<'cliches' | 'ritmo' | 'originalidad'>('cliches');
+  const [activeTab, setActiveTab] = useState<'originalidad' | 'cliches' | 'ritmo' | 'pulido'>('originalidad');
+
+  const blocks = useMemo(() => extractAuditBlocks(project), [project]);
+  const [selectedPolishBlockId, setSelectedPolishBlockId] = useState<string>(
+    blocks.find((b) => b.content.trim())?.blockId ?? 'intro'
+  );
+  const [polishing, setPolishing] = useState(false);
+  const [polishError, setPolishError] = useState<string | null>(null);
+  const [polishDraft, setPolishDraft] = useState<{
+    blockId: string;
+    text: string;
+    notes: string[];
+  } | null>(null);
+  const [paraphraseBusyId, setParaphraseBusyId] = useState<string | null>(null);
+  const [paraphraseMap, setParaphraseMap] = useState<Record<string, string>>({});
 
   const report = useMemo(() => runVoiceAudit(project), [project]);
+  const originality = useMemo(() => evaluateOriginalityGuard(project), [project]);
   const sourceMap = useMemo(
     () => new Map(project.sources.map((s) => [s.id, s])),
     [project.sources]
@@ -80,8 +112,10 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
   const monotonousCount = report.burstiness.filter((b) => b.isMonotonous).length;
   const totalNotices = report.cliches.length + monotonousCount + possibleCopies;
 
+  const canEdit = Boolean(onChangeProject) && !isReadOnly;
+
   const handleApplyCliche = (blockId: string, matchedText: string, replacement: string) => {
-    if (!onChangeProject) return;
+    if (!canEdit || !onChangeProject) return;
     onChangeProject((prev) =>
       updateBlockText(prev, blockId, (txt) =>
         replaceFirstCaseInsensitive(txt, matchedText, replacement)
@@ -95,7 +129,7 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
     sourceId: string | undefined,
     fallbackLabel: string
   ) => {
-    if (!onChangeProject) return;
+    if (!canEdit || !onChangeProject) return;
     const src = sourceId ? sourceMap.get(sourceId) : undefined;
     const apaParen = src ? formatParentheticalCitation(src) : `(${fallbackLabel})`;
     onChangeProject((prev) =>
@@ -107,6 +141,57 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
         sourceId
       )
     );
+  };
+
+  const handleSuggestParaphrase = async (
+    matchId: string,
+    matchedText: string,
+    sourceId: string | undefined,
+    fallbackLabel: string
+  ) => {
+    if (!canUseAi || isReadOnly) return;
+    const src = sourceId ? sourceMap.get(sourceId) : undefined;
+    const apaCite = src ? formatParentheticalCitation(src) : `(${fallbackLabel})`;
+    setParaphraseBusyId(matchId);
+    try {
+      const res = await suggestApaParaphrase(matchedText, apaCite);
+      setParaphraseMap((prev) => ({ ...prev, [matchId]: res.paraphrase }));
+    } catch (err) {
+      setParaphraseMap((prev) => ({
+        ...prev,
+        [matchId]: err instanceof Error ? err.message : 'No fue posible generar sugerencia de paráfrasis.',
+      }));
+    } finally {
+      setParaphraseBusyId(null);
+    }
+  };
+
+  const handlePolishBlock = async () => {
+    if (!canUseAi || isReadOnly) return;
+    const target = blocks.find((b) => b.blockId === selectedPolishBlockId) ?? blocks[0];
+    if (!target || !target.content.trim()) {
+      setPolishError('Escribe texto en el apartado seleccionado antes de pulirlo.');
+      return;
+    }
+    setPolishing(true);
+    setPolishError(null);
+    setPolishDraft(null);
+    try {
+      const res = await polishAcademicParagraph(target.content, {
+        tone: project.advisorGuidelines?.tone,
+      });
+      setPolishDraft({
+        blockId: target.blockId,
+        text: res.polishedText,
+        notes: res.notes,
+      });
+    } catch (err) {
+      setPolishError(
+        err instanceof Error ? err.message : 'No se pudo completar el pulido académico con IA.'
+      );
+    } finally {
+      setPolishing(false);
+    }
   };
 
   const handleJumpParaphrase = (blockId: string) => {
@@ -122,38 +207,72 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
   const body = (
     <div className="stack-md">
       <div className="voice-meter-box">
-        <div className="row-between">
+        <div className="row-between wrap-row">
           <span className="voice-meter-label">
-            <Feather size={14} strokeWidth={1.5} aria-hidden="true" /> Equilibrio de voz
+            <ShieldCheck size={14} strokeWidth={1.5} aria-hidden="true" /> Guardia de originalidad
           </span>
-          <strong className="mono-num">
-            {report.ownProsePercent}% propia · {report.quotedPercent}% citas
-          </strong>
+          <span
+            className={
+              originality.level === 'warning'
+                ? 'role-tag tag-error'
+                : originality.level === 'caution'
+                  ? 'role-tag tag-curiosity'
+                  : 'role-tag tag-example'
+            }
+          >
+            {originality.similarityPercent}% similitud / citas
+          </span>
         </div>
+
+        <div className="row-between muted-xs mono-num">
+          <span>{report.ownProsePercent}% voz propia</span>
+          <span>Meta &lt; 25%</span>
+        </div>
+
         <div
           className="meter-track"
           role="progressbar"
-          aria-valuenow={report.ownProsePercent}
+          aria-valuenow={originality.similarityPercent}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-label="Proporción de redacción propia frente a citas textuales"
+          aria-label="Indicador de similitud y citas literales"
         >
           <div
-            className="meter-fill"
-            style={{ transform: `scaleX(${Math.max(0, Math.min(1, report.ownProsePercent / 100))})` }}
+            className={`meter-fill ${
+              originality.level === 'warning'
+                ? 'tone-error'
+                : originality.level === 'caution'
+                  ? 'tone-warning'
+                  : ''
+            }`}
+            style={{
+              transform: `scaleX(${Math.max(0, Math.min(1, originality.similarityPercent / 100))})`,
+            }}
           />
         </div>
-        {report.quotedPercent > 20 && (
-          <div className="editorial-note tone-warning">
+
+        {originality.level !== 'ok' && (
+          <div
+            className={`editorial-note ${
+              originality.level === 'warning' ? 'tone-error' : 'tone-warning'
+            }`}
+          >
             <AlertTriangle size={15} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
-            <span>
-              Superas 20% en citas textuales ({report.quotedPercent}%). Considera parafrasear algunas para reforzar tu voz propia.
-            </span>
+            <span>{originality.summary}</span>
           </div>
         )}
       </div>
 
-      <div className="seg-group stretch" role="tablist" aria-label="Categorías del auditor local">
+      <div className="seg-group stretch" role="tablist" aria-label="Categorías del auditor local e IA">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'originalidad'}
+          className={activeTab === 'originalidad' ? 'seg-tab active' : 'seg-tab'}
+          onClick={() => setActiveTab('originalidad')}
+        >
+          <Quote size={13} strokeWidth={1.5} aria-hidden="true" /> Citas ({report.matches.length})
+        </button>
         <button
           type="button"
           role="tab"
@@ -175,13 +294,119 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
         <button
           type="button"
           role="tab"
-          aria-selected={activeTab === 'originalidad'}
-          className={activeTab === 'originalidad' ? 'seg-tab active' : 'seg-tab'}
-          onClick={() => setActiveTab('originalidad')}
+          aria-selected={activeTab === 'pulido'}
+          className={activeTab === 'pulido' ? 'seg-tab active' : 'seg-tab'}
+          onClick={() => setActiveTab('pulido')}
         >
-          <Quote size={13} strokeWidth={1.5} aria-hidden="true" /> Citas ({report.matches.length})
+          <Wand2 size={13} strokeWidth={1.5} aria-hidden="true" /> IA
         </button>
       </div>
+
+      {activeTab === 'originalidad' && (
+        <div className="stack-xs">
+          {report.matches.length === 0 ? (
+            <div className="status-pill-ok" role="status">
+              <CheckCircle2 size={15} strokeWidth={1.5} aria-hidden="true" /> Sin bloques literales sin atribución frente a tus fuentes guardadas.
+            </div>
+          ) : (
+            report.matches.map((match) => (
+              <div key={match.id} className="auditor-item">
+                <div className="row-between wrap-row">
+                  <span
+                    className={
+                      match.status === 'valid_quote'
+                        ? 'role-tag tag-example'
+                        : 'role-tag tag-curiosity'
+                    }
+                  >
+                    {match.status === 'valid_quote'
+                      ? 'Cita textual válida'
+                      : 'Posible copia literal'}
+                  </span>
+                  <span className="muted-xs">{match.blockLabel}</span>
+                </div>
+                <p className="auditor-snippet">«{match.matchedText}»</p>
+                <span className="muted-xs">Coincidencia con: {match.sourceLabel}</span>
+                {match.status === 'possible_copy' && (
+                  <div className="row-actions-compact">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="action-outline sm tone-accent"
+                        onClick={() =>
+                          handleConvertToApaQuote(
+                            match.blockId,
+                            match.matchedText,
+                            match.sourceId,
+                            match.sourceLabel
+                          )
+                        }
+                      >
+                        Convertir en cita APA
+                      </button>
+                    )}
+                    {canUseAi && !isReadOnly && (
+                      <button
+                        type="button"
+                        className="action-outline sm"
+                        disabled={paraphraseBusyId === match.id}
+                        onClick={() =>
+                          handleSuggestParaphrase(
+                            match.id,
+                            match.matchedText,
+                            match.sourceId,
+                            match.sourceLabel
+                          )
+                        }
+                      >
+                        {paraphraseBusyId === match.id ? 'Sugiriendo…' : 'Sugerir paráfrasis'}
+                      </button>
+                    )}
+                    {(onFocusBlock || onGoToStage) && (
+                      <button
+                        type="button"
+                        className="action-outline sm"
+                        onClick={() => handleJumpParaphrase(match.blockId)}
+                      >
+                        Editar
+                      </button>
+                    )}
+                  </div>
+                )}
+                {paraphraseMap[match.id] && (
+                  <div className="editorial-note">
+                    <div className="stack-xs">
+                      <span>{paraphraseMap[match.id]}</span>
+                      {canEdit && (
+                        <div>
+                          <button
+                            type="button"
+                            className="action-outline sm tone-accent"
+                            onClick={() => {
+                              handleApplyCliche(
+                                match.blockId,
+                                match.matchedText,
+                                paraphraseMap[match.id]
+                              );
+                              setParaphraseMap((prev) => {
+                                const copy = { ...prev };
+                                delete copy[match.id];
+                                return copy;
+                              });
+                            }}
+                          >
+                            Aplicar paráfrasis
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
 
       {activeTab === 'cliches' && (
         <div className="stack-xs">
@@ -197,7 +422,7 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
                   <span className="muted-xs">«{match.matchedText}»</span>
                 </div>
                 <p className="muted-sm">{match.suggestion}</p>
-                {onChangeProject && (
+                {canEdit && (
                   <div className="row-actions-compact">
                     {match.replacement && (
                       <button
@@ -254,63 +479,97 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
         </div>
       )}
 
-      {activeTab === 'originalidad' && (
-        <div className="stack-xs">
-          {report.matches.length === 0 ? (
-            <div className="status-pill-ok" role="status">
-              <CheckCircle2 size={15} strokeWidth={1.5} aria-hidden="true" /> No se detectaron bloques literales sin atribución frente a tus fuentes guardadas.
+      {activeTab === 'pulido' && (
+        <div className="stack-sm">
+          <div className="auditor-item">
+            <div className="row-between wrap-row">
+              <strong className="auditor-block-name">Co-redactor de estilo académico</strong>
+              <span className="role-tag tag-opinion">Premium</span>
             </div>
-          ) : (
-            report.matches.map((match) => (
-              <div key={match.id} className="auditor-item">
-                <div className="row-between wrap-row">
-                  <span
-                    className={
-                      match.status === 'valid_quote'
-                        ? 'role-tag tag-example'
-                        : 'role-tag tag-curiosity'
-                    }
-                  >
-                    {match.status === 'valid_quote'
-                      ? 'Cita textual válida'
-                      : 'Posible copia literal'}
-                  </span>
-                  <span className="muted-xs">{match.blockLabel}</span>
-                </div>
-                <p className="auditor-snippet">«{match.matchedText}»</p>
-                <span className="muted-xs">Coincidencia con: {match.sourceLabel}</span>
-                {match.status === 'possible_copy' && (
-                  <div className="row-actions-compact">
-                    {onChangeProject && (
-                      <button
-                        type="button"
-                        className="action-outline sm tone-accent"
-                        onClick={() =>
-                          handleConvertToApaQuote(
-                            match.blockId,
-                            match.matchedText,
-                            match.sourceId,
-                            match.sourceLabel
-                          )
-                        }
-                      >
-                        Convertir en cita APA
-                      </button>
-                    )}
-                    {(onFocusBlock || onGoToStage) && (
-                      <button
-                        type="button"
-                        className="action-outline sm"
-                        onClick={() => handleJumpParaphrase(match.blockId)}
-                      >
-                        Parafrasear
-                      </button>
-                    )}
-                  </div>
-                )}
+            <p className="muted-xs">
+              Pule un párrafo preservando tus ideas y citas APA, eliminando muletillas y mejorando cohesión y ritmo natural.
+            </p>
+
+            {!canUseAi || isReadOnly ? (
+              <div className="editorial-note tone-warning">
+                <span>
+                  {isReadOnly
+                    ? 'Modo solo lectura por licencia vencida. Puedes exportar tus trabajos sin restricciones.'
+                    : 'El pulido asistido por IA forma parte del Plan Premium.'}
+                </span>
               </div>
-            ))
-          )}
+            ) : (
+              <>
+                <label className="clean-field">
+                  <span className="field-label">Apartado a pulir</span>
+                  <select
+                    className="app-select"
+                    value={selectedPolishBlockId}
+                    onChange={(e) => setSelectedPolishBlockId(e.target.value)}
+                  >
+                    {blocks.map((b) => (
+                      <option key={b.blockId} value={b.blockId}>
+                        {b.blockLabel}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  type="button"
+                  className="btn-primary sm full-w"
+                  disabled={polishing}
+                  onClick={handlePolishBlock}
+                >
+                  <Feather size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+                  {polishing ? 'Puliendo estilo…' : 'Pulir redacción con IA'}
+                </button>
+              </>
+            )}
+
+            {polishError && (
+              <div className="editorial-note tone-warning" role="alert">
+                <span>{polishError}</span>
+              </div>
+            )}
+
+            {polishDraft && (
+              <div className="stack-xs">
+                <span className="meta-label">Propuesta de estilo académico:</span>
+                <p className="auditor-snippet">{polishDraft.text}</p>
+                {polishDraft.notes.length > 0 && (
+                  <ul className="guide-list">
+                    {polishDraft.notes.map((n) => (
+                      <li key={n}>{n}</li>
+                    ))}
+                  </ul>
+                )}
+                <div className="row-actions-compact">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      className="btn-primary sm"
+                      onClick={() => {
+                        onChangeProject?.((prev) =>
+                          updateBlockText(prev, polishDraft.blockId, () => polishDraft.text)
+                        );
+                        setPolishDraft(null);
+                      }}
+                    >
+                      Aplicar pulido
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="action-outline sm"
+                    onClick={() => setPolishDraft(null)}
+                  >
+                    Descartar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -321,12 +580,12 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
   }
 
   return (
-    <section className="surface-well stack-md no-print" aria-label="Auditor local de voz y originalidad">
+    <section className="surface-well stack-md no-print" aria-label="Auditor de voz, estilo y originalidad">
       <div className="row-between wrap-row">
         <div className="stack-xs">
-          <h2 className="section-heading">Auditor de voz propia y originalidad (100% local)</h2>
+          <h2 className="section-heading">Voz propia, originalidad (&lt;25%) y co-redactor</h2>
           <p className="muted-sm">
-            Detecta muletillas de IA, ritmo uniforme y coincidencias literales con tus fuentes sin salir de tu equipo.
+            Audita similitud local contra tus fuentes, mejora citas APA 7 y pule estilo académico conservando tus argumentos.
           </p>
         </div>
         <button

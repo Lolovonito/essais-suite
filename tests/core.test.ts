@@ -24,9 +24,11 @@ import {
 } from '../src/core/essaiFormat.ts';
 import { buildEssaiPrintHtml } from '../src/core/exportApa.ts';
 import {
+  cloneExampleProject,
   createBlankProject,
   createSampleProject,
   CURIOSITY_REALMS,
+  getExampleCatalog,
   getTwelveHourRecommendations,
   normalizeProject,
 } from '../src/core/sampleProject.ts';
@@ -260,4 +262,50 @@ test('Recomendaciones cada 12 h: ofrece 32 temas en 8 salas y rota al azar cada 
     r1.items.map((i) => i.article.title),
     r3.items.map((i) => i.article.title)
   );
+});
+
+test('DocumentKind, ejemplos clonables y persistencia .essai de campos académicos (rúbrica, asesor, visibilidad)', () => {
+  const catalog = getExampleCatalog();
+  assert.ok(catalog.length >= 1);
+
+  const cloned = cloneExampleProject(catalog[0].project, { name: 'Sofía Mendoza', institution: 'UNAM' });
+  assert.notEqual(cloned.id, catalog[0].project.id);
+  assert.equal(cloned.meta.author, 'Sofía Mendoza');
+  assert.equal(cloned.meta.institution, 'UNAM');
+  assert.equal(cloned.visibility, 'private');
+
+  const thesis = createBlankProject(
+    { name: 'Sofía Mendoza' },
+    'argumentativo',
+    'Hidrógeno verde',
+    '¿Es viable en transporte pesado?',
+    'tesis'
+  );
+  thesis.advisorGuidelines = {
+    rawText: 'Entregar 3000 palabras con marco metodológico APA 7.',
+    wordCountTarget: 3000,
+    requiredSections: ['Introducción', 'Metodología', 'Conclusión'],
+    tone: 'Académico riguroso',
+    citationRules: 'APA 7',
+    keyConstraints: ['Mínimo 5 fuentes arbitradas'],
+    updatedAt: '2026-12-03T00:00:00.000Z',
+  };
+  thesis.advisorFeedback = [
+    {
+      id: 'fb-1',
+      text: 'Precisar unidad de análisis en capítulo II',
+      resolved: false,
+      createdAt: '2026-12-03T00:00:00.000Z',
+    },
+  ];
+  thesis.visibility = 'public';
+  thesis.tags = ['energía', 'tesis'];
+
+  const serialized = serializeEssaiDocument(thesis);
+  const parsed = parseEssaiDocument(JSON.stringify(serialized));
+  assert.equal(parsed.meta.documentType, 'tesis');
+  assert.equal(parsed.advisorGuidelines?.wordCountTarget, 3000);
+  assert.equal(parsed.advisorFeedback?.length, 1);
+  assert.equal(parsed.visibility, 'public');
+  assert.deepEqual(parsed.tags, ['energía', 'tesis']);
 });

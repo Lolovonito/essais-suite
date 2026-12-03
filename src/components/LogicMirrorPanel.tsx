@@ -25,6 +25,8 @@ interface LogicMirrorPanelProps {
   onAddFacetFromMap?: () => void;
   onChangeProject?: (updater: (prev: EssayProject) => EssayProject) => void;
   onFocusBlock?: (blockId: string) => void;
+  canUseAi?: boolean;
+  isReadOnly?: boolean;
 }
 
 const KIND_THEME: Record<
@@ -73,6 +75,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
   onAddFacetFromMap,
   onChangeProject,
   onFocusBlock,
+  canUseAi = true,
+  isReadOnly = false,
 }) => {
   const [mapMode, setMapMode] = useState<'burbujas' | 'orden' | 'auditor'>('burbujas');
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
@@ -174,6 +178,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           project={project}
           onChangeProject={onChangeProject}
           onFocusBlock={onFocusBlock}
+          canUseAi={canUseAi}
+          isReadOnly={isReadOnly}
           compact
         />
       ) : mapMode === 'burbujas' || layout === 'stage' ? (

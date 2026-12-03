@@ -1,11 +1,28 @@
-import React, { useRef, useState } from 'react';
-import { BookOpen, Compass, Eye, EyeOff, Link2, Network, Plus, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AtSign,
+  Bold,
+  BookOpen,
+  Compass,
+  Eye,
+  EyeOff,
+  Heading2,
+  Italic,
+  Link2,
+  List,
+  ListOrdered,
+  Network,
+  Plus,
+  Quote,
+  X,
+} from 'lucide-react';
 import {
   countWords,
   formatNarrativeCitation,
   formatParentheticalCitation,
   formatShortSourceBadge,
 } from '../../core/apa.ts';
+import { DOCUMENT_TYPE_META } from '../../core/sampleProject.ts';
 import type {
   AcademicSource,
   DiagnosticReport,
@@ -45,6 +62,8 @@ interface ComposeStageProps {
   onQuickCite: (src: AcademicSource, style: 'narrativa' | 'parentetica') => void;
   onAddFacet: (kind?: FacetKind) => void;
   onMoveFacet: (index: number, delta: -1 | 1) => void;
+  canUseAi?: boolean;
+  isReadOnly?: boolean;
   footer: React.ReactNode;
 }
 
@@ -67,15 +86,25 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   onQuickCite,
   onAddFacet,
   onMoveFacet,
+  canUseAi = true,
+  isReadOnly = false,
   footer,
 }) => {
   const [openCiteMenu, setOpenCiteMenu] = useState<string | null>(null);
   const [openConnectorMenu, setOpenConnectorMenu] = useState<string | null>(null);
   const [focusWriteMode, setFocusWriteMode] = useState(false);
+  const [activeBlockKey, setActiveBlockKey] = useState<string>(focusedBlockId || 'intro');
   const [showDiagramModal, setShowDiagramModal] = useState(false);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [cursorMap, setCursorMap] = useState<Record<string, { start: number; end: number }>>({});
   const [atTriggerMap, setAtTriggerMap] = useState<Record<string, number | null>>({});
+
+  const docSpec =
+    DOCUMENT_TYPE_META[project.meta.documentType ?? 'ensayo'] ?? DOCUMENT_TYPE_META.ensayo;
+
+  useEffect(() => {
+    if (focusedBlockId) setActiveBlockKey(focusedBlockId);
+  }, [focusedBlockId]);
 
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
 
@@ -179,6 +208,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     selectionStart: number,
     updater: (nextVal: string) => void
   ) => {
+    setActiveBlockKey(key);
     setCursorMap((m) => ({ ...m, [key]: { start: selectionStart, end: selectionStart } }));
     if (selectionStart > 0 && val[selectionStart - 1] === '@') {
       setAtTriggerMap((m) => ({ ...m, [key]: selectionStart - 1 }));
@@ -186,6 +216,69 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
       setOpenCiteMenu(key);
     }
     updater(val);
+  };
+
+  const applyEditorFormat = (
+    format: 'bold' | 'italic' | 'heading' | 'ul' | 'ol' | 'quote'
+  ) => {
+    const key =
+      activeBlockKey === 'intro' ||
+      activeBlockKey === 'conclusion' ||
+      project.facets.some((f) => f.id === activeBlockKey)
+        ? activeBlockKey
+        : 'intro';
+    const el = textareaRefs.current[key];
+    const currentText =
+      key === 'intro'
+        ? project.intro.content
+        : key === 'conclusion'
+          ? project.conclusion.content
+          : (project.facets.find((f) => f.id === key)?.content ?? '');
+
+    const selStart = el?.selectionStart ?? cursorMap[key]?.start ?? currentText.length;
+    const selEnd = el?.selectionEnd ?? cursorMap[key]?.end ?? selStart;
+    const selected = currentText.slice(selStart, selEnd);
+
+    let replacement = '';
+    if (format === 'bold') {
+      replacement = `**${selected || 'texto destacado'}**`;
+    } else if (format === 'italic') {
+      replacement = `*${selected || 'énfasis o título'}*`;
+    } else if (format === 'heading') {
+      const prefix = selStart > 0 && currentText[selStart - 1] !== '\n' ? '\n\n## ' : '## ';
+      replacement = `${prefix}${selected || 'Subtítulo de apartado'}`;
+    } else if (format === 'ul') {
+      const lines = (selected || 'Primer punto').split('\n');
+      const body = lines.map((l) => `- ${l.replace(/^[-*]\s*/, '')}`).join('\n');
+      const prefix = selStart > 0 && currentText[selStart - 1] !== '\n' ? '\n' : '';
+      replacement = `${prefix}${body}`;
+    } else if (format === 'ol') {
+      const lines = (selected || 'Primer paso').split('\n');
+      const body = lines.map((l, i) => `${i + 1}. ${l.replace(/^\d+\.\s*/, '')}`).join('\n');
+      const prefix = selStart > 0 && currentText[selStart - 1] !== '\n' ? '\n' : '';
+      replacement = `${prefix}${body}`;
+    } else {
+      replacement = selected ? `«${selected}»` : '\n> Cita en bloque o idea clave';
+    }
+
+    const nextText = `${currentText.slice(0, selStart)}${replacement}${currentText.slice(selEnd)}`;
+    const nextCursor = selStart + replacement.length;
+
+    onChangeProject((prev) => {
+      if (key === 'intro') {
+        return { ...prev, intro: { ...prev.intro, content: nextText } };
+      }
+      if (key === 'conclusion') {
+        return { ...prev, conclusion: { ...prev.conclusion, content: nextText } };
+      }
+      return {
+        ...prev,
+        facets: prev.facets.map((f) => (f.id === key ? { ...f, content: nextText } : f)),
+      };
+    });
+
+    setCursorMap((m) => ({ ...m, [key]: { start: nextCursor, end: nextCursor } }));
+    restoreCursor(key, nextCursor);
   };
 
   const renderConnectorMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => {
@@ -308,41 +401,115 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 
       <div className="compose-center">
         <div className="compose-sheet-inner">
+        <div className="composer-docs-toolbar no-print" role="toolbar" aria-label="Herramientas de edición manual">
+          <div className="docs-toolbar-group">
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => applyEditorFormat('bold')}
+              aria-label="Negrita"
+              title="Negrita (**texto**)"
+            >
+              <Bold size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => applyEditorFormat('italic')}
+              aria-label="Cursiva"
+              title="Cursiva (*texto*)"
+            >
+              <Italic size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => applyEditorFormat('heading')}
+              aria-label="Subtítulo de apartado"
+              title="Insertar subtítulo (##)"
+            >
+              <Heading2 size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+            <span className="docs-toolbar-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => applyEditorFormat('ul')}
+              aria-label="Lista con viñetas"
+              title="Lista con viñetas"
+            >
+              <List size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => applyEditorFormat('ol')}
+              aria-label="Lista numerada"
+              title="Lista numerada"
+            >
+              <ListOrdered size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => applyEditorFormat('quote')}
+              aria-label="Comillas o cita en bloque"
+              title="Comillas o cita en bloque"
+            >
+              <Quote size={14} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => {
+                setOpenConnectorMenu(null);
+                setOpenCiteMenu(activeBlockKey);
+              }}
+              aria-label="Insertar cita APA"
+              title="Insertar cita APA en el bloque activo"
+            >
+              <AtSign size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>Citar</span>
+            </button>
+          </div>
+          <div className="docs-toolbar-group">
+            <button
+              type="button"
+              className="docs-tool-btn"
+              onClick={() => setShowDiagramModal(true)}
+              title="Crear o insertar figuras Mermaid y tablas APA 7"
+            >
+              <Network size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span>Figuras / Tablas</span>
+            </button>
+            <button
+              type="button"
+              className={`docs-tool-btn ${focusWriteMode ? 'active' : ''}`}
+              aria-pressed={focusWriteMode}
+              onClick={() => setFocusWriteMode((v) => !v)}
+              title="Ocultar paneles laterales para concentrarte al escribir"
+            >
+              {focusWriteMode ? (
+                <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <EyeOff size={14} strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>{focusWriteMode ? 'Ver paneles' : 'Modo enfoque'}</span>
+            </button>
+          </div>
+        </div>
+
         <div className="compose-heading-panel">
           <div className="row-between wrap-row">
             <span className="muted-xs mono-num">
-              {diagnostics.totalWords} palabras, {diagnostics.ownVoicePercent}% voz propia
+              {docSpec.label} · {diagnostics.totalWords} palabras · {diagnostics.ownVoicePercent}% voz propia
             </span>
-            <div className="row-actions-compact">
-              <button
-                type="button"
-                className="action-outline sm"
-                onClick={() => setShowDiagramModal(true)}
-                title="Crear o insertar figuras Mermaid y tablas APA 7"
-              >
-                <Network size={14} strokeWidth={1.5} aria-hidden="true" /> Figuras / Tablas
-              </button>
-              <button
-                type="button"
-                className="action-outline sm"
-                aria-pressed={focusWriteMode}
-                onClick={() => setFocusWriteMode((v) => !v)}
-                title="Ocultar paneles laterales para concentrarte al escribir"
-              >
-                {focusWriteMode ? (
-                  <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
-                ) : (
-                  <EyeOff size={14} strokeWidth={1.5} aria-hidden="true" />
-                )}
-                {focusWriteMode ? 'Ver paneles' : 'Modo enfoque'}
-              </button>
-            </div>
           </div>
           <textarea
             className="compose-title-input"
             rows={1}
-            aria-label="Título de tu ensayo"
-            placeholder="Título de tu ensayo…"
+            aria-label={`Título de tu ${docSpec.label.toLowerCase()}`}
+            placeholder={`Título de tu ${docSpec.label.toLowerCase()}…`}
             value={project.meta.title}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.preventDefault();
@@ -364,9 +531,9 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           )}
         </div>
 
-        <article className="compose-block">
+        <article id="block-intro" className="compose-block">
           <div className="row-between wrap-row">
-            <span className="part-badge">Inicio (Introducción)</span>
+            <span className="part-badge">{docSpec.introLabel}</span>
             <div className="row-end wrap-row">
               <span className="muted-xs mono-num">{countWords(project.intro.content)} pal.</span>
               {renderConnectorMenu('intro', 'intro')}
@@ -385,9 +552,11 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             rows={5}
             placeholder="Redacta aquí el inicio presentando tu pregunta guía (escribe @ para citar rápido)…"
             value={project.intro.content}
+            onFocus={() => setActiveBlockKey('intro')}
             onSelect={(e) => {
               const start = e.currentTarget.selectionStart;
               const end = e.currentTarget.selectionEnd;
+              setActiveBlockKey('intro');
               setCursorMap((m) => ({ ...m, intro: { start, end } }));
             }}
             onChange={(e) =>
@@ -571,9 +740,11 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             rows={5}
             placeholder="Sintetiza tu recorrido, afirma tu postura y deja una pregunta abierta al lector…"
             value={project.conclusion.content}
+            onFocus={() => setActiveBlockKey('conclusion')}
             onSelect={(e) => {
               const start = e.currentTarget.selectionStart;
               const end = e.currentTarget.selectionEnd;
+              setActiveBlockKey('conclusion');
               setCursorMap((m) => ({ ...m, conclusion: { start, end } }));
             }}
             onChange={(e) =>
@@ -602,6 +773,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           onAddFacetFromMap={() => onAddFacet('juicio_propio')}
           onChangeProject={onChangeProject}
           onFocusBlock={(blockId) => onFocusBlock(blockId)}
+          canUseAi={canUseAi}
+          isReadOnly={isReadOnly}
         />
       )}
 

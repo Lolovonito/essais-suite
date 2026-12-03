@@ -1,13 +1,32 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Compass, Volume2, VolumeX } from 'lucide-react';
-import type { DiagnosticReport, EssayProject, StageId } from '../../core/types.ts';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardList,
+  Compass,
+  Globe,
+  Lock,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import type {
+  DiagnosticReport,
+  DocumentVisibility,
+  EssayProject,
+  StageId,
+} from '../../core/types.ts';
+import { auditAdvisorComments } from '../../services/ai/academicAi.ts';
 import { runVoiceAudit } from '../../services/auditor/voiceAuditor.ts';
+import { defaultCommunityRepository } from '../../services/repositories/communityRepository.ts';
 import { ManuscriptPreview } from '../ManuscriptPreview.tsx';
 import { VoiceAuditorPanel } from '../VoiceAuditorPanel.tsx';
 
 interface ReviewStageProps {
   project: EssayProject;
   diagnostics: DiagnosticReport;
+  canUseAi?: boolean;
+  isReadOnly?: boolean;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
@@ -16,12 +35,20 @@ interface ReviewStageProps {
 export const ReviewStage: React.FC<ReviewStageProps> = ({
   project,
   diagnostics,
+  canUseAi = true,
+  isReadOnly = false,
   onGoToStage,
   onChangeProject,
   onNotify,
 }) => {
   const [speaking, setSpeaking] = useState(false);
   const [speechRate, setSpeechRate] = useState(1);
+  const [showAdvisorAudit, setShowAdvisorAudit] = useState(false);
+  const [advisorComments, setAdvisorComments] = useState('');
+  const [auditingAdvisor, setAuditingAdvisor] = useState(false);
+  const [advisorNotice, setAdvisorNotice] = useState<string | null>(null);
+  const [tagsInput, setTagsInput] = useState((project.tags ?? []).join(', '));
+  const [publishing, setPublishing] = useState(false);
 
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
@@ -245,8 +272,236 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
           project={project}
           onChangeProject={onChangeProject}
           onGoToStage={onGoToStage}
+          canUseAi={canUseAi}
+          isReadOnly={isReadOnly}
           defaultOpen={false}
         />
+
+        <section className="surface-well stack-md" aria-label="Correcciones y observaciones del asesor">
+          <div className="row-between wrap-row">
+            <div className="row-actions-compact">
+              <ClipboardList size={15} strokeWidth={1.6} aria-hidden="true" />
+              <h2 className="section-heading">Observaciones del asesor</h2>
+              <span className="role-tag tag-opinion">Premium</span>
+            </div>
+            <button
+              type="button"
+              className="action-outline sm"
+              aria-expanded={showAdvisorAudit}
+              onClick={() => setShowAdvisorAudit((v) => !v)}
+            >
+              {showAdvisorAudit
+                ? 'Ocultar'
+                : `Checklist (${(project.advisorFeedback ?? []).length})`}
+            </button>
+          </div>
+
+          {showAdvisorAudit && (
+            <div className="stack-sm">
+              <p className="muted-xs">
+                Pega comentarios de tu revisor o contrasta tu borrador contra la rúbrica de Etapa I para generar ajustes puntuales por párrafo.
+              </p>
+
+              {!canUseAi || isReadOnly ? (
+                <div className="editorial-note tone-warning">
+                  <span>
+                    {isReadOnly
+                      ? 'Modo solo lectura por licencia vencida.'
+                      : 'La auditoría asistida de observaciones está disponible en el Plan Premium.'}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <label className="clean-field">
+                    <span className="field-label">Comentarios del docente (opcional)</span>
+                    <textarea
+                      className="app-textarea"
+                      rows={3}
+                      placeholder="Ej. Precisar la tesis en introducción; reforzar el segundo argumento con fuente reciente…"
+                      value={advisorComments}
+                      onChange={(e) => setAdvisorComments(e.target.value)}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    className="btn-primary sm full-w"
+                    disabled={auditingAdvisor}
+                    onClick={async () => {
+                      setAuditingAdvisor(true);
+                      setAdvisorNotice(null);
+                      try {
+                        const res = await auditAdvisorComments(project, advisorComments);
+                        onChangeProject((prev) => ({
+                          ...prev,
+                          advisorFeedback: res.items,
+                        }));
+                        if (res.notice) setAdvisorNotice(res.notice);
+                        onNotify(`Checklist actualizado con ${res.items.length} punto(s).`);
+                      } catch (err) {
+                        onNotify(
+                          err instanceof Error ? err.message : 'No pudimos auditar las observaciones.',
+                          { tone: 'error' }
+                        );
+                      } finally {
+                        setAuditingAdvisor(false);
+                      }
+                    }}
+                  >
+                    <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+                    {auditingAdvisor ? 'Analizando borrador…' : 'Generar checklist de mejoras'}
+                  </button>
+                </>
+              )}
+
+              {advisorNotice && (
+                <div className="editorial-note" role="status">
+                  <span>{advisorNotice}</span>
+                </div>
+              )}
+
+              {(project.advisorFeedback ?? []).length > 0 && (
+                <div className="stack-xs">
+                  {(project.advisorFeedback ?? []).map((item) => (
+                    <div key={item.id} className="auditor-item">
+                      <div className="row-between wrap-row">
+                        <label className="row-actions-compact">
+                          <input
+                            type="checkbox"
+                            disabled={isReadOnly}
+                            checked={item.resolved}
+                            onChange={(e) =>
+                              onChangeProject((prev) => ({
+                                ...prev,
+                                advisorFeedback: (prev.advisorFeedback ?? []).map((f) =>
+                                  f.id === item.id ? { ...f, resolved: e.target.checked } : f
+                                ),
+                              }))
+                            }
+                          />
+                          <strong className="auditor-block-name">{item.paragraphRef}</strong>
+                        </label>
+                        {item.blockId && (
+                          <button
+                            type="button"
+                            className="action-outline sm"
+                            onClick={() => onGoToStage(6, item.blockId)}
+                          >
+                            Ir al párrafo
+                          </button>
+                        )}
+                      </div>
+                      <p className="muted-sm">{item.observation}</p>
+                      <p className="muted-xs">
+                        <strong>Sugerencia:</strong> {item.suggestion}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        <section className="surface-well stack-sm" aria-label="Visibilidad y biblioteca pública">
+          <div className="row-between wrap-row">
+            <h2 className="section-heading">Visibilidad</h2>
+            <div className="seg-group" role="tablist" aria-label="Visibilidad del documento">
+              <button
+                type="button"
+                role="tab"
+                disabled={isReadOnly || publishing}
+                aria-selected={(project.visibility ?? 'private') === 'private'}
+                className={(project.visibility ?? 'private') === 'private' ? 'seg-tab active' : 'seg-tab'}
+                onClick={async () => {
+                  setPublishing(true);
+                  try {
+                    await defaultCommunityRepository.unpublishDocument(project.id);
+                    onChangeProject((prev) => ({
+                      ...prev,
+                      visibility: 'private' as DocumentVisibility,
+                    }));
+                    onNotify('Documento establecido como privado.');
+                  } finally {
+                    setPublishing(false);
+                  }
+                }}
+              >
+                <Lock size={12} strokeWidth={1.6} aria-hidden="true" /> Privado
+              </button>
+              <button
+                type="button"
+                role="tab"
+                disabled={isReadOnly || publishing}
+                aria-selected={project.visibility === 'public'}
+                className={project.visibility === 'public' ? 'seg-tab active' : 'seg-tab'}
+                onClick={async () => {
+                  setPublishing(true);
+                  try {
+                    const parsedTags = tagsInput
+                      .split(',')
+                      .map((t) => t.trim())
+                      .filter(Boolean);
+                    const now = new Date().toISOString();
+                    const updated: EssayProject = {
+                      ...project,
+                      visibility: 'public',
+                      authorDisplayName: project.authorDisplayName || project.meta.author,
+                      tags: parsedTags,
+                      publishedAt: project.publishedAt || now,
+                    };
+                    await defaultCommunityRepository.publishDocument(updated, {
+                      authorDisplayName: updated.authorDisplayName,
+                      tags: parsedTags,
+                    });
+                    onChangeProject(() => updated);
+                    onNotify('Publicado en Explorar / Biblioteca Pública (solo lectura).');
+                  } finally {
+                    setPublishing(false);
+                  }
+                }}
+              >
+                <Globe size={12} strokeWidth={1.6} aria-hidden="true" /> Público
+              </button>
+            </div>
+          </div>
+
+          <p className="muted-xs">
+            Privado por defecto. Al marcarlo público se comparte en modo solo lectura con su cita APA 7 en la Biblioteca Pública.
+          </p>
+
+          <label className="clean-field">
+            <span className="field-label">Autor público (opcional)</span>
+            <input
+              className="app-input"
+              type="text"
+              disabled={isReadOnly}
+              placeholder={project.meta.author || 'Ej. Sofía Ramírez'}
+              value={project.authorDisplayName ?? ''}
+              onChange={(e) =>
+                onChangeProject((prev) => ({ ...prev, authorDisplayName: e.target.value }))
+              }
+            />
+          </label>
+
+          <label className="clean-field">
+            <span className="field-label">Etiquetas (separadas por coma)</span>
+            <input
+              className="app-input"
+              type="text"
+              disabled={isReadOnly}
+              placeholder="educación, lectura, tecnología"
+              value={tagsInput}
+              onChange={(e) => {
+                setTagsInput(e.target.value);
+                const parsed = e.target.value
+                  .split(',')
+                  .map((t) => t.trim())
+                  .filter(Boolean);
+                onChangeProject((prev) => ({ ...prev, tags: parsed }));
+              }}
+            />
+          </label>
+        </section>
       </div>
 
       <div className="review-manuscript">

@@ -3,13 +3,19 @@ import {
   AlertTriangle,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronRight,
   Cloud,
   Compass,
   Copy,
+  Crown,
   Download,
+  Eye,
   Feather,
   FolderOpen,
+  Globe,
   Home,
+  Layers,
   LogIn,
   LogOut,
   Moon,
@@ -18,15 +24,25 @@ import {
   Plus,
   Search,
   Settings,
+  ShieldAlert,
+  Sparkles,
   Sun,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import type {
+  LicensePermissions,
+  LicensePreset,
+  LicenseState,
+} from '../config/planConfig.ts';
 import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
 import { exportProjectEssai } from '../core/exportApa.ts';
 import {
   CURIOSITY_REALMS,
+  DOCUMENT_TYPE_LIST,
+  DOCUMENT_TYPE_META,
+  getExampleCatalog,
   getTwelveHourRecommendations,
   PROJECT_TEMPLATES,
   type ProjectTemplate,
@@ -35,13 +51,23 @@ import { exportFullBackupJson } from '../core/storage.ts';
 import type {
   AppSettings,
   AuroraTheme,
+  DocumentKind,
   EssayModality,
   EssayProject,
   HubSection,
   StageId,
   UserProfile,
 } from '../core/types.ts';
+import {
+  getAiClientConfig,
+  saveAiClientConfig,
+  type AiClientConfig,
+} from '../services/ai/aiClient.ts';
 import { GuideSectionView } from './GuideSectionView.tsx';
+import { InstitutionalPages } from './InstitutionalPages.tsx';
+import { PlansView } from './PlansView.tsx';
+import { PublicLibraryView } from './PublicLibraryView.tsx';
+import { SiteFooter } from './SiteFooter.tsx';
 import { STAGE_HEADERS } from './stages/stageMeta.ts';
 import { ModalDialog } from './ui/ModalDialog.tsx';
 import { ErrorState, SkeletonList } from './ui/StateViews.tsx';
@@ -59,6 +85,8 @@ interface HomeHubProps {
   activeProjectId: string;
   profile: UserProfile;
   settings: AppSettings;
+  license: LicenseState;
+  permissions: LicensePermissions;
   userAccount?: { name: string; email: string } | null;
   onOpenAuth?: () => void;
   onSignOut?: () => void;
@@ -68,10 +96,12 @@ interface HomeHubProps {
   onCreateProject: (opts: {
     title?: string;
     modality: EssayModality;
+    documentType?: DocumentKind;
     topic: string;
     question: string;
     initialStage?: StageId;
   }) => void;
+  onCloneExample: (example: EssayProject) => void;
   onDuplicateProject: (project: EssayProject) => void;
   onDeleteProject: (projectId: string) => void;
   onImportProjectFile: (file: File) => void;
@@ -79,6 +109,7 @@ interface HomeHubProps {
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onUpdateSettings: (settings: AppSettings) => void;
+  onSelectLicensePreset: (preset: LicensePreset) => void;
 }
 
 const THEME_OPTIONS: Array<{ id: AuroraTheme; label: string; desc: string }> = [
@@ -94,9 +125,19 @@ const HUB_NAV_ITEMS: Array<{
   icon: React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>;
 }> = [
   { id: 'inicio', label: 'Mesa de ensayos', icon: Home },
+  { id: 'explorar', label: 'Explorar', icon: Globe },
   { id: 'curiosidad', label: 'Ideas para tu ensayo', icon: Compass },
+  { id: 'ejemplos', label: 'Ejemplos y plantillas', icon: Layers },
   { id: 'guia', label: 'Guía del ensayista', icon: BookOpen },
+  { id: 'planes', label: 'Planes y licencias', icon: Crown },
   { id: 'ajustes', label: 'Perfil y ambiente', icon: Settings },
+];
+
+const LICENSE_SIM_PRESETS: Array<{ id: LicensePreset; label: string }> = [
+  { id: 'demo', label: 'Demo (Premium)' },
+  { id: 'basic', label: 'Básico' },
+  { id: 'premium', label: 'Premium' },
+  { id: 'expired', label: 'Vencida (solo lectura)' },
 ];
 
 const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string; full: string }> = [
@@ -121,6 +162,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   activeProjectId,
   profile,
   settings,
+  license,
+  permissions,
   userAccount,
   onOpenAuth,
   onSignOut,
@@ -128,6 +171,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onOpenProjectAtStage,
   onOpenCommandPalette,
   onCreateProject,
+  onCloneExample,
   onDuplicateProject,
   onDeleteProject,
   onImportProjectFile,
@@ -135,11 +179,16 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onNotify,
   onUpdateProfile,
   onUpdateSettings,
+  onSelectLicensePreset,
 }) => {
   const [showNewModal, setShowNewModal] = useState(false);
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
+  const [selectedDocKind, setSelectedDocKind] = useState<DocumentKind>('ensayo');
   const [newTitle, setNewTitle] = useState('');
   const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
+  const [inspectExample, setInspectExample] = useState<EssayProject | null>(null);
+  const [showAiConfig, setShowAiConfig] = useState(false);
+  const [aiConfig, setAiConfig] = useState<AiClientConfig>(() => getAiClientConfig());
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof localStorage === 'undefined') return false;
     return localStorage.getItem('essais.sidebarCollapsed.v1') === '1';
@@ -147,6 +196,29 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [signOutStep, setSignOutStep] = useState<0 | 1 | 2>(0);
   const [stagePopupId, setStagePopupId] = useState<StageId | null>(null);
   const [stagePopupStep, setStagePopupStep] = useState<'info' | 'pick'>('info');
+
+  const examples = useMemo(() => getExampleCatalog(), []);
+  const activeLicensePreset: LicensePreset =
+    license.status === 'expired'
+      ? 'expired'
+      : license.status === 'demo'
+        ? 'demo'
+        : license.tier === 'premium'
+          ? 'premium'
+          : 'basic';
+
+  const isInstitutionalSection =
+    section === 'nosotros' ||
+    section === 'terminos' ||
+    section === 'privacidad' ||
+    section === 'soporte' ||
+    section === 'contacto';
+
+  const toggleDarkMode = () => {
+    const target: AuroraTheme =
+      settings.theme === 'nocturno' ? settings.lastLightTheme ?? 'cielo' : 'nocturno';
+    onUpdateSettings({ ...settings, theme: target });
+  };
 
   const openStagePopup = (stageId: StageId) => {
     setStagePopupId(stageId);
@@ -216,6 +288,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const atEssayLimit = projects.length >= maxEssays;
 
   const handleOpenNewModal = () => {
+    if (!permissions.canCreate) {
+      onNotify(
+        'Tu licencia está vencida (modo solo lectura). Renueva tu plan para crear documentos nuevos.',
+        { tone: 'error' }
+      );
+      return;
+    }
     if (atEssayLimit) {
       if (!userAccount && onOpenAuth) {
         onOpenAuth();
@@ -235,6 +314,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     onCreateProject({
       title: newTitle.trim(),
       modality: selectedTpl.modality,
+      documentType: selectedDocKind,
       topic: selectedTpl.suggestedTopic,
       question: selectedTpl.suggestedQuestion,
     });
@@ -310,15 +390,10 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             <button
               type="button"
               className="icon-action sm hub-mobile-theme-btn"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  theme: settings.theme === 'nocturno' ? 'cielo' : 'nocturno',
-                })
-              }
+              onClick={toggleDarkMode}
               aria-label={
                 settings.theme === 'nocturno'
-                  ? 'Cambiar a modo claro Atlas Mineral'
+                  ? 'Cambiar a modo claro'
                   : 'Cambiar a Lámpara Nocturna'
               }
               title={settings.theme === 'nocturno' ? 'Modo claro' : 'Lámpara Nocturna'}
@@ -378,6 +453,9 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     )}
                     {item.id === 'curiosidad' && (
                       <span className="sidebar-count">{CURIOSITY_REALMS.length}</span>
+                    )}
+                    {item.id === 'ejemplos' && (
+                      <span className="sidebar-count">{examples.length}</span>
                     )}
                   </button>
                 </li>
@@ -459,15 +537,10 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             <button
               type="button"
               className="icon-action sm"
-              onClick={() =>
-                onUpdateSettings({
-                  ...settings,
-                  theme: settings.theme === 'nocturno' ? 'cielo' : 'nocturno',
-                })
-              }
+              onClick={toggleDarkMode}
               aria-label={
                 settings.theme === 'nocturno'
-                  ? 'Cambiar a modo claro Atlas Mineral'
+                  ? 'Cambiar a modo claro'
                   : 'Cambiar a Lámpara Nocturna'
               }
               title={settings.theme === 'nocturno' ? 'Modo claro' : 'Lámpara Nocturna'}
@@ -533,20 +606,22 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       type="button"
                       className={latestProject ? 'action-outline tone-accent' : 'btn-primary'}
                       onClick={handleOpenNewModal}
+                      disabled={!permissions.canCreate}
                     >
                       <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Nuevo ensayo
                     </button>
                     <button
                       type="button"
                       className="action-outline"
-                      onClick={() => onChangeSection('curiosidad')}
+                      onClick={() => onChangeSection('explorar')}
                     >
-                      <Compass size={15} strokeWidth={1.6} aria-hidden="true" /> Ideas para tu ensayo
+                      <Globe size={15} strokeWidth={1.6} aria-hidden="true" /> Explorar biblioteca
                     </button>
                     <button
                       type="button"
                       className="action-quiet"
                       onClick={() => importFileRef.current?.click()}
+                      disabled={!permissions.canCreate}
                     >
                       <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /> Abrir .essai
                     </button>
@@ -568,6 +643,24 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </section>
 
             <div className="hub-body">
+              {permissions.isReadOnly && (
+                <div className="editorial-note tone-error row-between wrap-row" role="alert">
+                  <div className="row-actions-compact">
+                    <ShieldAlert size={16} strokeWidth={1.6} aria-hidden="true" />
+                    <span>
+                      <strong>Licencia vencida (solo lectura):</strong> puedes consultar tus textos y descargar todos tus archivos <code>.essai</code>, <code>.docx</code> y PDF, pero crear o editar está bloqueado.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="action-outline sm"
+                    onClick={() => onChangeSection('planes')}
+                  >
+                    Ver planes
+                  </button>
+                </div>
+              )}
+
               <section className="stack-md" aria-label="Ensayo en curso">
                 <div className="hub-section-head">
                   <h2 className="section-heading">
@@ -601,14 +694,22 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       <div className="stack-xs">
                         <h3 className="active-desk-title">Mesa libre: elige una etapa para comenzar</h3>
                         <p className="muted-sm">
-                          No hay ensayos activos. Pulsa cualquiera de las 7 etapas o crea un proyecto guiado para empezar un archivo .essai.
+                          No hay documentos activos. Pulsa cualquiera de las 7 etapas, crea tu primer proyecto o clona un ejemplo de referencia sin mezclar contenido ajeno en tu escritorio.
                         </p>
                       </div>
                       <div className="row-end wrap-row">
                         <button
                           type="button"
+                          className="action-outline sm"
+                          onClick={() => onChangeSection('ejemplos')}
+                        >
+                          <Layers size={14} strokeWidth={1.6} aria-hidden="true" /> Ejemplos y plantillas
+                        </button>
+                        <button
+                          type="button"
                           className="btn-primary sm"
                           onClick={handleOpenNewModal}
+                          disabled={!permissions.canCreate}
                         >
                           <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Crear primer ensayo
                         </button>
@@ -641,13 +742,21 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                   <article className="active-desk">
                     <div className="active-desk-main">
                       <div className="row-between wrap-row">
-                        <span className="role-tag tag-opinion">
-                          {latestProject.meta.modality === 'expositivo'
-                            ? 'Ensayo expositivo'
-                            : latestProject.meta.modality === 'critico'
-                              ? 'Ensayo crítico'
-                              : 'Ensayo argumentativo'}
-                        </span>
+                        <div className="row-actions-compact wrap-row">
+                          <span className="role-tag tag-opinion">
+                            {DOCUMENT_TYPE_META[latestProject.meta.documentType ?? 'ensayo'].label}
+                          </span>
+                          <span className="role-tag">
+                            {latestProject.meta.modality === 'expositivo'
+                              ? 'Expositivo'
+                              : latestProject.meta.modality === 'critico'
+                                ? 'Crítico'
+                                : 'Argumentativo'}
+                          </span>
+                          {latestProject.visibility === 'public' && (
+                            <span className="role-tag tag-example">Público</span>
+                          )}
+                        </div>
                         <time className="muted-xs mono-num" dateTime={latestProject.updatedAt}>
                           Actualizado{' '}
                           {new Date(latestProject.updatedAt).toLocaleDateString('es-MX', {
@@ -746,6 +855,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           <button
                             type="button"
                             className="icon-action sm"
+                            disabled={!permissions.canCreate}
                             onClick={() => onDuplicateProject(latestProject)}
                             aria-label="Duplicar ensayo"
                             title="Duplicar ensayo"
@@ -767,6 +877,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           <button
                             type="button"
                             className="icon-action sm danger"
+                            disabled={!permissions.canEdit}
                             onClick={() => onDeleteProject(latestProject.id)}
                             aria-label="Eliminar ensayo"
                             title="Eliminar ensayo"
@@ -789,14 +900,15 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       });
                       return (
                         <article key={proj.id} className="project-item">
-                          <div className="row-between">
-                            <span className="role-tag tag-opinion">
-                              {proj.meta.modality === 'expositivo'
-                                ? 'Expositivo'
-                                : proj.meta.modality === 'critico'
-                                  ? 'Crítico'
-                                  : 'Argumentativo'}
-                            </span>
+                          <div className="row-between wrap-row">
+                            <div className="row-actions-compact wrap-row">
+                              <span className="role-tag tag-opinion">
+                                {DOCUMENT_TYPE_META[proj.meta.documentType ?? 'ensayo'].label}
+                              </span>
+                              {proj.visibility === 'public' && (
+                                <span className="role-tag tag-example">Público</span>
+                              )}
+                            </div>
                             <time className="muted-xs mono-num" dateTime={proj.updatedAt}>
                               {dateLabel}
                             </time>
@@ -826,6 +938,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                               <button
                                 type="button"
                                 className="icon-action sm"
+                                disabled={!permissions.canCreate}
                                 onClick={() => onDuplicateProject(proj)}
                                 aria-label="Duplicar ensayo"
                                 title="Duplicar"
@@ -847,6 +960,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                               <button
                                 type="button"
                                 className="icon-action sm danger"
+                                disabled={!permissions.canEdit}
                                 onClick={() => onDeleteProject(proj.id)}
                                 aria-label="Eliminar ensayo"
                                 title="Eliminar"
@@ -876,10 +990,12 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       key={`${rec.realmId}-${rec.article.title}`}
                       type="button"
                       className="realm-card realm-spotlight"
+                      disabled={!permissions.canCreate}
                       onClick={() =>
                         onCreateProject({
                           title: '',
                           modality: rec.article.modality,
+                          documentType: 'ensayo',
                           topic: rec.article.starterTopic,
                           question: rec.article.starterQuestion,
                         })
@@ -991,10 +1107,12 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <button
                       type="button"
                       className="action-outline tone-accent"
+                      disabled={!permissions.canCreate}
                       onClick={() =>
                         onCreateProject({
                           title: '',
                           modality: art.modality,
+                          documentType: 'ensayo',
                           topic: art.starterTopic,
                           question: art.starterQuestion,
                         })
@@ -1009,7 +1127,84 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
         )}
 
+        {section === 'explorar' && (
+          <div className="hub-body">
+            <PublicLibraryView onNotify={onNotify} />
+          </div>
+        )}
+
+        {section === 'ejemplos' && (
+          <div className="hub-body">
+            <div className="section-intro">
+              <h1 className="display-sub">Ejemplos y plantillas de uso</h1>
+              <p className="muted-sm">
+                Consulta documentos académicos resueltos para ver cómo funcionan las 7 etapas y las normas APA 7. No aparecen en tu mesa hasta que decidas clonarlos como base editable.
+              </p>
+            </div>
+
+            <div className="two-col-spacious">
+              {examples.map((item) => {
+                const ex = item.project;
+                const diag = evaluateEssayDiagnostics(ex);
+                return (
+                  <article key={item.id} className="editorial-article">
+                    <div className="row-between wrap-row">
+                      <span className="role-tag tag-example">{item.badge}</span>
+                      <span className="muted-xs mono-num">
+                        {diag.totalWords} pal. · {ex.sources.length} fuente(s)
+                      </span>
+                    </div>
+                    <h2 className="section-heading">{ex.meta.title}</h2>
+                    <p className="article-body">{item.summary}</p>
+                    <p className="muted-xs">
+                      <strong>Postura guía:</strong>{' '}
+                      {ex.etapa3.personalPosture || ex.etapa3.refinedProblem || ex.etapa1.initialProblem}
+                    </p>
+                    <div className="row-start wrap-row">
+                      <button
+                        type="button"
+                        className="action-outline sm"
+                        onClick={() => setInspectExample(ex)}
+                      >
+                        <Eye size={14} strokeWidth={1.6} aria-hidden="true" /> Ver ejemplo
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary sm"
+                        disabled={!permissions.canCreate}
+                        onClick={() => onCloneExample(ex)}
+                      >
+                        <Copy size={14} strokeWidth={1.6} aria-hidden="true" /> Clonar como base
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {section === 'guia' && <GuideSectionView />}
+
+        {section === 'planes' && (
+          <div className="hub-body">
+            <PlansView
+              license={license}
+              permissions={permissions}
+              onSelectPreset={onSelectLicensePreset}
+            />
+          </div>
+        )}
+
+        {isInstitutionalSection && (
+          <div className="hub-body">
+            <InstitutionalPages
+              section={section}
+              onBack={() => onChangeSection('inicio')}
+              onNavigate={onChangeSection}
+            />
+          </div>
+        )}
 
         {section === 'ajustes' && (
           <div className="hub-body">
@@ -1146,6 +1341,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <button
                       type="button"
                       className="action-outline sm"
+                      disabled={!permissions.canCreate}
                       onClick={() => backupFileRef.current?.click()}
                     >
                       <Upload size={14} strokeWidth={1.5} aria-hidden="true" /> Restaurar copia
@@ -1169,14 +1365,117 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 </div>
               </section>
             </div>
+
+            <section className="surface-sheet stack-md" aria-label="Asistente IA y licencias">
+              <div className="row-between wrap-row">
+                <div className="stack-xs">
+                  <div className="row-actions-compact">
+                    <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" />
+                    <h2 className="section-heading">Asistente IA y simulador de licencia</h2>
+                  </div>
+                  <p className="muted-sm">
+                    Configura un endpoint compatible con <code>/chat/completions</code> (opcional) y prueba los estados de licencia sin afectar tu cuenta.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="action-outline sm"
+                  aria-expanded={showAiConfig}
+                  onClick={() => setShowAiConfig((v) => !v)}
+                >
+                  {showAiConfig ? (
+                    <>
+                      <ChevronDown size={14} strokeWidth={1.6} aria-hidden="true" /> Ocultar ajustes
+                    </>
+                  ) : (
+                    <>
+                      <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" /> Configurar IA y plan
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {showAiConfig && (
+                <div className="stack-md">
+                  <div className="stack-xs">
+                    <span className="meta-label">
+                      Estado de licencia simulado ({permissions.badgeLabel})
+                    </span>
+                    <div className="chip-row" role="group" aria-label="Simulador de licencia">
+                      {LICENSE_SIM_PRESETS.map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          className={`chip-option ${activeLicensePreset === preset.id ? 'active' : ''}`}
+                          onClick={() => onSelectLicensePreset(preset.id)}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="settings-divider">
+                    <span className="meta-label">Proveedor de IA agnóstico (OpenAI-compatible)</span>
+                    <div className="two-col-tight">
+                      <label className="clean-field">
+                        <span className="field-label">URL base</span>
+                        <input
+                          className="app-input"
+                          type="url"
+                          placeholder="https://openrouter.ai/api/v1"
+                          value={aiConfig.baseUrl}
+                          onChange={(e) => setAiConfig((c) => ({ ...c, baseUrl: e.target.value }))}
+                        />
+                      </label>
+                      <label className="clean-field">
+                        <span className="field-label">Modelo</span>
+                        <input
+                          className="app-input"
+                          type="text"
+                          placeholder="nvidia/nemotron-3-nano-30b-a3b:free"
+                          value={aiConfig.model}
+                          onChange={(e) => setAiConfig((c) => ({ ...c, model: e.target.value }))}
+                        />
+                      </label>
+                    </div>
+                    <label className="clean-field">
+                      <span className="field-label">API Key (se guarda solo en este navegador)</span>
+                      <input
+                        className="app-input"
+                        type="password"
+                        autoComplete="off"
+                        placeholder="sk-… (opcional: sin clave usa sugerencias heurísticas offline)"
+                        value={aiConfig.apiKey}
+                        onChange={(e) => setAiConfig((c) => ({ ...c, apiKey: e.target.value }))}
+                      />
+                    </label>
+                    <div className="row-end">
+                      <button
+                        type="button"
+                        className="action-outline sm tone-accent"
+                        onClick={() => {
+                          saveAiClientConfig(aiConfig);
+                          onNotify('Configuración de asistente IA guardada localmente.');
+                        }}
+                      >
+                        Guardar configuración IA
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </section>
           </div>
         )}
+
+        <SiteFooter onNavigate={onChangeSection} />
       </main>
 
       <ModalDialog open={showNewModal} label="Crear nuevo ensayo" onClose={() => setShowNewModal(false)}>
         <form className="dialog-surface stack-md" onSubmit={handleConfirmCreate}>
           <div className="row-between">
-            <h2 className="section-heading">Elige el enfoque inicial</h2>
+            <h2 className="section-heading">Nuevo documento académico</h2>
             <button
               type="button"
               className="icon-action"
@@ -1187,25 +1486,49 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </button>
           </div>
 
-          <div className="choice-grid-2" role="radiogroup" aria-label="Plantilla de ensayo">
-            {PROJECT_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                type="button"
-                role="radio"
-                aria-checked={selectedTpl.id === tpl.id}
-                className={`choice-option ${selectedTpl.id === tpl.id ? 'selected' : ''}`}
-                onClick={() => setSelectedTpl(tpl)}
-              >
-                <span className="choice-icon" aria-hidden="true">
-                  <StudioIcon name={tpl.iconKey} size={16} />
-                </span>
-                <div>
-                  <span className="choice-option-title">{tpl.name}</span>
-                  <span className="choice-option-desc">{tpl.description}</span>
-                </div>
-              </button>
-            ))}
+          <div className="stack-xs">
+            <span className="field-label">Tipo de documento</span>
+            <div className="chip-row" role="radiogroup" aria-label="Tipo de documento">
+              {DOCUMENT_TYPE_LIST.map((doc) => (
+                <button
+                  key={doc.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedDocKind === doc.id}
+                  className={`chip-option ${selectedDocKind === doc.id ? 'active' : ''}`}
+                  onClick={() => setSelectedDocKind(doc.id)}
+                >
+                  {doc.label}
+                </button>
+              ))}
+            </div>
+            <span className="field-helper">
+              {DOCUMENT_TYPE_META[selectedDocKind].shortDesc}
+            </span>
+          </div>
+
+          <div className="stack-xs">
+            <span className="field-label">Enfoque argumental</span>
+            <div className="choice-grid-2" role="radiogroup" aria-label="Plantilla de ensayo">
+              {PROJECT_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selectedTpl.id === tpl.id}
+                  className={`choice-option ${selectedTpl.id === tpl.id ? 'selected' : ''}`}
+                  onClick={() => setSelectedTpl(tpl)}
+                >
+                  <span className="choice-icon" aria-hidden="true">
+                    <StudioIcon name={tpl.iconKey} size={16} />
+                  </span>
+                  <div>
+                    <span className="choice-option-title">{tpl.name}</span>
+                    <span className="choice-option-desc">{tpl.description}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
 
           <label className="clean-field">
@@ -1382,12 +1705,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <button
                       type="button"
                       className="btn-primary"
+                      disabled={!permissions.canCreate}
                       onClick={() => {
                         const targetStage = stagePopupId;
                         closeStagePopup();
                         onCreateProject({
                           title: '',
                           modality: 'argumentativo',
+                          documentType: 'ensayo',
                           topic: '',
                           question: '',
                           initialStage: targetStage,
@@ -1469,12 +1794,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <button
                       type="button"
                       className="action-outline sm tone-accent"
+                      disabled={!permissions.canCreate}
                       onClick={() => {
                         const targetStage = stagePopupId;
                         closeStagePopup();
                         onCreateProject({
                           title: '',
                           modality: 'argumentativo',
+                          documentType: 'ensayo',
                           topic: '',
                           question: '',
                           initialStage: targetStage,
@@ -1489,6 +1816,75 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </div>
           );
         })()}
+      </ModalDialog>
+
+      <ModalDialog
+        open={inspectExample !== null}
+        size="wide"
+        label={inspectExample ? `Ejemplo: ${inspectExample.meta.title}` : 'Ejemplo académico'}
+        onClose={() => setInspectExample(null)}
+      >
+        {inspectExample && (
+          <div className="dialog-surface stack-md">
+            <div className="row-between wrap-row">
+              <div className="stack-xs">
+                <span className="role-tag tag-example">
+                  {DOCUMENT_TYPE_META[inspectExample.meta.documentType ?? 'ensayo'].label} · Solo lectura
+                </span>
+                <h2 className="section-heading">{inspectExample.meta.title}</h2>
+              </div>
+              <button
+                type="button"
+                className="icon-action sm"
+                onClick={() => setInspectExample(null)}
+                aria-label="Cerrar ejemplo"
+              >
+                <X size={16} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="public-doc-reader stack-md">
+              <div className="stack-xs">
+                <span className="meta-label">Pregunta guía</span>
+                <p className="muted-sm">
+                  {inspectExample.etapa3.refinedProblem || inspectExample.etapa1.initialProblem}
+                </p>
+              </div>
+              <div className="stack-xs">
+                <span className="meta-label">Postura / tesis</span>
+                <p className="muted-sm">{inspectExample.etapa3.personalPosture}</p>
+              </div>
+              {inspectExample.facets.map((facet) => (
+                <section key={facet.id} className="stack-xs">
+                  <h3 className="field-label">{facet.title}</h3>
+                  <p className="article-body">{facet.content}</p>
+                </section>
+              ))}
+            </div>
+
+            <div className="row-end wrap-row">
+              <button
+                type="button"
+                className="action-outline"
+                onClick={() => setInspectExample(null)}
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!permissions.canCreate}
+                onClick={() => {
+                  const chosen = inspectExample;
+                  setInspectExample(null);
+                  onCloneExample(chosen);
+                }}
+              >
+                <Copy size={14} strokeWidth={1.6} aria-hidden="true" /> Clonar como base editable
+              </button>
+            </div>
+          </div>
+        )}
       </ModalDialog>
     </div>
   );

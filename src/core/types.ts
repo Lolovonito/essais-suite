@@ -1,5 +1,11 @@
 export type EssayLogic = 'deductivo' | 'inductivo';
 export type EssayModality = 'argumentativo' | 'expositivo' | 'critico';
+export type DocumentKind =
+  | 'ensayo'
+  | 'tesis'
+  | 'tesina'
+  | 'investigacion'
+  | 'trabajo_academico';
 
 export type FacetKind =
   | 'juicio_propio'
@@ -14,7 +20,40 @@ export type StageId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type MaturityLevel = 'pendiente' | 'en_curso' | 'solido';
 
 export type AuroraTheme = 'cielo' | 'menta' | 'lavanda' | 'nocturno';
-export type HubSection = 'inicio' | 'curiosidad' | 'guia' | 'ajustes';
+export type HubSection =
+  | 'inicio'
+  | 'explorar'
+  | 'ejemplos'
+  | 'curiosidad'
+  | 'guia'
+  | 'planes'
+  | 'ajustes'
+  | 'nosotros'
+  | 'terminos'
+  | 'privacidad'
+  | 'soporte'
+  | 'contacto';
+
+export type DocumentVisibility = 'private' | 'public';
+
+export interface AdvisorGuidelines {
+  rawInstructions: string;
+  wordCountTarget: number | null;
+  requiredSections: string[];
+  tone: string;
+  citationRules: string;
+  keyConstraints: string[];
+  updatedAt: string;
+}
+
+export interface AdvisorFeedbackItem {
+  id: string;
+  paragraphRef: string;
+  blockId?: string;
+  observation: string;
+  suggestion: string;
+  resolved: boolean;
+}
 
 export interface UserProfile {
   name: string;
@@ -25,6 +64,7 @@ export interface UserProfile {
 
 export interface AppSettings {
   theme: AuroraTheme;
+  lastLightTheme?: Exclude<AuroraTheme, 'nocturno'>;
   fontScale: 'normal' | 'grande';
 }
 
@@ -111,6 +151,7 @@ export interface EssayProject {
     date: string;
     logic: EssayLogic;
     modality?: EssayModality;
+    documentType?: DocumentKind;
     useApaBibliography: boolean;
   };
   etapa1: {
@@ -139,6 +180,12 @@ export interface EssayProject {
   cards: StudioCard[];
   figures?: EssayFigure[];
   tables?: EssayTable[];
+  advisorGuidelines?: AdvisorGuidelines;
+  advisorFeedback?: AdvisorFeedbackItem[];
+  visibility?: DocumentVisibility;
+  authorDisplayName?: string;
+  tags?: string[];
+  publishedAt?: string;
   reviewChecks: {
     readAloud: boolean;
     spellingChecked: boolean;

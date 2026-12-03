@@ -1,4 +1,4 @@
-import { createSampleProject, normalizeProject } from './sampleProject.ts';
+import { normalizeProject } from './sampleProject.ts';
 import type { AppSettings, EssayProject, UserProfile } from './types.ts';
 
 const DB_NAME = 'essais_studio_db';
@@ -19,6 +19,7 @@ const DEFAULT_PROFILE: UserProfile = {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'cielo',
+  lastLightTheme: 'cielo',
   fontScale: 'normal',
 };
 
@@ -96,16 +97,19 @@ export async function loadAllProjects(): Promise<EssayProject[]> {
         initial = null;
       }
     }
-    const seed = initial ?? createSampleProject();
-    await saveProjectToStore(seed);
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(SEEDED_KEY, '1');
-      } catch {
-        // Ignorar
+    const seed = initial;
+    if (seed) {
+      await saveProjectToStore(seed);
+      if (typeof localStorage !== 'undefined') {
+        try {
+          localStorage.setItem(SEEDED_KEY, '1');
+        } catch {
+          // Ignorar
+        }
       }
+      return [seed];
     }
-    return [seed];
+    return [];
   }
 
   if (typeof localStorage !== 'undefined') {
@@ -189,8 +193,24 @@ export function loadAppSettings(): AppSettings {
   if (typeof localStorage === 'undefined') return DEFAULT_SETTINGS;
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+    if (!raw) {
+      const prefersDark =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches;
+      return {
+        ...DEFAULT_SETTINGS,
+        theme: prefersDark ? 'nocturno' : 'cielo',
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<AppSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...parsed,
+      lastLightTheme:
+        parsed.lastLightTheme ??
+        (parsed.theme && parsed.theme !== 'nocturno' ? parsed.theme : 'cielo'),
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }

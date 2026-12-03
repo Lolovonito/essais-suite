@@ -714,10 +714,16 @@
     border-color: var(--color-success-border);
   }
 
-  .role-tag.tag-source {
+  .role-tag.tag-source,
+  .role-tag.tag-error {
     background: var(--node-source-soft);
     color: var(--node-source);
     border-color: var(--color-error-border);
+  }
+
+  .role-tag.tag-error {
+    background: var(--color-error-soft);
+    color: var(--color-error);
   }
 
   .apa-badge {
@@ -761,6 +767,12 @@
     color: var(--color-warning);
   }
 
+  .editorial-note.tone-error {
+    background: var(--color-error-soft);
+    border-color: var(--color-error-border);
+    color: var(--color-error);
+  }
+
   .editorial-note-icon {
     color: var(--color-accent);
     margin-top: 2px;
@@ -768,6 +780,14 @@
 
   .editorial-note.tone-success .editorial-note-icon {
     color: var(--color-success);
+  }
+
+  .editorial-note.tone-warning .editorial-note-icon {
+    color: var(--color-warning);
+  }
+
+  .editorial-note.tone-error .editorial-note-icon {
+    color: var(--color-error);
   }
 
   /* Progress meter */
@@ -785,6 +805,14 @@
     background: var(--color-accent);
     transform-origin: left center;
     transition: transform var(--dur-short) var(--ease-out);
+  }
+
+  .meter-fill.tone-warning {
+    background: var(--color-warning);
+  }
+
+  .meter-fill.tone-error {
+    background: var(--color-error);
   }
 
   /* Explicit State Views */

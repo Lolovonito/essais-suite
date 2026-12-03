@@ -30,6 +30,8 @@ interface EmptyStateProps {
   description: string;
   actionLabel?: string;
   onAction?: () => void;
+  secondaryLabel?: string;
+  onSecondary?: () => void;
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -38,6 +40,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description,
   actionLabel,
   onAction,
+  secondaryLabel,
+  onSecondary,
 }) => (
   <div className="state-panel empty" role="region" aria-label={title}>
     <div className="state-icon" aria-hidden="true">
@@ -45,11 +49,20 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
     </div>
     <strong className="state-title">{title}</strong>
     <p className="state-desc">{description}</p>
-    {actionLabel && onAction && (
-      <button type="button" className="action-outline sm" onClick={onAction}>
-        {actionLabel}
-      </button>
-    )}
+    {(actionLabel && onAction) || (secondaryLabel && onSecondary) ? (
+      <div className="row-start wrap-row">
+        {actionLabel && onAction && (
+          <button type="button" className="action-outline sm" onClick={onAction}>
+            {actionLabel}
+          </button>
+        )}
+        {secondaryLabel && onSecondary && (
+          <button type="button" className="action-quiet sm" onClick={onSecondary}>
+            {secondaryLabel}
+          </button>
+        )}
+      </div>
+    ) : null}
   </div>
 );
 

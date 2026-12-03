@@ -1,4 +1,91 @@
-import type { EssayModality, EssayProject, UserProfile } from './types.ts';
+import type { DocumentKind, EssayModality, EssayProject, UserProfile } from './types.ts';
+
+export interface DocumentTypeSpec {
+  id: DocumentKind;
+  label: string;
+  shortDesc: string;
+  problemLabel: string;
+  postureLabel: string;
+  introLabel: string;
+  bodyLabel: string;
+  conclusionLabel: string;
+  starterFacets: Array<{ title: string; kind: 'juicio_propio' | 'ejemplo_ilustrativo' | 'confrontacion_autores' }>;
+}
+
+export const DOCUMENT_TYPE_META: Record<DocumentKind, DocumentTypeSpec> = {
+  ensayo: {
+    id: 'ensayo',
+    label: 'Ensayo',
+    shortDesc: 'Reflexión personal dialogada con autores y ejemplos reales.',
+    problemLabel: 'Pregunta o problema central',
+    postureLabel: 'Tu postura personal o tesis eje',
+    introLabel: 'Inicio (Introducción)',
+    bodyLabel: 'Desarrollo de argumentos',
+    conclusionLabel: 'Cierre (Conclusión)',
+    starterFacets: [
+      { title: 'Mi primera razón principal', kind: 'juicio_propio' },
+      { title: 'Un ejemplo de la vida real', kind: 'ejemplo_ilustrativo' },
+    ],
+  },
+  tesis: {
+    id: 'tesis',
+    label: 'Tesis',
+    shortDesc: 'Investigación extensa con hipótesis, marco teórico y hallazgos.',
+    problemLabel: 'Planteamiento del problema',
+    postureLabel: 'Hipótesis o tesis central',
+    introLabel: 'Capítulo I: Introducción y planteamiento',
+    bodyLabel: 'Marco teórico y análisis',
+    conclusionLabel: 'Conclusiones y líneas futuras',
+    starterFacets: [
+      { title: 'Estado de la cuestión', kind: 'confrontacion_autores' },
+      { title: 'Sustento metodológico y evidencia', kind: 'juicio_propio' },
+    ],
+  },
+  tesina: {
+    id: 'tesina',
+    label: 'Tesina',
+    shortDesc: 'Monografía académica acotada con revisión bibliográfica focalizada.',
+    problemLabel: 'Delimitación del tema',
+    postureLabel: 'Objetivo o tesis monográfica',
+    introLabel: 'Introducción y delimitación',
+    bodyLabel: 'Capítulos monográficos',
+    conclusionLabel: 'Conclusiones generales',
+    starterFacets: [
+      { title: 'Antecedentes conceptuales', kind: 'confrontacion_autores' },
+      { title: 'Análisis del caso delimitado', kind: 'ejemplo_ilustrativo' },
+    ],
+  },
+  investigacion: {
+    id: 'investigacion',
+    label: 'Investigación',
+    shortDesc: 'Artículo o reporte empírico con pregunta, método y discusión.',
+    problemLabel: 'Pregunta de investigación',
+    postureLabel: 'Hipótesis de trabajo',
+    introLabel: 'Introducción y propósito',
+    bodyLabel: 'Desarrollo, datos y discusión',
+    conclusionLabel: 'Discusión final y conclusiones',
+    starterFacets: [
+      { title: 'Revisión de literatura previa', kind: 'confrontacion_autores' },
+      { title: 'Evidencia y análisis de hallazgos', kind: 'juicio_propio' },
+    ],
+  },
+  trabajo_academico: {
+    id: 'trabajo_academico',
+    label: 'Trabajo académico',
+    shortDesc: 'Informe escolar o universitario claro con estructura APA 7.',
+    problemLabel: 'Tema o consigna principal',
+    postureLabel: 'Idea directriz del trabajo',
+    introLabel: 'Introducción',
+    bodyLabel: 'Desarrollo por apartados',
+    conclusionLabel: 'Síntesis y cierre',
+    starterFacets: [
+      { title: 'Apartado de contexto', kind: 'confrontacion_autores' },
+      { title: 'Análisis y aplicación práctica', kind: 'ejemplo_ilustrativo' },
+    ],
+  },
+};
+
+export const DOCUMENT_TYPE_LIST: DocumentTypeSpec[] = Object.values(DOCUMENT_TYPE_META);
 
 export type StudioIconKey =
   | 'sprout'
@@ -493,6 +580,7 @@ export function createSampleProject(): EssayProject {
       date: today,
       logic: 'deductivo',
       modality: 'argumentativo',
+      documentType: 'ensayo',
       useApaBibliography: true,
     },
     etapa1: {
@@ -652,13 +740,15 @@ export function createBlankProject(
   profile?: Partial<UserProfile>,
   modality: EssayModality = 'argumentativo',
   seedTopic = '',
-  seedQuestion = ''
+  seedQuestion = '',
+  documentType: DocumentKind = 'ensayo'
 ): EssayProject {
   const today = new Date().toLocaleDateString('es-MX', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
+  const docSpec = DOCUMENT_TYPE_META[documentType] ?? DOCUMENT_TYPE_META.ensayo;
 
   return {
     id: `essais-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -673,6 +763,7 @@ export function createBlankProject(
       date: today,
       logic: 'deductivo',
       modality,
+      documentType,
       useApaBibliography: true,
     },
     etapa1: {
@@ -690,28 +781,16 @@ export function createBlankProject(
       content: '',
       citedSourceIds: [],
     },
-    facets: [
-      {
-        id: `facet-${Date.now()}`,
-        title: 'Mi primera razón principal',
-        kind: 'juicio_propio',
-        planNote: '',
-        content: '',
-        linkedCardIds: [],
-        citedSourceIds: [],
-        reconnectsToTheme: true,
-      },
-      {
-        id: `facet-${Date.now() + 1}`,
-        title: 'Un ejemplo de la vida real',
-        kind: 'ejemplo_ilustrativo',
-        planNote: '',
-        content: '',
-        linkedCardIds: [],
-        citedSourceIds: [],
-        reconnectsToTheme: true,
-      },
-    ],
+    facets: docSpec.starterFacets.map((item, idx) => ({
+      id: `facet-${Date.now() + idx}`,
+      title: item.title,
+      kind: item.kind,
+      planNote: '',
+      content: '',
+      linkedCardIds: [],
+      citedSourceIds: [],
+      reconnectsToTheme: true,
+    })),
     conclusion: {
       planSynthesis: '',
       readerQuestion: '',
@@ -722,6 +801,9 @@ export function createBlankProject(
     cards: [],
     figures: [],
     tables: [],
+    advisorFeedback: [],
+    visibility: 'private',
+    tags: [],
     reviewChecks: {
       readAloud: false,
       spellingChecked: false,
@@ -730,8 +812,112 @@ export function createBlankProject(
   };
 }
 
+export interface ExampleCatalogItem {
+  id: string;
+  badge: string;
+  summary: string;
+  project: EssayProject;
+}
+
+export function getExampleCatalog(): ExampleCatalogItem[] {
+  const essayExample = createSampleProject();
+
+  const researchExample = createBlankProject(
+    { name: 'Carlos Mendoza', institution: 'Facultad de Humanidades', course: 'Metodología de Investigación' },
+    'expositivo',
+    'Lectura digital vs. impresa en universitarios',
+    '¿En qué medida el soporte impreso mejora la comprensión de textos argumentativos frente a la pantalla?',
+    'investigacion'
+  );
+  researchExample.id = 'example-investigacion-lectura';
+  researchExample.meta.title = 'Comprensión profunda en soporte impreso frente a lectura en pantalla';
+  researchExample.etapa3.personalPosture =
+    'La lectura en papel favorece el mapeo espacial del argumento y reduce la fatiga atencional en textos extensos.';
+  researchExample.facets = [
+    {
+      id: 'ex-inv-1',
+      title: 'Marco previo sobre lectura en pantalla',
+      kind: 'confrontacion_autores',
+      planNote: 'Contrastar hallazgos sobre atención sostenida y lectura superficial.',
+      content:
+        'Diversos estudios comparativos sugieren que los lectores en pantalla tienden a explorar el texto en patrón diagonal, privilegiando palabras aisladas sobre la progresión argumental completa.',
+      linkedCardIds: [],
+      citedSourceIds: [],
+      reconnectsToTheme: true,
+    },
+    {
+      id: 'ex-inv-2',
+      title: 'Implicaciones para hábitos de estudio',
+      kind: 'juicio_propio',
+      planNote: 'Proponer estrategias híbridas sin demonizar lo digital.',
+      content:
+        'Más que descartar los dispositivos digitales, conviene reservar los momentos de lectura analítica profunda para materiales libres de notificaciones y con anotación marginal activa.',
+      linkedCardIds: [],
+      citedSourceIds: [],
+      reconnectsToTheme: true,
+    },
+  ];
+
+  const tesinaExample = createBlankProject(
+    { name: 'Ana Lucía Ortiz', institution: 'Escuela Nacional Preparatoria', course: 'Seminario de Titulación' },
+    'critico',
+    'Arquitectura escolar y bienestar estudiantil',
+    '¿Cómo incide la iluminación natural y el diseño de áreas verdes en la concentración en el aula?',
+    'tesina'
+  );
+  tesinaExample.id = 'example-tesina-arquitectura';
+  tesinaExample.meta.title = 'Luz natural y espacios abiertos como condiciones pedagógicas en la escuela';
+  tesinaExample.etapa3.personalPosture =
+    'El diseño espacial del plantel no es un adorno arquitectónico, sino una variable activa del aprendizaje cotidiano.';
+
+  return [
+    {
+      id: essayExample.id,
+      badge: 'Ensayo · Completo en 7 etapas',
+      summary:
+        'Ejemplo resuelto de principio a fin con fuentes verificadas, fichas de paráfrasis, mapa radial y referencias APA 7.',
+      project: essayExample,
+    },
+    {
+      id: researchExample.id,
+      badge: 'Investigación · Estructura base',
+      summary:
+        'Plantilla comentada para artículo o reporte empírico con pregunta metodológica y bloques de discusión.',
+      project: researchExample,
+    },
+    {
+      id: tesinaExample.id,
+      badge: 'Tesina · Esquema monográfico',
+      summary:
+        'Base organizada para delimitación de tema, capítulos monográficos y revisión bibliográfica.',
+      project: tesinaExample,
+    },
+  ];
+}
+
+export function cloneExampleProject(
+  example: EssayProject,
+  profile?: Partial<UserProfile>
+): EssayProject {
+  const cloned = normalizeProject(structuredClone(example));
+  cloned.id = `essais-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  cloned.updatedAt = new Date().toISOString();
+  cloned.visibility = 'private';
+  cloned.meta.author = profile?.name?.trim() || cloned.meta.author;
+  cloned.meta.institution = profile?.institution?.trim() || cloned.meta.institution;
+  cloned.meta.course = profile?.course?.trim() || cloned.meta.course;
+  cloned.meta.instructor = profile?.instructor?.trim() || cloned.meta.instructor;
+  return cloned;
+}
+
 export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
-  const base = createBlankProject();
+  const base = createBlankProject(
+    undefined,
+    raw.meta?.modality ?? 'argumentativo',
+    '',
+    '',
+    raw.meta?.documentType ?? 'ensayo'
+  );
   return {
     ...base,
     ...raw,
@@ -747,6 +933,12 @@ export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
     cards: Array.isArray(raw.cards) ? raw.cards : [],
     figures: Array.isArray(raw.figures) ? raw.figures : [],
     tables: Array.isArray(raw.tables) ? raw.tables : [],
+    advisorGuidelines: raw.advisorGuidelines,
+    advisorFeedback: Array.isArray(raw.advisorFeedback) ? raw.advisorFeedback : [],
+    visibility: raw.visibility === 'public' ? 'public' : 'private',
+    authorDisplayName: raw.authorDisplayName,
+    tags: Array.isArray(raw.tags) ? raw.tags : [],
+    publishedAt: raw.publishedAt,
     reviewChecks: { ...base.reviewChecks, ...(raw.reviewChecks ?? {}) },
   };
 }
