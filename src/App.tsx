@@ -479,7 +479,13 @@ export const App: React.FC = () => {
   );
 
   const handleCreateProject = useCallback(
-    async (opts: { title?: string; modality: EssayModality; topic: string; question: string }) => {
+    async (opts: {
+      title?: string;
+      modality: EssayModality;
+      topic: string;
+      question: string;
+      initialStage?: StageId;
+    }) => {
       if (!checkEssayQuota(1)) return;
       flushPendingSave();
       const created = createBlankProject(profile, opts.modality, opts.topic, opts.question);
@@ -488,7 +494,7 @@ export const App: React.FC = () => {
       setProjects((list) => [created, ...list]);
       setActiveId(created.id);
       setFocusedBlockId(created.facets[0]?.id ?? null);
-      setActiveStage(1);
+      setActiveStage(opts.initialStage ?? 1);
       setViewMode('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       const uid = authUserRef.current?.uid;
@@ -518,8 +524,13 @@ export const App: React.FC = () => {
     }
     setProjects((list) => {
       const remaining = list.filter((p) => p.id !== projectId);
-      if (activeId === projectId && remaining[0]) {
-        setActiveId(remaining[0].id);
+      if (activeId === projectId) {
+        if (remaining[0]) {
+          setActiveId(remaining[0].id);
+        } else {
+          setActiveId('');
+          setFocusedBlockId(null);
+        }
       }
       return remaining;
     });

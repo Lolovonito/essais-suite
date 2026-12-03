@@ -8,6 +8,7 @@ const LEGACY_KEY = 'essais.activeProject.lyc3.v1';
 const PROFILE_KEY = 'essais.userProfile.v1';
 const SETTINGS_KEY = 'essais.appSettings.v1';
 const FALLBACK_PROJECTS_KEY = 'essais.projects.fallback.v1';
+const SEEDED_KEY = 'essais.seeded.v1';
 
 const DEFAULT_PROFILE: UserProfile = {
   name: '',
@@ -77,6 +78,12 @@ export async function loadAllProjects(): Promise<EssayProject[]> {
   }
 
   if (projects.length === 0) {
+    const alreadySeeded =
+      typeof localStorage !== 'undefined' && localStorage.getItem(SEEDED_KEY) === '1';
+    if (alreadySeeded) {
+      return [];
+    }
+
     // Migrar ensayo previo si existía en localStorage
     let initial: EssayProject | null = null;
     if (typeof localStorage !== 'undefined') {
@@ -91,7 +98,22 @@ export async function loadAllProjects(): Promise<EssayProject[]> {
     }
     const seed = initial ?? createSampleProject();
     await saveProjectToStore(seed);
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(SEEDED_KEY, '1');
+      } catch {
+        // Ignorar
+      }
+    }
     return [seed];
+  }
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(SEEDED_KEY, '1');
+    } catch {
+      // Ignorar
+    }
   }
 
   return projects.sort(

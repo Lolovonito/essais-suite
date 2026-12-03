@@ -6,7 +6,6 @@ import {
   Copy,
   Download,
   Feather,
-  FilePlus2,
   FolderOpen,
   Home,
   LogIn,
@@ -35,7 +34,7 @@ import type {
 } from '../core/types.ts';
 import { ENCARTA_GUIDE_CARDS } from '../core/writingToolkit.ts';
 import { ModalDialog } from './ui/ModalDialog.tsx';
-import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
+import { ErrorState, SkeletonList } from './ui/StateViews.tsx';
 import { StudioIcon } from './ui/StudioIcon.tsx';
 
 interface HomeHubProps {
@@ -61,6 +60,7 @@ interface HomeHubProps {
     modality: EssayModality;
     topic: string;
     question: string;
+    initialStage?: StageId;
   }) => void;
   onDuplicateProject: (project: EssayProject) => void;
   onDeleteProject: (projectId: string) => void;
@@ -89,14 +89,14 @@ const HUB_NAV_ITEMS: Array<{
   { id: 'ajustes', label: 'Perfil y ambiente', icon: Settings },
 ];
 
-const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string }> = [
-  { id: 1, roman: 'I', short: 'Tema' },
-  { id: 2, roman: 'II', short: 'Fuentes' },
-  { id: 3, roman: 'III', short: 'Postura' },
-  { id: 4, roman: 'IV', short: 'Mapa' },
-  { id: 5, roman: 'V', short: 'Plan' },
-  { id: 6, roman: 'VI', short: 'Prosa' },
-  { id: 7, roman: 'VII', short: 'APA 7' },
+const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string; full: string }> = [
+  { id: 1, roman: 'I', short: 'Tema', full: 'Selección del tema' },
+  { id: 2, roman: 'II', short: 'Fuentes', full: 'Consulta y fichas' },
+  { id: 3, roman: 'III', short: 'Postura', full: 'Pregunta y postura' },
+  { id: 4, roman: 'IV', short: 'Mapa', full: 'Análisis de ideas' },
+  { id: 5, roman: 'V', short: 'Plan', full: 'Esqueleto lógico' },
+  { id: 6, roman: 'VI', short: 'Prosa', full: 'Composición' },
+  { id: 7, roman: 'VII', short: 'APA 7', full: 'Revisión y entrega' },
 ];
 
 export const HomeHub: React.FC<HomeHubProps> = ({
@@ -453,13 +453,55 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     onRetry={onRetryLoad}
                   />
                 ) : !latestProject || !latestDiag ? (
-                  <EmptyState
-                    icon={<FilePlus2 size={20} strokeWidth={1.5} />}
-                    title="Todavía no tienes ensayos guardados"
-                    description="Crea tu primer proyecto desde cero o elige una plantilla guiada para comenzar."
-                    actionLabel="Crear primer ensayo"
-                    onAction={() => setShowNewModal(true)}
-                  />
+                  <article className="active-desk is-empty" aria-label="Menú completo de 7 etapas">
+                    <div className="active-desk-empty-head row-between wrap-row">
+                      <div className="stack-xs">
+                        <h3 className="active-desk-title">Mesa libre: elige una etapa para comenzar</h3>
+                        <p className="muted-sm">
+                          No hay ensayos activos. Pulsa cualquiera de las 7 etapas o crea un proyecto guiado para empezar un archivo .essai.
+                        </p>
+                      </div>
+                      <div className="row-end wrap-row">
+                        <button
+                          type="button"
+                          className="btn-primary sm"
+                          onClick={handleOpenNewModal}
+                        >
+                          <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Crear primer ensayo
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className="desk-stage-strip is-full"
+                      role="group"
+                      aria-label="Comenzar un ensayo en cualquiera de las 7 etapas"
+                    >
+                      {STAGE_CHIPS.map((st) => (
+                        <button
+                          key={st.id}
+                          type="button"
+                          className="desk-stage-cell is-expanded"
+                          onClick={() =>
+                            onCreateProject({
+                              title: '',
+                              modality: 'argumentativo',
+                              topic: '',
+                              question: '',
+                              initialStage: st.id,
+                            })
+                          }
+                          title={`Comenzar en Etapa ${st.roman}: ${st.full}`}
+                        >
+                          <span className="desk-stage-top">
+                            <span className="desk-stage-roman">{st.roman}</span>
+                          </span>
+                          <span className="desk-stage-name">{st.short}</span>
+                          <span className="desk-stage-desc">{st.full}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </article>
                 ) : (
                   <article className="active-desk">
                     <div className="active-desk-main">
@@ -587,17 +629,15 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           >
                             <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                           </button>
-                          {projects.length > 1 && (
-                            <button
-                              type="button"
-                              className="icon-action sm danger"
-                              onClick={() => onDeleteProject(latestProject.id)}
-                              aria-label="Eliminar ensayo"
-                              title="Eliminar ensayo"
-                            >
-                              <Trash2 size={15} strokeWidth={1.5} aria-hidden="true" />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            className="icon-action sm danger"
+                            onClick={() => onDeleteProject(latestProject.id)}
+                            aria-label="Eliminar ensayo"
+                            title="Eliminar ensayo"
+                          >
+                            <Trash2 size={15} strokeWidth={1.5} aria-hidden="true" />
+                          </button>
                         </div>
                       </div>
                     </div>

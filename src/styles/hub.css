@@ -90,6 +90,35 @@
     grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
   }
 
+  .active-desk.is-empty {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px 24px;
+    gap: 18px;
+  }
+
+  .active-desk-empty-head {
+    align-items: center;
+  }
+
+  .desk-stage-strip.is-full {
+    width: 100%;
+    padding-top: 16px;
+    gap: 10px;
+  }
+
+  .desk-stage-cell.is-expanded {
+    padding: 14px 12px;
+    gap: 5px;
+    min-height: 92px;
+    justify-content: space-between;
+  }
+
+  .desk-stage-desc {
+    font-size: 0.72rem;
+    color: var(--color-muted);
+    line-height: 1.35;
+  }
+
   .active-desk-main {
     padding: 22px 24px;
     display: flex;
