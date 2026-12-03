@@ -44,7 +44,8 @@
     --dur-short: 210ms;
 
     /* Layout & Z-Layers */
-    --sidebar-w: 236px;
+    --sidebar-w: 248px;
+    --sidebar-w-collapsed: 64px;
     --topbar-h: 54px;
     --container: 1240px;
     --container-studio: 1560px;

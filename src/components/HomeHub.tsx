@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Check,
   Compass,
@@ -11,6 +12,8 @@ import {
   LogIn,
   LogOut,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   Settings,
@@ -130,6 +133,30 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
   const [newTitle, setNewTitle] = useState('');
   const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return false;
+    return localStorage.getItem('essais.sidebarCollapsed.v1') === '1';
+  });
+  const [signOutStep, setSignOutStep] = useState<0 | 1 | 2>(0);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('essais.sidebarCollapsed.v1', next ? '1' : '0');
+      } catch {
+        // Ignorar
+      }
+      return next;
+    });
+  };
+
+  const requestSignOut = () => setSignOutStep(1);
+  const cancelSignOut = () => setSignOutStep(0);
+  const confirmFinalSignOut = () => {
+    setSignOutStep(0);
+    onSignOut?.();
+  };
 
   const importFileRef = useRef<HTMLInputElement | null>(null);
   const backupFileRef = useRef<HTMLInputElement | null>(null);
@@ -189,17 +216,34 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const firstName = profile.name.trim().split(' ')[0];
 
   return (
-    <div className="hub-shell">
+    <div className={`hub-shell ${sidebarCollapsed ? 'is-collapsed' : ''}`}>
       <aside className="hub-sidebar" aria-label="Navegación del vestíbulo">
         <div className="hub-sidebar-top">
-          <div className="brand-lockup">
-            <div className="brand-seal" aria-hidden="true">
-              <Feather size={15} strokeWidth={1.6} />
+          <div className="hub-brand-row">
+            <div className="brand-lockup" title="Essais · Gabinete de escritura">
+              <div className="brand-seal" aria-hidden="true">
+                <Feather size={15} strokeWidth={1.6} />
+              </div>
+              <div className="brand-copy">
+                <span className="brand-wordmark">Essais</span>
+                <span className="brand-meta">Gabinete de escritura</span>
+              </div>
             </div>
-            <div className="brand-copy">
-              <span className="brand-wordmark">Essais</span>
-              <span className="brand-meta">Gabinete de escritura</span>
-            </div>
+
+            <button
+              type="button"
+              className="icon-action sm hub-collapse-btn"
+              onClick={toggleSidebar}
+              aria-expanded={!sidebarCollapsed}
+              aria-label={sidebarCollapsed ? 'Desplegar barra lateral' : 'Contraer barra lateral'}
+              title={sidebarCollapsed ? 'Desplegar barra lateral' : 'Contraer barra lateral'}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen size={15} strokeWidth={1.6} aria-hidden="true" />
+              ) : (
+                <PanelLeftClose size={15} strokeWidth={1.6} aria-hidden="true" />
+              )}
+            </button>
           </div>
 
           <div className="hub-mobile-actions">
@@ -207,10 +251,12 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               type="button"
               className="cmd-trigger-btn hub-cmd"
               onClick={onOpenCommandPalette}
+              aria-label="Abrir paleta de comandos (Ctrl K)"
+              title="Ir a… (Ctrl K)"
             >
               <span className="row-actions-compact">
-                <Search size={13} strokeWidth={1.6} aria-hidden="true" />
-                <span>Ir a…</span>
+                <Search size={14} strokeWidth={1.6} aria-hidden="true" />
+                <span className="cmd-text-wrap">Ir a…</span>
               </span>
               <kbd>Ctrl K</kbd>
             </button>
@@ -242,7 +288,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               <button
                 type="button"
                 className="icon-action sm hub-mobile-theme-btn"
-                onClick={onSignOut}
+                onClick={requestSignOut}
                 aria-label="Cerrar sesión"
                 title={`Cerrar sesión (${userAccount.name})`}
               >
@@ -273,11 +319,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     type="button"
                     className={`sidebar-nav-btn ${isActive ? 'active' : ''}`}
                     aria-current={isActive ? 'page' : undefined}
+                    aria-label={item.label}
+                    title={item.label}
                     onClick={() => onChangeSection(item.id)}
                   >
                     <span className="sidebar-nav-left">
-                      <Icon size={15} strokeWidth={1.6} aria-hidden={true} />
-                      <span>{item.label}</span>
+                      <Icon size={16} strokeWidth={1.6} aria-hidden={true} />
+                      <span className="sidebar-nav-label">{item.label}</span>
                     </span>
                     {item.id === 'inicio' && (
                       <span className="sidebar-count">{projects.length}</span>
@@ -293,71 +341,120 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         </nav>
 
         <div className="sidebar-foot">
-          <span className="sidebar-foot-label">Atmósfera de lectura</span>
-          <div className="atmosphere-swatches" role="radiogroup" aria-label="Cambiar atmósfera cromática">
-            {THEME_OPTIONS.map((t) => {
-              const checked = settings.theme === t.id;
-              return (
+          <div className="sidebar-foot-expanded stack-sm">
+            <span className="sidebar-foot-label">Atmósfera de lectura</span>
+            <div className="atmosphere-swatches" role="radiogroup" aria-label="Cambiar atmósfera cromática">
+              {THEME_OPTIONS.map((t) => {
+                const checked = settings.theme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={checked}
+                    aria-label={t.label}
+                    title={t.label}
+                    className="swatch-btn"
+                    onClick={() => onUpdateSettings({ ...settings, theme: t.id })}
+                  >
+                    <span className={`swatch-dot swatch-${t.id}`} aria-hidden="true">
+                      {checked && <Check size={9} strokeWidth={2.8} className="swatch-check" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="sidebar-quota-row">
+              <span className="mono-num">
+                {projects.length}/{maxEssays} ensayos (.essai)
+              </span>
+              <span>
+                {userAccount
+                  ? cloudStatus === 'syncing'
+                    ? 'Sincronizando…'
+                    : cloudStatus === 'synced'
+                      ? 'En nube'
+                      : 'Local'
+                  : 'Sin sesión'}
+              </span>
+            </div>
+
+            {userAccount && onSignOut ? (
+              <div className="sidebar-account">
+                <div className="sidebar-account-info">
+                  <span className="sidebar-account-name">{userAccount.name}</span>
+                  {userAccount.email && (
+                    <span className="sidebar-account-email">{userAccount.email}</span>
+                  )}
+                </div>
                 <button
-                  key={t.id}
                   type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  aria-label={t.label}
-                  title={t.label}
-                  className="swatch-btn"
-                  onClick={() => onUpdateSettings({ ...settings, theme: t.id })}
+                  className="icon-action sm"
+                  onClick={requestSignOut}
+                  aria-label="Cerrar sesión"
+                  title="Cerrar sesión"
                 >
-                  <span className={`swatch-dot swatch-${t.id}`} aria-hidden="true">
-                    {checked && <Check size={9} strokeWidth={2.8} className="swatch-check" />}
-                  </span>
+                  <LogOut size={14} strokeWidth={1.6} aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
-          <div className="sidebar-quota-row">
-            <span className="mono-num">
-              {projects.length}/{maxEssays} ensayos (.essai)
-            </span>
-            <span>
-              {userAccount
-                ? cloudStatus === 'syncing'
-                  ? 'Sincronizando…'
-                  : cloudStatus === 'synced'
-                    ? 'En nube'
-                    : 'Local'
-                : 'Sin sesión'}
-            </span>
+              </div>
+            ) : onOpenAuth ? (
+              <button
+                type="button"
+                className="action-outline sm full-w"
+                onClick={onOpenAuth}
+              >
+                <LogIn size={14} strokeWidth={1.6} aria-hidden="true" />
+                <span>Iniciar sesión (hasta 10)</span>
+              </button>
+            ) : null}
           </div>
 
-          {userAccount && onSignOut ? (
-            <div className="sidebar-account">
-              <div className="sidebar-account-info">
-                <span className="sidebar-account-name">{userAccount.name}</span>
-                {userAccount.email && (
-                  <span className="sidebar-account-email">{userAccount.email}</span>
-                )}
-              </div>
+          <div className="sidebar-foot-collapsed">
+            <button
+              type="button"
+              className="icon-action sm"
+              onClick={() =>
+                onUpdateSettings({
+                  ...settings,
+                  theme: settings.theme === 'nocturno' ? 'cielo' : 'nocturno',
+                })
+              }
+              aria-label={
+                settings.theme === 'nocturno'
+                  ? 'Cambiar a modo claro Atlas Mineral'
+                  : 'Cambiar a Lámpara Nocturna'
+              }
+              title={settings.theme === 'nocturno' ? 'Modo claro' : 'Lámpara Nocturna'}
+            >
+              {settings.theme === 'nocturno' ? (
+                <Sun size={16} strokeWidth={1.6} aria-hidden="true" />
+              ) : (
+                <Moon size={16} strokeWidth={1.6} aria-hidden="true" />
+              )}
+            </button>
+
+            {userAccount && onSignOut ? (
               <button
                 type="button"
                 className="icon-action sm"
-                onClick={onSignOut}
+                onClick={requestSignOut}
                 aria-label="Cerrar sesión"
-                title="Cerrar sesión"
+                title={`Cerrar sesión (${userAccount.name})`}
               >
-                <LogOut size={14} strokeWidth={1.6} aria-hidden="true" />
+                <LogOut size={16} strokeWidth={1.6} aria-hidden="true" />
               </button>
-            </div>
-          ) : onOpenAuth ? (
-            <button
-              type="button"
-              className="action-outline sm full-w"
-              onClick={onOpenAuth}
-            >
-              <LogIn size={14} strokeWidth={1.6} aria-hidden="true" />
-              <span>Iniciar sesión (hasta 10)</span>
-            </button>
-          ) : null}
+            ) : onOpenAuth ? (
+              <button
+                type="button"
+                className="icon-action sm"
+                onClick={onOpenAuth}
+                aria-label="Iniciar sesión con Google"
+                title="Iniciar sesión con Google (hasta 10 ensayos)"
+              >
+                <LogIn size={16} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         </div>
       </aside>
 
@@ -1110,6 +1207,77 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </button>
           </div>
         </form>
+      </ModalDialog>
+
+      <ModalDialog
+        open={signOutStep > 0}
+        label="Confirmar cierre de sesión"
+        onClose={cancelSignOut}
+      >
+        <div className="dialog-surface stack-md">
+          <div className="row-between">
+            <h2 className="section-heading">
+              {signOutStep === 1
+                ? '¿Cerrar tu sesión de Google?'
+                : 'Segunda advertencia: confirma el cierre'}
+            </h2>
+            <button
+              type="button"
+              className="icon-action sm"
+              onClick={cancelSignOut}
+              aria-label="Cancelar cierre de sesión"
+            >
+              <X size={16} strokeWidth={1.6} aria-hidden="true" />
+            </button>
+          </div>
+
+          {signOutStep === 1 ? (
+            <>
+              <p className="muted-sm">
+                Se desconectará la cuenta{' '}
+                <strong>{userAccount?.email || userAccount?.name || 'actual'}</strong> de este navegador.
+                Volverás al modo local con límite de 2 ensayos; tus archivos <code>.essai</code> sincronizados permanecerán guardados en la nube.
+              </p>
+              <div className="row-end">
+                <button type="button" className="action-outline" onClick={cancelSignOut}>
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="action-outline tone-warning"
+                  onClick={() => setSignOutStep(2)}
+                >
+                  Continuar
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="editorial-note tone-warning" role="alert">
+                <AlertTriangle size={16} strokeWidth={1.6} aria-hidden="true" />
+                <span>
+                  <strong>Advertencia final:</strong> asegúrate de que tus cambios recientes ya estén sincronizados o descargados en <code>.essai</code> antes de salir. ¿Deseas cerrar sesión definitivamente?
+                </span>
+              </div>
+              <div className="row-end">
+                <button
+                  type="button"
+                  className="action-outline"
+                  onClick={() => setSignOutStep(1)}
+                >
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={confirmFinalSignOut}
+                >
+                  <LogOut size={15} strokeWidth={1.6} aria-hidden="true" /> Sí, cerrar sesión
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </ModalDialog>
     </div>
   );
