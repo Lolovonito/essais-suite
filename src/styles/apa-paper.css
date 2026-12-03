@@ -1,79 +1,152 @@
-/* APA 7 Archival Print Manuscript Sheets — Sharp 0px Paper Cut, Zero Double Bezels */
+/* APA 7 Archival Print Manuscript Sheets — Exact US Letter 8.5in x 11in (1:1 parity with PDF & .docx) */
+@page {
+  size: letter portrait;
+  margin: 1in;
+
+  @top-right {
+    content: counter(page);
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 12pt;
+    color: #000000;
+    vertical-align: bottom;
+    padding-bottom: 0.25in;
+  }
+}
+
 @layer components {
+  .apa-preview-viewport {
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+  }
+
+  .apa-scale-stage {
+    position: relative;
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
   .apa-sheets-stack {
+    width: 8.5in;
+    flex-shrink: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 24px;
+    gap: 28px;
+    transform-origin: top center;
   }
 
+  /* Exact US Letter 8.5in x 11in (816px x 1056px @ 96dpi) with 1in (2.54cm) APA 7 margins */
   .apa-paper-sheet {
     position: relative;
-    width: 100%;
-    max-width: 660px;
-    min-height: 540px;
+    width: 8.5in;
+    min-height: 11in;
+    box-sizing: border-box;
     background: var(--paper-apa-bg);
     color: var(--paper-apa-ink);
-    padding: 56px 96px;
+    padding: 1in;
     border-radius: 0;
     border: var(--rule-hair) solid var(--paper-apa-rule);
-    font-family: var(--font-paper);
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
     font-size: 12pt;
-    line-height: 1.9;
+    line-height: 2;
+    text-align: left;
   }
 
+  .apa-paper-sheet.is-cover {
+    height: 11in;
+    overflow: hidden;
+  }
+
+  /* Top-right page number at 0.5in from top & 1in from right (matches docx header=720, right=1440 twips) */
   .apa-page-num {
     position: absolute;
-    top: 24px;
-    right: 96px;
-    font-size: 11pt;
+    top: 0.5in;
+    right: 1in;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 12pt;
+    line-height: 1;
+    color: var(--paper-apa-ink);
+  }
+
+  /* Visual page-break guide when body spans > 1 US Letter page */
+  .apa-page-guide {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1px dashed var(--paper-apa-rule);
+    pointer-events: none;
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5in 1in 0;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 12pt;
+    line-height: 1;
     color: var(--paper-apa-muted);
   }
 
+  /* Matches docx cover: before=2160 twips (1.5in), after=480 twips (0.333in) */
   .apa-cover-block {
-    margin-top: 72px;
+    margin-top: 1.5in;
     text-align: center;
   }
 
   .apa-cover-title {
-    font-family: var(--font-paper);
-    font-size: 14pt;
-    font-weight: 600;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 2;
     color: var(--paper-apa-ink);
-    margin-bottom: 32px;
+    margin: 0 0 0.333in;
   }
 
   .apa-cover-meta p {
     margin: 0;
+    font-size: 12pt;
+    line-height: 2;
   }
 
   .apa-body-centered-title {
     text-align: center;
-    font-family: var(--font-paper);
-    font-size: 12.5pt;
-    font-weight: 600;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 2;
     color: var(--paper-apa-ink);
-    margin-bottom: 10px;
+    margin: 0;
   }
 
+  /* Exact 0.5in (1.27cm / 720 twips) first-line indent, zero extra paragraph gap */
   .apa-paper-paragraph {
     margin: 0;
-    text-indent: 1.27cm;
+    text-indent: 0.5in;
+    font-size: 12pt;
+    line-height: 2;
+    overflow-wrap: break-word;
   }
 
   .apa-paper-blockquote {
-    margin: 10px 0 10px 1.27cm;
+    margin: 0 0 0 0.5in;
     text-indent: 0;
+    font-size: 12pt;
+    line-height: 2;
+    overflow-wrap: break-word;
   }
 
+  /* Exact 0.5in (1.27cm / 720 twips) hanging indent, double-spaced with zero extra gap */
   .apa-hanging-ref {
-    margin: 0 0 10px 1.27cm;
-    text-indent: -1.27cm;
+    margin: 0 0 0 0.5in;
+    text-indent: -0.5in;
+    font-size: 12pt;
+    line-height: 2;
     overflow-wrap: anywhere;
   }
 
   .apa-hanging-ref a {
     color: var(--paper-apa-link);
+    text-decoration: underline;
   }
 
   .apa-empty-refs {
@@ -81,23 +154,30 @@
     text-align: center;
     font-family: var(--font-body);
     font-size: var(--text-sm);
+    line-height: 1.6;
+    margin-top: 24px;
   }
 
   .apa-paper-figure,
   .apa-paper-table-block {
-    margin: 18px 0;
+    margin: 12pt 0;
+    break-inside: avoid;
     page-break-inside: avoid;
   }
 
   .apa-paper-figure-num {
     margin: 0;
-    font-weight: 600;
+    font-size: 12pt;
+    font-weight: 700;
+    line-height: 2;
     color: var(--paper-apa-ink);
   }
 
   .apa-paper-figure-title {
-    margin: 0 0 8px;
+    margin: 0 0 6pt;
+    font-size: 12pt;
     font-style: italic;
+    line-height: 2;
     color: var(--paper-apa-ink);
   }
 
@@ -105,79 +185,109 @@
     max-width: 100%;
     height: auto;
     display: block;
-    margin: 8px 0;
+    margin: 6pt auto;
   }
 
   .apa-paper-figure-note {
-    margin: 8px 0 0;
-    font-size: var(--text-sm);
-    line-height: 1.5;
+    margin: 6pt 0 0;
+    font-size: 12pt;
+    line-height: 2;
     color: var(--paper-apa-ink);
   }
 
   .apa-paper-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--text-sm);
-    line-height: 1.45;
+    font-size: 12pt;
+    line-height: 1.5;
     color: var(--paper-apa-ink);
-    border-top: 2px solid var(--paper-apa-ink);
-    border-bottom: 2px solid var(--paper-apa-ink);
+    border-top: 1px solid var(--paper-apa-ink);
+    border-bottom: 1px solid var(--paper-apa-ink);
   }
 
   .apa-paper-table th,
   .apa-paper-table td {
-    padding: 8px 12px;
+    padding: 4pt 8pt;
     text-align: left;
     vertical-align: top;
   }
 
   .apa-paper-table thead th {
     border-bottom: 1px solid var(--paper-apa-ink);
-    font-weight: 600;
-  }
-
-  @media (max-width: 48rem) {
-    .apa-paper-sheet {
-      padding: 28px 20px;
-      font-size: 11pt;
-      min-height: auto;
-    }
-    .apa-page-num {
-      right: 20px;
-      top: 12px;
-    }
-    .apa-paper-paragraph {
-      text-indent: 0.75cm;
-    }
-    .apa-hanging-ref {
-      margin-left: 24px;
-      text-indent: -24px;
-    }
+    font-weight: 700;
   }
 
   @media print {
     .no-print {
       display: none !important;
     }
+
     html,
     body,
     #root,
     .app-root,
-    .stage-canvas {
-      background: var(--color-print-paper) !important;
+    .stage-canvas,
+    .stage-canvas.wide-review,
+    .review-2col,
+    .review-manuscript {
+      display: block !important;
+      background: #ffffff !important;
+      color: #000000 !important;
       padding: 0 !important;
       margin: 0 !important;
       max-width: none !important;
+      width: auto !important;
       box-shadow: none !important;
+      overflow: visible !important;
     }
+
+    .apa-preview-viewport,
+    .apa-scale-stage {
+      display: block !important;
+      height: auto !important;
+      overflow: visible !important;
+    }
+
+    .apa-sheets-stack {
+      width: auto !important;
+      display: block !important;
+      transform: none !important;
+      gap: 0 !important;
+    }
+
     .apa-paper-sheet {
+      width: auto !important;
+      min-height: 0 !important;
+      height: auto !important;
       border: none !important;
       box-shadow: none !important;
       border-radius: 0 !important;
-      page-break-after: always;
+      background: #ffffff !important;
+      color: #000000 !important;
       padding: 0 !important;
-      max-width: none !important;
+      overflow: visible !important;
+    }
+
+    .apa-paper-sheet.is-cover {
+      height: auto !important;
+      break-after: page;
+      page-break-after: always;
+    }
+
+    .apa-paper-sheet.is-refs {
+      break-before: page;
+      page-break-before: always;
+    }
+
+    /* Native @page @top-right handles page numbers across all printed pages identically to .docx */
+    .apa-page-num,
+    .apa-page-guide {
+      display: none !important;
+    }
+
+    .apa-hanging-ref a {
+      color: #000000 !important;
+      text-decoration: none !important;
     }
   }
 }
