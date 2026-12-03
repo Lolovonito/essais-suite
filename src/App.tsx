@@ -2,6 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth';
 import { ArrowLeft, Check, ChevronDown, Cloud, Crown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
 import {
+  canAccessDocumentType,
+  getDocumentTypeSpec,
+} from './config/documentTypes.ts';
+import {
   createDefaultLicenseState,
   type LicensePreset,
   type LicenseState,
@@ -31,12 +35,14 @@ import {
 } from './core/storage.ts';
 import type {
   AcademicSource,
+  AdvisorGuidelines,
   AppSettings,
   AuroraTheme,
   DocumentKind,
   EssayModality,
   EssayProject,
   HubSection,
+  RubricSourceFile,
   StageId,
   StudioCard,
   UserProfile,
@@ -554,12 +560,24 @@ export const App: React.FC = () => {
       topic: string;
       question: string;
       initialStage?: StageId;
+      rubricFile?: RubricSourceFile;
+      advisorGuidelines?: AdvisorGuidelines;
     }) => {
       if (!permissions.canCreate) {
         notify(
           'Tu licencia está vencida. Renueva tu plan para crear nuevos documentos; tus descargas siguen disponibles.',
           { tone: 'error' }
         );
+        return;
+      }
+      const targetDocType = opts.documentType ?? 'ensayo';
+      if (!canAccessDocumentType(targetDocType, license)) {
+        notify(
+          'Este tipo de trabajo requiere un plan de paga activo. Consulta Planes y licencias para desbloquearlo.',
+          { tone: 'error' }
+        );
+        setHubSection('planes');
+        setViewMode('hub');
         return;
       }
       if (!checkEssayQuota(1)) return;
@@ -569,7 +587,11 @@ export const App: React.FC = () => {
         opts.modality,
         opts.topic,
         opts.question,
-        opts.documentType ?? 'ensayo'
+        targetDocType,
+        {
+          rubricFile: opts.rubricFile,
+          advisorGuidelines: opts.advisorGuidelines,
+        }
       );
       if (opts.title) created.meta.title = opts.title;
       await saveProjectToStore(created);
@@ -582,9 +604,21 @@ export const App: React.FC = () => {
       const uid = authUserRef.current?.uid;
       if (uid) void syncProjectToCloudNow(uid, created);
       const docLabel = DOCUMENT_TYPE_META[created.meta.documentType ?? 'ensayo'].label;
-      notify(`Nuevo documento creado (${docLabel}).`);
+      notify(
+        opts.rubricFile
+          ? `Nuevo trabajo creado (${docLabel}) con rúbrica «${opts.rubricFile.sourceFileName}».`
+          : `Nuevo documento creado (${docLabel}).`
+      );
     },
-    [checkEssayQuota, flushPendingSave, notify, permissions.canCreate, profile, syncProjectToCloudNow]
+    [
+      checkEssayQuota,
+      flushPendingSave,
+      license,
+      notify,
+      permissions.canCreate,
+      profile,
+      syncProjectToCloudNow,
+    ]
   );
 
   const handleCloneExample = useCallback(
@@ -960,7 +994,21 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const activeStageMeta = SEVEN_STAGES.find((s) => s.id === activeStage) ?? SEVEN_STAGES[0];
+  const activeDocSpec = useMemo(
+    () => getDocumentTypeSpec(activeProject?.meta.documentType),
+    [activeProject?.meta.documentType]
+  );
+
+  const stageNavItems = useMemo(
+    () =>
+      SEVEN_STAGES.map((st) => ({
+        ...st,
+        short: activeDocSpec.stageLabels[st.id] ?? st.short,
+      })),
+    [activeDocSpec]
+  );
+
+  const activeStageMeta = stageNavItems.find((s) => s.id === activeStage) ?? stageNavItems[0];
   const rootClass = `app-root theme-${settings.theme} scale-${settings.fontScale}`;
 
   return (
@@ -1050,8 +1098,8 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            <nav className="studio-stage-rail" aria-label="7 etapas de elaboración del ensayo">
-              {SEVEN_STAGES.map((st) => {
+            <nav className="studio-stage-rail" aria-label={`7 etapas de elaboración de ${activeDocSpec.label}`}>
+              {stageNavItems.map((st) => {
                 const mat = diagnostics.stageMaturity[st.id];
                 const isActive = activeStage === st.id;
                 return (
@@ -1154,7 +1202,7 @@ export const App: React.FC = () => {
               aria-label="Seleccionar etapa del ensayo"
             >
               <div className="row-between" style={{ maxWidth: 480, width: '100%', marginInline: 'auto' }}>
-                <span className="brand-wordmark">Etapas del ensayo</span>
+                <span className="brand-wordmark">Etapas · {activeDocSpec.label}</span>
                 <button
                   type="button"
                   className="icon-action"
@@ -1165,7 +1213,7 @@ export const App: React.FC = () => {
                 </button>
               </div>
               <div className="mobile-menu-list">
-                {SEVEN_STAGES.map((st) => {
+                {stageNavItems.map((st) => {
                   const mat = diagnostics.stageMaturity[st.id];
                   const isActive = activeStage === st.id;
                   const statusLabel =
@@ -1193,6 +1241,7 @@ export const App: React.FC = () => {
             stage={activeStage}
             project={activeProject}
             diagnostics={diagnostics}
+            license={license}
             permissions={permissions}
             focusedBlockId={focusedBlockId}
             recentlyInsertedBlockId={recentlyInsertedBlockId}

@@ -177,12 +177,29 @@ export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
     paragraphs.push(wParagraph(wRun(line), { align: 'center' }));
   }
 
+  if (model.abstractText) {
+    paragraphs.push(
+      wParagraph(wRun(model.abstractHeading ?? 'Resumen', { bold: true }), {
+        align: 'center',
+        pageBreakBefore: true,
+      })
+    );
+    paragraphs.push(wParagraph(wRun(model.abstractText)));
+  }
+
   paragraphs.push(
     wParagraph(wRun(model.fullTitle, { bold: true }), { align: 'center', pageBreakBefore: true })
   );
 
   for (const para of model.paragraphs) {
-    if (para.isBlockQuote) {
+    if (para.isHeading) {
+      paragraphs.push(
+        wParagraph(wRun(para.text, { bold: true }), {
+          align: para.headingLevel === 2 ? 'left' : 'center',
+          before: 240,
+        })
+      );
+    } else if (para.isBlockQuote) {
       paragraphs.push(wParagraph(wRun(para.text), { left: indentTwips }));
     } else {
       paragraphs.push(wParagraph(wRun(para.text), { firstLine: indentTwips }));
@@ -486,7 +503,27 @@ export async function buildApa7DocxFromEssai(essaiDoc: EssaiDocument): Promise<U
     );
   }
 
-  // Página 2+: Cuerpo del ensayo
+  // Página opcional de Resumen / Abstract APA 7 (Tesis / Tesina)
+  if (model.abstractText) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: doubleSpace,
+        children: [
+          new PageBreak(),
+          new TextRun({ text: model.abstractHeading ?? 'Resumen', bold: true }),
+        ],
+      })
+    );
+    children.push(
+      new Paragraph({
+        spacing: doubleSpace,
+        children: [new TextRun({ text: model.abstractText })],
+      })
+    );
+  }
+
+  // Cuerpo del documento
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -496,13 +533,23 @@ export async function buildApa7DocxFromEssai(essaiDoc: EssaiDocument): Promise<U
   );
 
   for (const para of model.paragraphs) {
-    children.push(
-      new Paragraph({
-        spacing: doubleSpace,
-        indent: para.isBlockQuote ? { left: indentTwips } : { firstLine: indentTwips },
-        children: [new TextRun({ text: para.text })],
-      })
-    );
+    if (para.isHeading) {
+      children.push(
+        new Paragraph({
+          alignment: para.headingLevel === 2 ? AlignmentType.LEFT : AlignmentType.CENTER,
+          spacing: { before: 240, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO },
+          children: [new TextRun({ text: para.text, bold: true })],
+        })
+      );
+    } else {
+      children.push(
+        new Paragraph({
+          spacing: doubleSpace,
+          indent: para.isBlockQuote ? { left: indentTwips } : { firstLine: indentTwips },
+          children: [new TextRun({ text: para.text })],
+        })
+      );
+    }
   }
 
   // Figuras y Tablas APA 7

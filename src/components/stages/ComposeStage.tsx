@@ -721,7 +721,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 
         <article className="compose-block">
           <div className="row-between wrap-row">
-            <span className="part-badge end">Cierre (Conclusión)</span>
+            <span className="part-badge end">{docSpec.conclusionLabel}</span>
             <div className="row-end wrap-row">
               <span className="muted-xs mono-num">{countWords(project.conclusion.content)} pal.</span>
               {renderConnectorMenu('conclusion', 'conclusion')}
@@ -736,7 +736,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               textareaRefs.current.conclusion = el;
             }}
             className="prose-editor"
-            aria-label="Redacción del Cierre (Conclusión)"
+            aria-label={`Redacción de ${docSpec.conclusionLabel}`}
             rows={5}
             placeholder="Sintetiza tu recorrido, afirma tu postura y deja una pregunta abierta al lector…"
             value={project.conclusion.content}

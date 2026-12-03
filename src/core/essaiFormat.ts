@@ -1,3 +1,4 @@
+import { getDocumentTypeSpec } from '../config/documentTypes.ts';
 import {
   formatApaReference,
   getSortedBibliography,
@@ -5,7 +6,7 @@ import {
   type FormattedReferenceParts,
 } from './apa.ts';
 import { normalizeProject } from './sampleProject.ts';
-import type { EssayFigure, EssayProject, EssayTable } from './types.ts';
+import type { DocumentKind, EssayFigure, EssayProject, EssayTable } from './types.ts';
 
 export const ESSAI_FILE_EXTENSION = '.essai';
 export const ESSAI_FORMAT_ID = 'essai';
@@ -72,12 +73,18 @@ export interface RenderedParagraph {
   key: string;
   text: string;
   isBlockQuote: boolean;
+  isHeading?: boolean;
+  headingLevel?: 1 | 2;
 }
 
 export interface EssaiRenderModel {
   layout: EssaiLayoutSpec;
+  documentType: DocumentKind;
+  documentLabel: string;
   fullTitle: string;
   coverLines: string[];
+  abstractHeading?: string;
+  abstractText?: string;
   paragraphs: RenderedParagraph[];
   figures: EssayFigure[];
   tables: EssayTable[];
@@ -162,6 +169,10 @@ export function parseEssaiDocument(rawText: string): EssayProject {
  */
 export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
   const project = doc.project;
+  const docType: DocumentKind = project.meta.documentType ?? 'ensayo';
+  const docSpec = getDocumentTypeSpec(docType);
+  const { exportProfile } = docSpec;
+
   const layout: EssaiLayoutSpec = {
     ...ESSAI_LAYOUT_SPEC,
     ...(doc.layout ?? {}),
@@ -169,7 +180,7 @@ export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
     colors: { ...ESSAI_LAYOUT_SPEC.colors, ...(doc.layout?.colors ?? {}) },
   };
 
-  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
+  const baseTitle = project.meta.title.trim() || `Mi ${docSpec.label.toLowerCase()}`;
   const sub = project.meta.subtitle.trim();
   const fullTitle = sub
     ? /[?!.]$/.test(baseTitle)
@@ -179,16 +190,43 @@ export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
 
   const coverLines = [
     project.meta.author.trim() || 'Estudiante',
+    exportProfile.coverTypeLine ?? '',
     project.meta.institution.trim(),
     project.meta.course.trim(),
     project.meta.instructor.trim(),
     project.meta.date.trim(),
   ].filter(Boolean);
 
-  const rawBlocks: Array<{ prefix: string; content: string }> = [
-    { prefix: 'intro', content: project.intro.content },
-    ...project.facets.map((f) => ({ prefix: f.id, content: f.content })),
-    { prefix: 'conc', content: project.conclusion.content },
+  let abstractText: string | undefined;
+  if (exportProfile.includeAbstractBlock) {
+    const abstractParts = [
+      project.etapa3.refinedProblem.trim() || project.etapa1.initialProblem.trim(),
+      project.etapa3.personalPosture.trim(),
+      project.etapa3.reflectionAfterResearch.trim(),
+    ].filter(Boolean);
+    if (abstractParts.length > 0) {
+      abstractText = abstractParts.join(' ');
+    }
+  }
+
+  const rawBlocks: Array<{ prefix: string; heading?: string; content: string }> = [
+    {
+      prefix: 'intro',
+      heading: exportProfile.useSectionHeadings ? exportProfile.introHeading : undefined,
+      content: project.intro.content,
+    },
+    ...project.facets.map((f, idx) => ({
+      prefix: f.id,
+      heading: exportProfile.useSectionHeadings
+        ? f.title.trim() || `Apartado ${idx + 1}`
+        : undefined,
+      content: f.content,
+    })),
+    {
+      prefix: 'conc',
+      heading: exportProfile.useSectionHeadings ? exportProfile.conclusionHeading : undefined,
+      content: project.conclusion.content,
+    },
   ];
 
   const paragraphs: RenderedParagraph[] = [];
@@ -197,6 +235,16 @@ export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
       .split(/\n+/)
       .map((p) => p.trim())
       .filter(Boolean);
+
+    if (parts.length > 0 && block.heading) {
+      paragraphs.push({
+        key: `${block.prefix}-heading`,
+        text: block.heading,
+        isBlockQuote: false,
+        isHeading: true,
+        headingLevel: 1,
+      });
+    }
 
     parts.forEach((para, idx) => {
       const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
@@ -214,8 +262,12 @@ export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
 
   return {
     layout,
+    documentType: docType,
+    documentLabel: docSpec.cardTitle,
     fullTitle,
     coverLines,
+    abstractHeading: abstractText ? exportProfile.abstractHeading : undefined,
+    abstractText,
     paragraphs,
     figures: project.figures ?? [],
     tables: project.tables ?? [],

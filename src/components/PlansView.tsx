@@ -15,6 +15,7 @@ interface PlansViewProps {
 
 const PRESET_OPTIONS: Array<{ id: LicensePreset; label: string }> = [
   { id: 'demo', label: 'Modo Demo (Premium)' },
+  { id: 'free', label: 'Gratuito (solo Ensayo)' },
   { id: 'basic', label: 'Plan Básico' },
   { id: 'premium', label: 'Plan Premium' },
   { id: 'expired', label: 'Licencia vencida' },
@@ -28,11 +29,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const activePreset: LicensePreset =
     license.status === 'expired'
       ? 'expired'
-      : license.status === 'demo'
-        ? 'demo'
-        : license.tier === 'premium'
-          ? 'premium'
-          : 'basic';
+      : license.status === 'free' || license.tier === 'free'
+        ? 'free'
+        : license.status === 'demo'
+          ? 'demo'
+          : license.tier === 'premium'
+            ? 'premium'
+            : 'basic';
 
   return (
     <div className="stack-lg institutional-shell">

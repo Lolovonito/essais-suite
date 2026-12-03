@@ -1,17 +1,35 @@
-import React, { useState } from 'react';
-import { ArrowDown, ArrowUp, ClipboardCheck, Layers, Plus, Sparkles, Trash2, Wand2 } from 'lucide-react';
-import { DOCUMENT_TYPE_META } from '../../core/sampleProject.ts';
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ClipboardCheck,
+  Layers,
+  Plus,
+  Sparkles,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
+import {
+  buildFacetsForDocumentType,
+  buildSectionBlueprintsForDocType,
+  getDocumentTypeSpec,
+  getSuggestedSectionsForDocument,
+} from '../../config/documentTypes.ts';
 import type {
   DiagnosticReport,
+  DocumentKind,
   EssayProject,
   FacetBlock,
   FacetKind,
+  RubricSourceFile,
   StageId,
   StudioCard,
 } from '../../core/types.ts';
 import { analyzeAdvisorGuidelines } from '../../services/ai/academicAi.ts';
 import { DiagramTableStudio } from '../DiagramTableStudio.tsx';
 import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
+import { RubricDropzone } from '../RubricDropzone.tsx';
 import { EmptyState } from '../ui/StateViews.tsx';
 import { GROUP_META, STARTER_TOPICS } from './stageMeta.ts';
 
@@ -21,7 +39,9 @@ interface PrewritingStagesProps {
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
   canUseAi?: boolean;
+  canUploadRubric?: boolean;
   isReadOnly?: boolean;
+  onRequestUpgrade?: (title: string, description: string) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onCreateCard: (card: Omit<StudioCard, 'id'>) => void;
@@ -29,6 +49,7 @@ interface PrewritingStagesProps {
   onAddFacet: (kind?: FacetKind) => void;
   onMoveFacet: (index: number, delta: -1 | 1) => void;
   onDeleteFacet: (facetId: string) => void;
+  onNotify?: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
 }
 
 export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
@@ -37,7 +58,9 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
   diagnostics,
   focusedBlockId,
   canUseAi = true,
+  canUploadRubric = true,
   isReadOnly = false,
+  onRequestUpgrade,
   onGoToStage,
   onChangeProject,
   onCreateCard,
@@ -45,30 +68,67 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
   onAddFacet,
   onMoveFacet,
   onDeleteFacet,
+  onNotify,
 }) => {
   const [quickIdeaText, setQuickIdeaText] = useState('');
   const [quickIdeaGroup, setQuickIdeaGroup] = useState<FacetKind>('juicio_propio');
-  const [showRubricCard, setShowRubricCard] = useState(Boolean(project.advisorGuidelines));
-  const [rubricInput, setRubricInput] = useState(project.advisorGuidelines?.rawInstructions ?? '');
+  const [showRubricCard, setShowRubricCard] = useState(
+    Boolean(
+      project.advisorGuidelines ||
+        project.rubricFile ||
+        project.meta.documentType === 'documento_formato'
+    )
+  );
+  const [rubricInput, setRubricInput] = useState(
+    project.advisorGuidelines?.rawInstructions ?? project.rubricFile?.extractedText ?? ''
+  );
   const [analyzingRubric, setAnalyzingRubric] = useState(false);
   const [rubricNotice, setRubricNotice] = useState<string | null>(null);
   const [rubricError, setRubricError] = useState<string | null>(null);
 
-  const docSpec =
-    DOCUMENT_TYPE_META[project.meta.documentType ?? 'ensayo'] ?? DOCUMENT_TYPE_META.ensayo;
+  const docKind: DocumentKind = project.meta.documentType ?? 'ensayo';
+  const docSpec = getDocumentTypeSpec(docKind);
 
-  const handleAnalyzeRubric = async () => {
-    if (!canUseAi || isReadOnly || !rubricInput.trim()) return;
+  useEffect(() => {
+    setRubricInput(
+      project.advisorGuidelines?.rawInstructions ?? project.rubricFile?.extractedText ?? ''
+    );
+    if (
+      project.advisorGuidelines ||
+      project.rubricFile ||
+      project.meta.documentType === 'documento_formato'
+    ) {
+      setShowRubricCard(true);
+    }
+  }, [project.id, project.meta.documentType]);
+
+  const runRubricAnalysis = async (rawText: string, uploadedFile?: RubricSourceFile) => {
+    if (isReadOnly || !rawText.trim()) return;
     setAnalyzingRubric(true);
     setRubricError(null);
     setRubricNotice(null);
     try {
-      const res = await analyzeAdvisorGuidelines(rubricInput);
-      onChangeProject((prev) => ({
-        ...prev,
-        advisorGuidelines: res.guidelines,
-      }));
+      const res = await analyzeAdvisorGuidelines(rawText, {
+        forceLocal: !canUseAi,
+        documentTypeLabel: docSpec.label,
+      });
+      onChangeProject((prev) => {
+        const hasWrittenFacets = prev.facets.some((f) => f.content.trim().length > 0);
+        const shouldAutoSyncFacets =
+          prev.meta.documentType === 'documento_formato' && !hasWrittenFacets;
+        return {
+          ...prev,
+          rubricFile: uploadedFile ?? prev.rubricFile,
+          advisorGuidelines: res.guidelines,
+          facets: shouldAutoSyncFacets
+            ? buildFacetsForDocumentType('documento_formato', res.guidelines)
+            : prev.facets,
+        };
+      });
       if (res.notice) setRubricNotice(res.notice);
+      if (uploadedFile) {
+        onNotify?.(`Rúbrica cargada y analizada: «${uploadedFile.sourceFileName}».`);
+      }
     } catch (err) {
       setRubricError(
         err instanceof Error ? err.message : 'No fue posible analizar las indicaciones del docente.'
@@ -76,6 +136,87 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
     } finally {
       setAnalyzingRubric(false);
     }
+  };
+
+  const handleAnalyzeRubric = async () => {
+    if (!canUploadRubric && !canUseAi) {
+      onRequestUpgrade?.(
+        'Análisis automático de rúbrica',
+        'El análisis de rúbricas e indicaciones forma parte de los planes de paga e incluye extracción automática de secciones, extensión, tono y reglas APA 7.'
+      );
+      return;
+    }
+    await runRubricAnalysis(rubricInput);
+  };
+
+  const handleRubricFileParsed = async (parsed: RubricSourceFile) => {
+    setRubricInput(parsed.extractedText);
+    onChangeProject((prev) => ({
+      ...prev,
+      rubricFile: parsed,
+    }));
+    await runRubricAnalysis(parsed.extractedText, parsed);
+  };
+
+  const applySuggestedOutlineSections = () => {
+    const blueprints = buildSectionBlueprintsForDocType(docKind, project.advisorGuidelines);
+    let addedCount = 0;
+    onChangeProject((prev) => {
+      const existingTitles = new Set(prev.facets.map((f) => f.title.trim().toLowerCase()));
+      const additions: FacetBlock[] = blueprints
+        .filter((bp) => !existingTitles.has(bp.title.trim().toLowerCase()))
+        .map((bp, idx) => ({
+          id: `facet-${Date.now()}-${idx}`,
+          title: bp.title,
+          kind: bp.kind,
+          planNote: bp.planNote,
+          content: '',
+          linkedCardIds: [],
+          citedSourceIds: [],
+          reconnectsToTheme: true,
+        }));
+      addedCount = additions.length;
+      if (additions.length === 0) return prev;
+      return {
+        ...prev,
+        facets: [...prev.facets, ...additions],
+      };
+    });
+    if (addedCount > 0) {
+      onNotify?.(`Se añadieron ${addedCount} sección(es) sugeridas al esqueleto.`);
+    } else {
+      onNotify?.('Todas las secciones sugeridas ya forman parte de tu esqueleto.');
+    }
+  };
+
+  const addSingleSuggestedSection = (sectionTitle: string) => {
+    const clean = sectionTitle.trim();
+    if (!clean) return;
+    const exists = project.facets.some((f) => f.title.trim().toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      onNotify?.(`La sección «${clean}» ya está en tu esqueleto.`);
+      return;
+    }
+    onChangeProject((prev) => ({
+      ...prev,
+      facets: [
+        ...prev.facets,
+        {
+          id: `facet-${Date.now()}`,
+          title: clean,
+          kind: /marco|antecedente|discusi[oó]n|contraargumento/i.test(clean)
+            ? 'confrontacion_autores'
+            : /metodolog|resultado|evidencia|actividad|ejemplo/i.test(clean)
+              ? 'ejemplo_ilustrativo'
+              : 'juicio_propio',
+          planNote: `Sección sugerida para ${docSpec.label}.`,
+          content: '',
+          linkedCardIds: [],
+          citedSourceIds: [],
+          reconnectsToTheme: true,
+        },
+      ],
+    }));
   };
 
   const addQuickIdeaCard = (e: React.FormEvent) => {
@@ -204,7 +345,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           <div className="row-actions-compact">
             <ClipboardCheck size={16} strokeWidth={1.6} aria-hidden="true" />
             <h2 className="section-heading">Indicaciones del docente / Rúbrica</h2>
-            <span className="role-tag tag-opinion">Premium</span>
+            <span className="doc-pro-badge">Pro</span>
           </div>
           <button
             type="button"
@@ -212,28 +353,51 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             aria-expanded={showRubricCard}
             onClick={() => setShowRubricCard((v) => !v)}
           >
-            {showRubricCard ? 'Ocultar rúbrica' : 'Configurar rúbrica'}
+            {showRubricCard ? 'Ocultar rúbrica' : 'Subir o pegar rúbrica'}
           </button>
         </div>
 
         {showRubricCard && (
           <div className="stack-md">
             <p className="muted-sm">
-              Pega la consigna o rúbrica de tu profesor. Essais extraerá extensión, secciones obligatorias, tono y reglas de citación para mantenerlas visibles durante las 7 etapas.
+              Sube la rúbrica, guía o plantilla del docente (<code>.pdf</code>, <code>.docx</code>, <code>.txt</code> o <code>.md</code>) o pega las indicaciones. Essais extraerá extensión, secciones obligatorias, tono y reglas APA 7 sin subir archivos pesados a la nube.
             </p>
 
-            {!canUseAi || isReadOnly ? (
+            <RubricDropzone
+              value={project.rubricFile ?? null}
+              locked={!canUploadRubric}
+              disabled={isReadOnly || analyzingRubric}
+              onLockedClick={() =>
+                onRequestUpgrade?.(
+                  'Subida y análisis automático de rúbrica',
+                  'La carga de archivos de rúbrica (.pdf, .docx, .txt, .md) forma parte de los planes de paga e incluye análisis automático de criterios y estructura APA 7 avanzada.'
+                )
+              }
+              onParsed={handleRubricFileParsed}
+              onClear={() =>
+                onChangeProject((prev) => ({
+                  ...prev,
+                  rubricFile: undefined,
+                }))
+              }
+            />
+
+            {isReadOnly ? (
               <div className="editorial-note tone-warning">
                 <span>
-                  {isReadOnly
-                    ? 'Modo solo lectura por licencia vencida. Puedes exportar tus archivos sin restricciones.'
-                    : 'El análisis asistido de rúbricas forma parte del Plan Premium.'}
+                  Modo solo lectura por licencia vencida. Puedes exportar tus archivos sin restricciones.
+                </span>
+              </div>
+            ) : !canUploadRubric ? (
+              <div className="editorial-note">
+                <span>
+                  En el plan gratuito puedes redactar tu ensayo en 7 etapas. Actualiza a un plan de paga para cargar archivos de rúbrica y configurar secciones automáticamente.
                 </span>
               </div>
             ) : (
               <>
                 <label className="clean-field">
-                  <span className="field-label">Instrucciones o criterios del docente</span>
+                  <span className="field-label">Instrucciones o texto extraído de la rúbrica</span>
                   <textarea
                     className="app-textarea"
                     rows={4}
@@ -269,7 +433,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             )}
 
             {project.advisorGuidelines && (
-              <div className="guidelines-summary-box">
+              <div className="guidelines-summary-box stack-sm">
                 <div className="row-between wrap-row">
                   <strong className="auditor-block-name">Criterios extraídos para tu proyecto</strong>
                   {project.advisorGuidelines.wordCountTarget && (
@@ -299,6 +463,20 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                       <li key={item}>{item}</li>
                     ))}
                   </ul>
+                )}
+                {!isReadOnly && (
+                  <div className="row-end">
+                    <button
+                      type="button"
+                      className="action-outline sm tone-accent"
+                      onClick={() => {
+                        applySuggestedOutlineSections();
+                        onGoToStage(5);
+                      }}
+                    >
+                      <Wand2 size={14} strokeWidth={1.5} aria-hidden="true" /> Aplicar secciones al esqueleto (Etapa V)
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -574,9 +752,58 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
       </section>
 
       <section className="surface-well stack-md" aria-label="Esqueleto del documento">
-        <h2 className="section-heading">
-          2. Esqueleto del {docSpec.label.toLowerCase()} ({docSpec.introLabel}, {docSpec.bodyLabel} y {docSpec.conclusionLabel})
-        </h2>
+        <div className="row-between wrap-row">
+          <h2 className="section-heading">
+            2. Esqueleto de {docSpec.cardTitle} ({docSpec.introLabel}, {docSpec.bodyLabel} y {docSpec.conclusionLabel})
+          </h2>
+          <button
+            type="button"
+            className="action-outline sm tone-accent"
+            onClick={applySuggestedOutlineSections}
+          >
+            <Wand2 size={14} strokeWidth={1.5} aria-hidden="true" /> Cargar estructura sugerida
+          </button>
+        </div>
+
+        <div className="suggested-sections-tray" aria-label={`Secciones sugeridas para ${docSpec.cardTitle}`}>
+          <div className="row-between wrap-row">
+            <span className="meta-label">
+              Secciones sugeridas para {docSpec.cardTitle}
+              {project.rubricFile ? ` (rúbrica: ${project.rubricFile.sourceFileName})` : ''}
+            </span>
+            <span className="muted-xs">Pulsa una sección para añadirla a tu secuencia</span>
+          </div>
+          <div className="chip-row">
+            {getSuggestedSectionsForDocument(docKind, project.advisorGuidelines).map((sec) => {
+              const lower = sec.toLowerCase();
+              const isInOutline =
+                project.facets.some((f) => f.title.trim().toLowerCase() === lower) ||
+                /^(portada|resumen|abstract|introducci[oó]n|inicio|conclusi[oó]n|conclusiones|cierre|referencias)/i.test(
+                  sec
+                );
+              return (
+                <button
+                  key={sec}
+                  type="button"
+                  className={`chip-option ${isInOutline ? 'active' : ''}`}
+                  onClick={() => addSingleSuggestedSection(sec)}
+                  title={
+                    isInOutline
+                      ? `${sec} ya contemplada en la estructura`
+                      : `Añadir «${sec}» como bloque del esqueleto`
+                  }
+                >
+                  {isInOutline ? (
+                    <Check size={12} strokeWidth={2.2} aria-hidden="true" />
+                  ) : (
+                    <Plus size={12} strokeWidth={1.8} aria-hidden="true" />
+                  )}
+                  <span>{sec}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <label className="clean-field">
           <span className="field-label">Título tentativo</span>
@@ -593,11 +820,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
         </label>
 
         <label className="clean-field">
-          <span className="field-label">Plan del Inicio (¿cómo abrirás la conversación?)</span>
+          <span className="field-label">Plan de {docSpec.introLabel}</span>
           <input
             className="app-input"
             type="text"
-            placeholder="Ej. Arrancar con una escena cotidiana y lanzar la pregunta guía…"
+            placeholder="Ej. Presentar el problema, delimitar el alcance y formular el eje conductor…"
             value={project.intro.planHook}
             onChange={(e) =>
               onChangeProject((p) => ({ ...p, intro: { ...p.intro, planHook: e.target.value } }))
@@ -608,7 +835,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="stack-sm">
           <div className="row-between wrap-row">
-            <span className="meta-label">Secuencia de párrafos del Desarrollo</span>
+            <span className="meta-label">Secuencia de apartados ({docSpec.bodyLabel})</span>
             <div className="row-end wrap-row">
               <button
                 type="button"
@@ -729,7 +956,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="two-col-spacious">
           <label className="clean-field">
-            <span className="field-label">Plan del Cierre (conclusión principal)</span>
+            <span className="field-label">Plan de {docSpec.conclusionLabel}</span>
             <input
               className="app-input"
               type="text"

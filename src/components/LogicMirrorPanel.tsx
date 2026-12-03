@@ -10,6 +10,7 @@ import {
   Plus,
   Workflow,
 } from 'lucide-react';
+import { getDocumentTypeSpec } from '../config/documentTypes.ts';
 import { countWords, formatShortSourceBadge } from '../core/apa.ts';
 import type { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types.ts';
 import { EmptyState } from './ui/StateViews.tsx';
@@ -79,6 +80,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
   isReadOnly = false,
 }) => {
   const [mapMode, setMapMode] = useState<'burbujas' | 'orden' | 'auditor'>('burbujas');
+  const docSpec = getDocumentTypeSpec(project.meta.documentType);
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
   const cardMap = new Map(project.cards.map((c) => [c.id, c]));
 
@@ -139,7 +141,11 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
       aria-label="Espejo lógico del ensayo"
     >
       <div className="row-between wrap-row">
-        <h2 className="section-heading">Mapa de tus ideas</h2>
+        <h2 className="section-heading">
+          {layout === 'sidebar' && mapMode === 'orden'
+            ? `Índice · ${docSpec.label}`
+            : `Mapa · ${docSpec.label}`}
+        </h2>
         {layout === 'sidebar' && (
           <div className="seg-group" role="tablist" aria-label="Modo de visualización del mapa">
             <button
@@ -352,7 +358,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
       ) : (
         <div className="stack-xs">
           <div className="flow-anchor-box">
-            <span className="flow-anchor-label">Inicio</span>
+            <span className="flow-anchor-label">{docSpec.introLabel}</span>
             <p className="muted-xs">{truncate(centralQuestion, 72)}</p>
           </div>
           <div className="flow-stem" aria-hidden="true" />
@@ -405,12 +411,12 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           })}
           {onAddFacetFromMap && (
             <button type="button" className="action-outline sm full-w" onClick={onAddFacetFromMap}>
-              <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Añadir párrafo
+              <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Añadir apartado
             </button>
           )}
           <div className="flow-stem" aria-hidden="true" />
           <div className="flow-anchor-box">
-            <span className="flow-anchor-label">Cierre</span>
+            <span className="flow-anchor-label">{docSpec.conclusionLabel}</span>
             <p className="muted-xs">{truncate(project.conclusion.planSynthesis || 'Conclusión y apertura', 72)}</p>
           </div>
         </div>

@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Cloud,
   Compass,
   Copy,
@@ -12,10 +13,13 @@ import {
   Download,
   Eye,
   Feather,
+  FileText,
   FolderOpen,
   Globe,
+  GraduationCap,
   Home,
   Layers,
+  Lock,
   LogIn,
   LogOut,
   Moon,
@@ -25,12 +29,19 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import {
+  canAccessDocumentType,
+  canUploadRubricFile,
+  getDocumentTypeSpec,
+  PRIMARY_DOCUMENT_TYPES,
+} from '../config/documentTypes.ts';
 import type {
   LicensePermissions,
   LicensePreset,
@@ -40,7 +51,6 @@ import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
 import { exportProjectEssai } from '../core/exportApa.ts';
 import {
   CURIOSITY_REALMS,
-  DOCUMENT_TYPE_LIST,
   DOCUMENT_TYPE_META,
   getExampleCatalog,
   getTwelveHourRecommendations,
@@ -49,15 +59,18 @@ import {
 } from '../core/sampleProject.ts';
 import { exportFullBackupJson } from '../core/storage.ts';
 import type {
+  AdvisorGuidelines,
   AppSettings,
   AuroraTheme,
   DocumentKind,
   EssayModality,
   EssayProject,
   HubSection,
+  RubricSourceFile,
   StageId,
   UserProfile,
 } from '../core/types.ts';
+import { analyzeAdvisorGuidelines } from '../services/ai/academicAi.ts';
 import {
   getAiClientConfig,
   saveAiClientConfig,
@@ -65,8 +78,10 @@ import {
 } from '../services/ai/aiClient.ts';
 import { GuideSectionView } from './GuideSectionView.tsx';
 import { InstitutionalPages } from './InstitutionalPages.tsx';
+import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
 import { PlansView } from './PlansView.tsx';
 import { PublicLibraryView } from './PublicLibraryView.tsx';
+import { RubricDropzone } from './RubricDropzone.tsx';
 import { SiteFooter } from './SiteFooter.tsx';
 import { STAGE_HEADERS } from './stages/stageMeta.ts';
 import { ModalDialog } from './ui/ModalDialog.tsx';
@@ -100,6 +115,8 @@ interface HomeHubProps {
     topic: string;
     question: string;
     initialStage?: StageId;
+    rubricFile?: RubricSourceFile;
+    advisorGuidelines?: AdvisorGuidelines;
   }) => void;
   onCloneExample: (example: EssayProject) => void;
   onDuplicateProject: (project: EssayProject) => void;
@@ -135,10 +152,24 @@ const HUB_NAV_ITEMS: Array<{
 
 const LICENSE_SIM_PRESETS: Array<{ id: LicensePreset; label: string }> = [
   { id: 'demo', label: 'Demo (Premium)' },
+  { id: 'free', label: 'Gratuito' },
   { id: 'basic', label: 'Básico' },
   { id: 'premium', label: 'Premium' },
   { id: 'expired', label: 'Vencida (solo lectura)' },
 ];
+
+const DOC_TYPE_ICONS: Record<
+  DocumentKind,
+  React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>
+> = {
+  ensayo: Feather,
+  tesis: GraduationCap,
+  tesina: BookOpen,
+  reporte_apa7: ClipboardList,
+  documento_formato: SlidersHorizontal,
+  investigacion: FileText,
+  trabajo_academico: FileText,
+};
 
 const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string; full: string }> = [
   { id: 1, roman: 'I', short: 'Tema', full: 'Selección del tema' },
@@ -185,6 +216,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
   const [selectedDocKind, setSelectedDocKind] = useState<DocumentKind>('ensayo');
   const [newTitle, setNewTitle] = useState('');
+  const [newRubricFile, setNewRubricFile] = useState<RubricSourceFile | null>(null);
+  const [newRubricGuidelines, setNewRubricGuidelines] = useState<AdvisorGuidelines | null>(null);
+  const [analyzingNewRubric, setAnalyzingNewRubric] = useState(false);
+  const [newRubricNotice, setNewRubricNotice] = useState<string | null>(null);
+  const [paywallModal, setPaywallModal] = useState<{ title: string; description: string } | null>(
+    null
+  );
   const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
   const [inspectExample, setInspectExample] = useState<EssayProject | null>(null);
   const [showAiConfig, setShowAiConfig] = useState(false);
@@ -201,11 +239,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const activeLicensePreset: LicensePreset =
     license.status === 'expired'
       ? 'expired'
-      : license.status === 'demo'
-        ? 'demo'
-        : license.tier === 'premium'
-          ? 'premium'
-          : 'basic';
+      : license.status === 'free' || license.tier === 'free'
+        ? 'free'
+        : license.status === 'demo'
+          ? 'demo'
+          : license.tier === 'premium'
+            ? 'premium'
+            : 'basic';
 
   const isInstitutionalSection =
     section === 'nosotros' ||
@@ -287,6 +327,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
   const atEssayLimit = projects.length >= maxEssays;
 
+  const canUploadRubric = canUploadRubricFile(license);
+  const selectedDocSpec = getDocumentTypeSpec(selectedDocKind);
+
+  const resetNewModalState = () => {
+    setSelectedDocKind('ensayo');
+    setSelectedTpl(PROJECT_TEMPLATES[0]);
+    setNewTitle('');
+    setNewRubricFile(null);
+    setNewRubricGuidelines(null);
+    setNewRubricNotice(null);
+    setAnalyzingNewRubric(false);
+  };
+
   const handleOpenNewModal = () => {
     if (!permissions.canCreate) {
       onNotify(
@@ -300,25 +353,73 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         onOpenAuth();
       } else {
         onNotify(
-          `Alcanzaste el máximo de ${maxEssays} ensayos. Descarga un archivo .essai o elimina uno para crear otro.`,
+          `Alcanzaste el máximo de ${maxEssays} trabajos. Descarga un archivo .essai o elimina uno para crear otro.`,
           { tone: 'error' }
         );
       }
       return;
     }
+    if (!canAccessDocumentType(selectedDocKind, license)) {
+      setSelectedDocKind('ensayo');
+    }
     setShowNewModal(true);
+  };
+
+  const handleSelectDocKindInModal = (docId: DocumentKind) => {
+    const spec = getDocumentTypeSpec(docId);
+    if (!canAccessDocumentType(docId, license)) {
+      setPaywallModal({
+        title: `Formato avanzado: ${spec.cardTitle}`,
+        description: `El formato ${spec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${spec.structureSummary}).`,
+      });
+      return;
+    }
+    setSelectedDocKind(docId);
+  };
+
+  const handleNewModalRubricParsed = async (parsed: RubricSourceFile) => {
+    setNewRubricFile(parsed);
+    setNewRubricNotice(null);
+    setAnalyzingNewRubric(true);
+    try {
+      const res = await analyzeAdvisorGuidelines(parsed.extractedText, {
+        forceLocal: !permissions.canUseAi,
+        documentTypeLabel: selectedDocSpec.label,
+      });
+      setNewRubricGuidelines(res.guidelines);
+      if (res.notice) setNewRubricNotice(res.notice);
+      onNotify(`Rúbrica procesada: «${parsed.sourceFileName}».`);
+    } catch (err) {
+      setNewRubricNotice(
+        err instanceof Error
+          ? err.message
+          : 'Se extrajo el archivo, pero se aplicará al abrir el proyecto.'
+      );
+    } finally {
+      setAnalyzingNewRubric(false);
+    }
   };
 
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canAccessDocumentType(selectedDocKind, license)) {
+      const spec = getDocumentTypeSpec(selectedDocKind);
+      setPaywallModal({
+        title: `Formato avanzado: ${spec.cardTitle}`,
+        description: `El formato ${spec.cardTitle} incluye análisis automático de rúbrica y estructura APA 7 avanzada. Selecciona un plan para desbloquearlo.`,
+      });
+      return;
+    }
     onCreateProject({
       title: newTitle.trim(),
       modality: selectedTpl.modality,
       documentType: selectedDocKind,
-      topic: selectedTpl.suggestedTopic,
-      question: selectedTpl.suggestedQuestion,
+      topic: selectedDocKind === 'ensayo' ? selectedTpl.suggestedTopic : '',
+      question: selectedDocKind === 'ensayo' ? selectedTpl.suggestedQuestion : '',
+      rubricFile: newRubricFile ?? undefined,
+      advisorGuidelines: newRubricGuidelines ?? undefined,
     });
-    setNewTitle('');
+    resetNewModalState();
     setShowNewModal(false);
   };
 
@@ -608,7 +709,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       onClick={handleOpenNewModal}
                       disabled={!permissions.canCreate}
                     >
-                      <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Nuevo ensayo
+                      <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Nuevo trabajo
                     </button>
                     <button
                       type="button"
@@ -711,7 +812,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           onClick={handleOpenNewModal}
                           disabled={!permissions.canCreate}
                         >
-                          <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Crear primer ensayo
+                          <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Crear primer trabajo
                         </button>
                       </div>
                     </div>
@@ -1472,14 +1573,29 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         <SiteFooter onNavigate={onChangeSection} />
       </main>
 
-      <ModalDialog open={showNewModal} label="Crear nuevo ensayo" onClose={() => setShowNewModal(false)}>
+      <ModalDialog
+        open={showNewModal}
+        label="Crear nuevo trabajo académico"
+        onClose={() => {
+          setShowNewModal(false);
+          resetNewModalState();
+        }}
+      >
         <form className="dialog-surface stack-md" onSubmit={handleConfirmCreate}>
           <div className="row-between">
-            <h2 className="section-heading">Nuevo documento académico</h2>
+            <div className="stack-xs">
+              <h2 className="section-heading">Nuevo trabajo académico</h2>
+              <span className="muted-xs">
+                Elige el formato de tu entrega y, si tienes rúbrica o guía, súbela para adaptar tu estructura automáticamente.
+              </span>
+            </div>
             <button
               type="button"
               className="icon-action"
-              onClick={() => setShowNewModal(false)}
+              onClick={() => {
+                setShowNewModal(false);
+                resetNewModalState();
+              }}
               aria-label="Cerrar ventana"
             >
               <X size={18} strokeWidth={1.5} aria-hidden="true" />
@@ -1487,56 +1603,160 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
 
           <div className="stack-xs">
-            <span className="field-label">Tipo de documento</span>
-            <div className="chip-row" role="radiogroup" aria-label="Tipo de documento">
-              {DOCUMENT_TYPE_LIST.map((doc) => (
-                <button
-                  key={doc.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selectedDocKind === doc.id}
-                  className={`chip-option ${selectedDocKind === doc.id ? 'active' : ''}`}
-                  onClick={() => setSelectedDocKind(doc.id)}
-                >
-                  {doc.label}
-                </button>
-              ))}
+            <span className="field-label">Tipo de trabajo</span>
+            <div className="doc-type-grid" role="radiogroup" aria-label="Tipo de documento">
+              {PRIMARY_DOCUMENT_TYPES.map((doc) => {
+                const Icon = DOC_TYPE_ICONS[doc.id];
+                const isSelected = selectedDocKind === doc.id;
+                const isLocked = doc.requiresPaidPlan && !canAccessDocumentType(doc.id, license);
+                return (
+                  <div
+                    key={doc.id}
+                    className={`doc-type-card-shell ${isSelected ? 'is-selected' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      className={`doc-type-card ${isLocked ? 'is-locked' : ''}`}
+                      onClick={() => handleSelectDocKindInModal(doc.id)}
+                    >
+                      <div className="doc-type-card-top">
+                        <span className="doc-type-card-icon" aria-hidden="true">
+                          <Icon size={15} strokeWidth={1.5} />
+                        </span>
+                        {doc.requiresPaidPlan ? (
+                          <span className="doc-pro-badge">
+                            {isLocked && <Lock size={10} strokeWidth={1.8} aria-hidden="true" />}
+                            <span>{doc.accessBadge ?? 'Pro'}</span>
+                          </span>
+                        ) : (
+                          <span className="doc-base-badge">Base</span>
+                        )}
+                      </div>
+                      <div className="stack-xs">
+                        <span className="doc-type-card-title">{doc.cardTitle}</span>
+                        <span className="doc-type-card-desc">{doc.shortDesc}</span>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-            <span className="field-helper">
-              {DOCUMENT_TYPE_META[selectedDocKind].shortDesc}
-            </span>
+
+            <div className="doc-structure-preview">
+              <span className="muted-xs">
+                <strong>Estructura incluida ({selectedDocSpec.cardTitle}):</strong>{' '}
+                {selectedDocSpec.structureSummary}
+              </span>
+            </div>
           </div>
 
           <div className="stack-xs">
-            <span className="field-label">Enfoque argumental</span>
-            <div className="choice-grid-2" role="radiogroup" aria-label="Plantilla de ensayo">
-              {PROJECT_TEMPLATES.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selectedTpl.id === tpl.id}
-                  className={`choice-option ${selectedTpl.id === tpl.id ? 'selected' : ''}`}
-                  onClick={() => setSelectedTpl(tpl)}
-                >
-                  <span className="choice-icon" aria-hidden="true">
-                    <StudioIcon name={tpl.iconKey} size={16} />
-                  </span>
-                  <div>
-                    <span className="choice-option-title">{tpl.name}</span>
-                    <span className="choice-option-desc">{tpl.description}</span>
-                  </div>
-                </button>
-              ))}
+            <div className="row-between wrap-row">
+              <span className="field-label">Archivo de rúbrica o guía docente (opcional)</span>
+              {!canUploadRubric && <span className="doc-pro-badge">Plan de paga</span>}
             </div>
+            <RubricDropzone
+              compact
+              value={newRubricFile}
+              locked={!canUploadRubric}
+              disabled={analyzingNewRubric}
+              helperText={
+                selectedDocKind === 'documento_formato'
+                  ? 'Sube la rúbrica o guía (.pdf, .docx, .txt, .md) para generar automáticamente las secciones personalizadas.'
+                  : 'Opcional: sube .pdf, .docx, .txt o .md (máx. 10 MB) para extraer extensión, secciones y reglas APA 7.'
+              }
+              onLockedClick={() =>
+                setPaywallModal({
+                  title: 'Subida y análisis automático de rúbrica',
+                  description:
+                    'La carga de archivos de rúbrica (.pdf, .docx, .txt, .md) incluye extracción en navegador, análisis automático de criterios y estructura APA 7 avanzada.',
+                })
+              }
+              onParsed={handleNewModalRubricParsed}
+              onClear={() => {
+                setNewRubricFile(null);
+                setNewRubricGuidelines(null);
+                setNewRubricNotice(null);
+              }}
+            />
+
+            {analyzingNewRubric && (
+              <div className="editorial-note" role="status">
+                <span>Analizando criterios de la rúbrica…</span>
+              </div>
+            )}
+
+            {newRubricGuidelines && !analyzingNewRubric && (
+              <div className="guidelines-summary-box stack-xs">
+                <div className="row-between wrap-row">
+                  <strong className="auditor-block-name">Criterios detectados de tu rúbrica</strong>
+                  {newRubricGuidelines.wordCountTarget && (
+                    <span className="role-tag tag-example mono-num">
+                      Meta: {newRubricGuidelines.wordCountTarget} palabras
+                    </span>
+                  )}
+                </div>
+                <span className="muted-xs">
+                  <strong>Tono:</strong> {newRubricGuidelines.tone} ·{' '}
+                  <strong>Citación:</strong> {newRubricGuidelines.citationRules}
+                </span>
+                {newRubricGuidelines.requiredSections.length > 0 && (
+                  <div className="chip-row">
+                    {newRubricGuidelines.requiredSections.slice(0, 6).map((sec) => (
+                      <span key={sec} className="role-tag tag-source">
+                        {sec}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {newRubricNotice && !analyzingNewRubric && (
+              <span className="muted-xs">{newRubricNotice}</span>
+            )}
           </div>
+
+          {selectedDocKind === 'ensayo' && (
+            <div className="stack-xs">
+              <span className="field-label">Enfoque argumental</span>
+              <div className="choice-grid-2" role="radiogroup" aria-label="Plantilla de ensayo">
+                {PROJECT_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedTpl.id === tpl.id}
+                    className={`choice-option ${selectedTpl.id === tpl.id ? 'selected' : ''}`}
+                    onClick={() => setSelectedTpl(tpl)}
+                  >
+                    <span className="choice-icon" aria-hidden="true">
+                      <StudioIcon name={tpl.iconKey} size={16} />
+                    </span>
+                    <div>
+                      <span className="choice-option-title">{tpl.name}</span>
+                      <span className="choice-option-desc">{tpl.description}</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <label className="clean-field">
             <span className="field-label">Título provisional (opcional)</span>
             <input
               className="app-input"
               type="text"
-              placeholder="Ej. ¿Por qué necesitamos dormir bien?"
+              placeholder={
+                selectedDocKind === 'tesis'
+                  ? 'Ej. Impacto de la lectura profunda en el pensamiento crítico universitario'
+                  : selectedDocKind === 'reporte_apa7'
+                    ? 'Ej. Reporte de práctica: análisis térmico de sensores en laboratorio'
+                    : 'Ej. ¿Por qué necesitamos dormir bien?'
+              }
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
             />
@@ -1547,16 +1767,31 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             <button
               type="button"
               className="action-outline"
-              onClick={() => setShowNewModal(false)}
+              onClick={() => {
+                setShowNewModal(false);
+                resetNewModalState();
+              }}
             >
               Cancelar
             </button>
-            <button type="submit" className="btn-primary">
-              Comenzar en Etapa I
+            <button type="submit" className="btn-primary" disabled={analyzingNewRubric}>
+              {analyzingNewRubric ? 'Preparando criterios…' : 'Comenzar en Etapa I'}
             </button>
           </div>
         </form>
       </ModalDialog>
+
+      <PaidFeatureDialog
+        open={paywallModal !== null}
+        featureTitle={paywallModal?.title ?? 'Formato avanzado'}
+        featureDescription={paywallModal?.description}
+        onClose={() => setPaywallModal(null)}
+        onGoToPlans={() => {
+          setShowNewModal(false);
+          resetNewModalState();
+          onChangeSection('planes');
+        }}
+      />
 
       <ModalDialog
         open={signOutStep > 0}

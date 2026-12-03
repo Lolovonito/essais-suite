@@ -1,91 +1,19 @@
-import type { DocumentKind, EssayModality, EssayProject, UserProfile } from './types.ts';
+import {
+  buildFacetsForDocumentType,
+  DOCUMENT_TYPE_LIST,
+  DOCUMENT_TYPE_META,
+  type DocumentTypeSpec,
+} from '../config/documentTypes.ts';
+import type {
+  AdvisorGuidelines,
+  DocumentKind,
+  EssayModality,
+  EssayProject,
+  RubricSourceFile,
+  UserProfile,
+} from './types.ts';
 
-export interface DocumentTypeSpec {
-  id: DocumentKind;
-  label: string;
-  shortDesc: string;
-  problemLabel: string;
-  postureLabel: string;
-  introLabel: string;
-  bodyLabel: string;
-  conclusionLabel: string;
-  starterFacets: Array<{ title: string; kind: 'juicio_propio' | 'ejemplo_ilustrativo' | 'confrontacion_autores' }>;
-}
-
-export const DOCUMENT_TYPE_META: Record<DocumentKind, DocumentTypeSpec> = {
-  ensayo: {
-    id: 'ensayo',
-    label: 'Ensayo',
-    shortDesc: 'Reflexión personal dialogada con autores y ejemplos reales.',
-    problemLabel: 'Pregunta o problema central',
-    postureLabel: 'Tu postura personal o tesis eje',
-    introLabel: 'Inicio (Introducción)',
-    bodyLabel: 'Desarrollo de argumentos',
-    conclusionLabel: 'Cierre (Conclusión)',
-    starterFacets: [
-      { title: 'Mi primera razón principal', kind: 'juicio_propio' },
-      { title: 'Un ejemplo de la vida real', kind: 'ejemplo_ilustrativo' },
-    ],
-  },
-  tesis: {
-    id: 'tesis',
-    label: 'Tesis',
-    shortDesc: 'Investigación extensa con hipótesis, marco teórico y hallazgos.',
-    problemLabel: 'Planteamiento del problema',
-    postureLabel: 'Hipótesis o tesis central',
-    introLabel: 'Capítulo I: Introducción y planteamiento',
-    bodyLabel: 'Marco teórico y análisis',
-    conclusionLabel: 'Conclusiones y líneas futuras',
-    starterFacets: [
-      { title: 'Estado de la cuestión', kind: 'confrontacion_autores' },
-      { title: 'Sustento metodológico y evidencia', kind: 'juicio_propio' },
-    ],
-  },
-  tesina: {
-    id: 'tesina',
-    label: 'Tesina',
-    shortDesc: 'Monografía académica acotada con revisión bibliográfica focalizada.',
-    problemLabel: 'Delimitación del tema',
-    postureLabel: 'Objetivo o tesis monográfica',
-    introLabel: 'Introducción y delimitación',
-    bodyLabel: 'Capítulos monográficos',
-    conclusionLabel: 'Conclusiones generales',
-    starterFacets: [
-      { title: 'Antecedentes conceptuales', kind: 'confrontacion_autores' },
-      { title: 'Análisis del caso delimitado', kind: 'ejemplo_ilustrativo' },
-    ],
-  },
-  investigacion: {
-    id: 'investigacion',
-    label: 'Investigación',
-    shortDesc: 'Artículo o reporte empírico con pregunta, método y discusión.',
-    problemLabel: 'Pregunta de investigación',
-    postureLabel: 'Hipótesis de trabajo',
-    introLabel: 'Introducción y propósito',
-    bodyLabel: 'Desarrollo, datos y discusión',
-    conclusionLabel: 'Discusión final y conclusiones',
-    starterFacets: [
-      { title: 'Revisión de literatura previa', kind: 'confrontacion_autores' },
-      { title: 'Evidencia y análisis de hallazgos', kind: 'juicio_propio' },
-    ],
-  },
-  trabajo_academico: {
-    id: 'trabajo_academico',
-    label: 'Trabajo académico',
-    shortDesc: 'Informe escolar o universitario claro con estructura APA 7.',
-    problemLabel: 'Tema o consigna principal',
-    postureLabel: 'Idea directriz del trabajo',
-    introLabel: 'Introducción',
-    bodyLabel: 'Desarrollo por apartados',
-    conclusionLabel: 'Síntesis y cierre',
-    starterFacets: [
-      { title: 'Apartado de contexto', kind: 'confrontacion_autores' },
-      { title: 'Análisis y aplicación práctica', kind: 'ejemplo_ilustrativo' },
-    ],
-  },
-};
-
-export const DOCUMENT_TYPE_LIST: DocumentTypeSpec[] = Object.values(DOCUMENT_TYPE_META);
+export { DOCUMENT_TYPE_LIST, DOCUMENT_TYPE_META, type DocumentTypeSpec };
 
 export type StudioIconKey =
   | 'sprout'
@@ -741,17 +669,21 @@ export function createBlankProject(
   modality: EssayModality = 'argumentativo',
   seedTopic = '',
   seedQuestion = '',
-  documentType: DocumentKind = 'ensayo'
+  documentType: DocumentKind = 'ensayo',
+  extras?: {
+    rubricFile?: RubricSourceFile;
+    advisorGuidelines?: AdvisorGuidelines;
+  }
 ): EssayProject {
   const today = new Date().toLocaleDateString('es-MX', {
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   });
-  const docSpec = DOCUMENT_TYPE_META[documentType] ?? DOCUMENT_TYPE_META.ensayo;
+  const nowTs = Date.now();
 
   return {
-    id: `essais-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+    id: `essais-${nowTs}-${Math.floor(Math.random() * 1000)}`,
     updatedAt: new Date().toISOString(),
     meta: {
       title: '',
@@ -781,16 +713,7 @@ export function createBlankProject(
       content: '',
       citedSourceIds: [],
     },
-    facets: docSpec.starterFacets.map((item, idx) => ({
-      id: `facet-${Date.now() + idx}`,
-      title: item.title,
-      kind: item.kind,
-      planNote: '',
-      content: '',
-      linkedCardIds: [],
-      citedSourceIds: [],
-      reconnectsToTheme: true,
-    })),
+    facets: buildFacetsForDocumentType(documentType, extras?.advisorGuidelines, nowTs),
     conclusion: {
       planSynthesis: '',
       readerQuestion: '',
@@ -801,6 +724,8 @@ export function createBlankProject(
     cards: [],
     figures: [],
     tables: [],
+    rubricFile: extras?.rubricFile,
+    advisorGuidelines: extras?.advisorGuidelines,
     advisorFeedback: [],
     visibility: 'private',
     tags: [],
@@ -933,6 +858,7 @@ export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
     cards: Array.isArray(raw.cards) ? raw.cards : [],
     figures: Array.isArray(raw.figures) ? raw.figures : [],
     tables: Array.isArray(raw.tables) ? raw.tables : [],
+    rubricFile: raw.rubricFile,
     advisorGuidelines: raw.advisorGuidelines,
     advisorFeedback: Array.isArray(raw.advisorFeedback) ? raw.advisorFeedback : [],
     visibility: raw.visibility === 'public' ? 'public' : 'private',

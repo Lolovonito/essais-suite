@@ -1185,4 +1185,323 @@
       scroll-behavior: auto !important;
     }
   }
+
+  /* Document Type Selector Grid, Rubric Dropzone & Editorial Paywall */
+  .doc-type-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 10px;
+  }
+
+  .doc-type-card-shell {
+    padding: 3px;
+    border-radius: var(--radius-tray);
+    background: var(--surface-inset);
+    border: var(--rule-hair) solid var(--color-rule);
+    transition: border-color var(--dur-short) var(--ease-out),
+      background-color var(--dur-short) var(--ease-out);
+  }
+
+  .doc-type-card-shell.is-selected {
+    border-color: var(--color-accent-border);
+    background: var(--color-accent-soft);
+  }
+
+  .doc-type-card {
+    width: 100%;
+    height: 100%;
+    min-height: 92px;
+    padding: 12px 13px;
+    border-radius: calc(var(--radius-tray) - 3px);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+
+  .doc-type-card-shell.is-selected .doc-type-card {
+    border-color: var(--color-accent);
+    background: var(--color-surface);
+  }
+
+  .doc-type-card.is-locked {
+    background: var(--color-paper);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .doc-type-card:hover:not(:disabled) {
+      border-color: var(--color-accent-border);
+      background: var(--color-elevated);
+    }
+    .doc-type-card-shell.is-selected .doc-type-card:hover:not(:disabled) {
+      background: var(--color-surface);
+    }
+  }
+
+  .doc-type-card:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+
+  .doc-type-card-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .doc-type-card-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-inset);
+    border: var(--rule-hair) solid var(--color-rule);
+    color: var(--color-ink-2);
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: background-color var(--dur-short) var(--ease-out),
+      color var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out);
+  }
+
+  .doc-type-card-shell.is-selected .doc-type-card-icon {
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+
+  .doc-type-card-title {
+    font-family: var(--font-display);
+    font-size: var(--text-md);
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--color-ink);
+  }
+
+  .doc-type-card-desc {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+    line-height: 1.42;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .doc-pro-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    width: fit-content;
+    padding: 2px 7px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-accent-border);
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .doc-base-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--surface-inset);
+    color: var(--color-muted);
+    font-family: var(--font-body);
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .doc-structure-preview {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-inset);
+    border: var(--rule-hair) solid var(--color-rule);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rubric-drop-shell {
+    padding: 3px;
+    border-radius: var(--radius-tray);
+    background: var(--surface-inset);
+    border: var(--rule-hair) solid var(--color-rule);
+    transition: border-color var(--dur-short) var(--ease-out),
+      background-color var(--dur-short) var(--ease-out);
+  }
+
+  .rubric-drop-shell.is-dragging {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+
+  .rubric-drop-core {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: calc(var(--radius-tray) - 3px);
+    border: var(--rule-hair) dashed var(--color-border-field);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    cursor: pointer;
+    transition: background-color var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+
+  .rubric-drop-shell.is-compact .rubric-drop-core {
+    padding: 11px 13px;
+  }
+
+  .rubric-drop-shell.is-dragging .rubric-drop-core {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+
+  .rubric-drop-shell.is-locked .rubric-drop-core {
+    background: var(--color-paper);
+    border-style: solid;
+    border-color: var(--color-rule-strong);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .rubric-drop-core:hover {
+      border-color: var(--color-accent);
+      background: var(--color-elevated);
+    }
+    .rubric-drop-core:hover .rubric-drop-icon {
+      transform: translateY(-1px);
+      border-color: var(--color-accent-border);
+      color: var(--color-accent);
+    }
+  }
+
+  .rubric-drop-core:active {
+    transform: scale(0.992);
+  }
+
+  .rubric-drop-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-inset);
+    border: var(--rule-hair) solid var(--color-rule);
+    color: var(--color-accent);
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: transform var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out),
+      color var(--dur-short) var(--ease-out);
+  }
+
+  .rubric-drop-copy {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .rubric-drop-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rubric-drop-title {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-ink);
+    overflow-wrap: anywhere;
+  }
+
+  .rubric-drop-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .rubric-drop-cta {
+    pointer-events: none;
+  }
+
+  .spin-icon {
+    animation: spinQuiet 1s linear infinite;
+  }
+
+  @keyframes spinQuiet {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  .paywall-dialog {
+    max-width: 540px;
+    margin-inline: auto;
+  }
+
+  .paywall-icon-frame {
+    width: 38px;
+    height: 38px;
+    border-radius: var(--radius-sm);
+    background: var(--color-accent-soft);
+    border: var(--rule-hair) solid var(--color-accent-border);
+    color: var(--color-accent);
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+
+  .paywall-benefit-well {
+    padding: 14px 16px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-inset);
+    border: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .suggested-sections-tray {
+    padding: 12px 14px;
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    border: var(--rule-hair) solid var(--color-rule);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  @media (max-width: 48rem) {
+    .doc-type-grid {
+      grid-template-columns: 1fr;
+    }
+    .rubric-drop-core {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .rubric-drop-actions {
+      width: 100%;
+      justify-content: flex-end;
+    }
+  }
 }

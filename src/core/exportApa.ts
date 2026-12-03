@@ -1,3 +1,4 @@
+import { getDocumentTypeSpec } from '../config/documentTypes.ts';
 import { buildApa7DocxBytes, buildApa7DocxFromEssai } from './docxBuilder.ts';
 import {
   buildEssaiRenderModel,
@@ -91,11 +92,20 @@ export function buildEssaiPrintHtml(doc: EssaiDocument): string {
     .map((line) => `<p class="cover-line">${escapeHtml(line)}</p>`)
     .join('\n');
 
+  const abstractSectionHtml = model.abstractText
+    ? `<section class="page-abstract">
+        <p class="centered-title">${escapeHtml(model.abstractHeading ?? 'Resumen')}</p>
+        <p class="abstract-p">${escapeHtml(model.abstractText)}</p>
+      </section>`
+    : '';
+
   const bodyParagraphsHtml = model.paragraphs
     .map((p) =>
-      p.isBlockQuote
-        ? `<blockquote class="blockquote">${escapeHtml(p.text)}</blockquote>`
-        : `<p class="body-p">${escapeHtml(p.text)}</p>`
+      p.isHeading
+        ? `<p class="centered-title section-h1">${escapeHtml(p.text)}</p>`
+        : p.isBlockQuote
+          ? `<blockquote class="blockquote">${escapeHtml(p.text)}</blockquote>`
+          : `<p class="body-p">${escapeHtml(p.text)}</p>`
     )
     .join('\n');
 
@@ -208,6 +218,19 @@ export function buildEssaiPrintHtml(doc: EssaiDocument): string {
       font-size: ${layout.fontSizePt}pt;
       line-height: ${layout.lineHeight};
     }
+    .page-abstract {
+      break-after: page;
+      page-break-after: always;
+    }
+    .abstract-p {
+      margin: 0;
+      text-indent: 0;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+    .section-h1 {
+      margin-top: 12pt;
+    }
     .centered-title {
       margin: 0;
       text-align: center;
@@ -293,6 +316,7 @@ export function buildEssaiPrintHtml(doc: EssaiDocument): string {
     <p class="cover-title">${escapeHtml(model.fullTitle)}</p>
     ${coverMetaHtml}
   </section>
+  ${abstractSectionHtml}
   <section class="page-body">
     <p class="centered-title">${escapeHtml(model.fullTitle)}</p>
     ${bodyParagraphsHtml}
@@ -371,10 +395,11 @@ export async function exportProjectToDocxApa7(project: EssayProject): Promise<vo
   } catch {
     bytes = buildApa7DocxBytes(essaiDoc.project);
   }
+  const docSpec = getDocumentTypeSpec(project.meta.documentType);
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
-  triggerDownload(blob, `${slugifyTitle(project.meta.title)}-APA7.docx`);
+  triggerDownload(blob, `${slugifyTitle(project.meta.title)}-${docSpec.exportProfile.fileSuffix}.docx`);
 }
 
 export function exportProjectToMarkdown(project: EssayProject): void {
@@ -387,7 +412,13 @@ export function exportProjectToMarkdown(project: EssayProject): void {
     '',
     '---',
     '',
-    ...model.paragraphs.flatMap((p) => [p.isBlockQuote ? `> ${p.text}` : p.text, '']),
+    ...(model.abstractText
+      ? [`## ${model.abstractHeading ?? 'Resumen'}`, '', model.abstractText, '']
+      : []),
+    ...model.paragraphs.flatMap((p) => [
+      p.isHeading ? `## ${p.text}` : p.isBlockQuote ? `> ${p.text}` : p.text,
+      '',
+    ]),
   ];
 
   for (const fig of model.figures) {

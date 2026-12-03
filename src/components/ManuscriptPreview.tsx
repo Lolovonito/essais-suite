@@ -80,7 +80,9 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
     <div className="stack-md">
       <div className="surface-sheet row-between wrap-row no-print">
         <div className="stack-xs">
-          <h2 className="section-heading">Vista final APA 7 desde .essai</h2>
+          <h2 className="section-heading">
+            Vista final APA 7 · {model.documentLabel}
+          </h2>
           <span className="muted-xs">
             Carta {model.layout.widthIn} × {model.layout.heightIn} in · Márgenes 2.54 cm ·{' '}
             {model.layout.fontFamily} {model.layout.fontSizePt} pt · Doble espacio ({Math.round(scale * 100)}%)
@@ -231,16 +233,26 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               </div>
             </section>
 
+            {model.abstractText && (
+              <section className="apa-paper-sheet" aria-label="Hoja 2: Resumen APA 7">
+                <div className="apa-page-num">2</div>
+                <p className="apa-body-centered-title">{model.abstractHeading ?? 'Resumen'}</p>
+                <p className="apa-paper-blockquote" style={{ marginLeft: 0 }}>
+                  {model.abstractText}
+                </p>
+              </section>
+            )}
+
             <section
               className="apa-paper-sheet is-body"
-              aria-label="Hoja 2: Cuerpo del ensayo"
+              aria-label={`Hoja ${model.abstractText ? 3 : 2}: Cuerpo del documento`}
               style={
                 bodyPages > 1
                   ? { minHeight: `${bodyPages * LETTER_HEIGHT_PX}px` }
                   : undefined
               }
             >
-              <div className="apa-page-num">2</div>
+              <div className="apa-page-num">{model.abstractText ? 3 : 2}</div>
               {Array.from({ length: Math.max(0, bodyPages - 1) }, (_, idx) => (
                 <div
                   key={idx}
@@ -248,13 +260,21 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
                   aria-hidden="true"
                   style={{ top: `${(idx + 1) * LETTER_HEIGHT_PX}px` }}
                 >
-                  {idx + 3}
+                  {idx + (model.abstractText ? 4 : 3)}
                 </div>
               ))}
               <div ref={bodyContentRef}>
                 <p className="apa-body-centered-title">{model.fullTitle}</p>
                 {model.paragraphs.map((para) =>
-                  para.isBlockQuote ? (
+                  para.isHeading ? (
+                    <p
+                      key={para.key}
+                      className="apa-body-centered-title"
+                      style={{ marginTop: '12pt' }}
+                    >
+                      {para.text}
+                    </p>
+                  ) : para.isBlockQuote ? (
                     <blockquote key={para.key} className="apa-paper-blockquote">
                       {para.text}
                     </blockquote>
@@ -324,9 +344,9 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             {model.useApaBibliography && (
               <section
                 className="apa-paper-sheet is-refs"
-                aria-label={`Hoja ${2 + bodyPages}: Referencias APA 7`}
+                aria-label={`Hoja ${(model.abstractText ? 3 : 2) + bodyPages}: Referencias APA 7`}
               >
-                <div className="apa-page-num">{2 + bodyPages}</div>
+                <div className="apa-page-num">{(model.abstractText ? 3 : 2) + bodyPages}</div>
                 <p className="apa-body-centered-title">Referencias</p>
                 {model.references.length === 0 ? (
                   <p className="apa-empty-refs">

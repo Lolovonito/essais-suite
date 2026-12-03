@@ -44,11 +44,15 @@ export function parseAdvisorGuidelinesLocally(rawInstructions: string): AdvisorG
     [/portada|carátula|caratula/i, 'Portada institucional'],
     [/resumen|abstract/i, 'Resumen / Abstract'],
     [/introducci[oó]n|inicio/i, 'Introducción'],
-    [/marco te[oó]rico|antecedentes/i, 'Marco teórico'],
+    [/planteamiento|problema|justificaci[oó]n/i, 'Planteamiento del problema'],
+    [/objetivos?/i, 'Objetivos'],
+    [/marco te[oó]rico|antecedentes|estado del arte/i, 'Marco teórico'],
     [/metodolog[ií]a|m[eé]todo/i, 'Metodología'],
-    [/desarrollo|argument|an[aá]lisis/i, 'Desarrollo argumental'],
+    [/desarrollo|actividades|procedimiento|argument|an[aá]lisis/i, 'Desarrollo y análisis'],
+    [/evidencias?|resultados?|hallazgos?/i, 'Resultados y evidencias'],
+    [/discusi[oó]n/i, 'Discusión'],
     [/contraargumento|r[eé]plica/i, 'Contraargumento y refutación'],
-    [/conclusi[oó]n|cierre/i, 'Conclusión'],
+    [/conclusi[oó]n|conclusiones|cierre/i, 'Conclusiones'],
     [/referencias|bibliograf[ií]a/i, 'Referencias bibliográficas'],
   ];
 
@@ -94,30 +98,35 @@ export function parseAdvisorGuidelinesLocally(rawInstructions: string): AdvisorG
 
 export async function analyzeAdvisorGuidelines(
   rawInstructions: string,
-  options: ChatCompletionOptions = {}
+  options: ChatCompletionOptions & { forceLocal?: boolean; documentTypeLabel?: string } = {}
 ): Promise<{ guidelines: AdvisorGuidelines; usedFallback: boolean; notice?: string }> {
   const clean = rawInstructions.trim();
   if (!clean) {
     throw new Error('Pega primero las instrucciones o rúbrica del docente.');
   }
 
-  if (!isAiConfigured(options.config) && !options.fetchFn) {
+  if (options.forceLocal || (!isAiConfigured(options.config) && !options.fetchFn)) {
     return {
       guidelines: parseAdvisorGuidelinesLocally(clean),
       usedFallback: true,
-      notice:
-        'Sin clave API de IA configurada: se extrajeron los criterios con el analizador estructural local.',
+      notice: options.forceLocal
+        ? 'Criterios extraídos con el analizador estructural local (actualiza a Premium para análisis semántico con IA).'
+        : 'Sin clave API de IA configurada: se extrajeron los criterios con el analizador estructural local.',
     };
   }
+
+  const contextPrefix = options.documentTypeLabel
+    ? `Tipo de trabajo: ${options.documentTypeLabel}\n\n`
+    : '';
 
   const res = await chatCompletion(
     [
       {
         role: 'system',
         content:
-          'Eres un asesor académico. Analiza las instrucciones de un docente y devuelve SOLO un JSON válido con las claves exactas: wordCountTarget (number o null), requiredSections (array de strings), tone (string breve), citationRules (string breve), keyConstraints (array de 2 a 5 strings concretos). Sin texto adicional.',
+          'Eres un asesor académico. Analiza las instrucciones o rúbrica de un docente y devuelve SOLO un JSON válido con las claves exactas: wordCountTarget (number o null), requiredSections (array de strings), tone (string breve), citationRules (string breve), keyConstraints (array de 2 a 5 strings concretos). Sin texto adicional.',
       },
-      { role: 'user', content: clean },
+      { role: 'user', content: `${contextPrefix}${clean}` },
     ],
     { ...options, temperature: 0.2 }
   );

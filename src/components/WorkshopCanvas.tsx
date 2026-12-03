@@ -8,8 +8,14 @@ import {
   Lock,
   ShieldAlert,
 } from 'lucide-react';
-import type { LicensePermissions } from '../config/planConfig.ts';
-import { DOCUMENT_TYPE_LIST, DOCUMENT_TYPE_META } from '../core/sampleProject.ts';
+import {
+  buildFacetsForDocumentType,
+  canAccessDocumentType,
+  canUploadRubricFile,
+  getDocumentTypeSpec,
+  PRIMARY_DOCUMENT_TYPES,
+} from '../config/documentTypes.ts';
+import type { LicensePermissions, LicenseState } from '../config/planConfig.ts';
 import type {
   AcademicSource,
   DiagnosticReport,
@@ -21,6 +27,7 @@ import type {
   StudioCard,
 } from '../core/types.ts';
 import { defaultCommunityRepository } from '../services/repositories/communityRepository.ts';
+import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
 import { ResearchPanel } from './ResearchPanel.tsx';
 import { ComposeStage } from './stages/ComposeStage.tsx';
 import { PrewritingStages } from './stages/PrewritingStages.tsx';
@@ -31,6 +38,7 @@ interface WorkshopCanvasProps {
   stage: StageId;
   project: EssayProject;
   diagnostics: DiagnosticReport;
+  license: LicenseState;
   permissions: LicensePermissions;
   focusedBlockId: string | null;
   recentlyInsertedBlockId: string | null;
@@ -54,6 +62,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   stage,
   project,
   diagnostics,
+  license,
   permissions,
   focusedBlockId,
   recentlyInsertedBlockId,
@@ -73,9 +82,16 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   onNotify,
 }) => {
   const [showWhy, setShowWhy] = useState(false);
+  const [paywallModal, setPaywallModal] = useState<{ title: string; description: string } | null>(
+    null
+  );
   const header = STAGE_HEADERS[stage];
   const docKind: DocumentKind = project.meta.documentType ?? 'ensayo';
-  const docSpec = DOCUMENT_TYPE_META[docKind] ?? DOCUMENT_TYPE_META.ensayo;
+  const docSpec = getDocumentTypeSpec(docKind);
+  const canUploadRubric = canUploadRubricFile(license);
+  const docSelectOptions = PRIMARY_DOCUMENT_TYPES.some((item) => item.id === docKind)
+    ? PRIMARY_DOCUMENT_TYPES
+    : [docSpec, ...PRIMARY_DOCUMENT_TYPES];
 
   useEffect(() => {
     setShowWhy(false);
@@ -187,18 +203,37 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
               aria-label="Tipo de documento"
               disabled={permissions.isReadOnly}
               value={docKind}
-              onChange={(e) =>
-                onChangeProject((prev) => ({
-                  ...prev,
-                  meta: { ...prev.meta, documentType: e.target.value as DocumentKind },
-                }))
-              }
+              onChange={(e) => {
+                const nextKind = e.target.value as DocumentKind;
+                const nextSpec = getDocumentTypeSpec(nextKind);
+                if (!canAccessDocumentType(nextKind, license)) {
+                  setPaywallModal({
+                    title: `Formato avanzado: ${nextSpec.cardTitle}`,
+                    description: `El formato ${nextSpec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${nextSpec.structureSummary}).`,
+                  });
+                  return;
+                }
+                onChangeProject((prev) => {
+                  const hasWrittenFacets = prev.facets.some((f) => f.content.trim().length > 0);
+                  return {
+                    ...prev,
+                    meta: { ...prev.meta, documentType: nextKind },
+                    facets: hasWrittenFacets
+                      ? prev.facets
+                      : buildFacetsForDocumentType(nextKind, prev.advisorGuidelines),
+                  };
+                });
+                onNotify(`Tipo de trabajo actualizado a ${nextSpec.cardTitle}.`);
+              }}
             >
-              {DOCUMENT_TYPE_LIST.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
+              {docSelectOptions.map((item) => {
+                const locked = item.requiresPaidPlan && !canAccessDocumentType(item.id, license);
+                return (
+                  <option key={item.id} value={item.id}>
+                    {locked ? `${item.label} (Pro)` : item.label}
+                  </option>
+                );
+              })}
             </select>
 
             <button
@@ -298,7 +333,9 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
               diagnostics={diagnostics}
               focusedBlockId={focusedBlockId}
               canUseAi={permissions.canUseAi}
+              canUploadRubric={canUploadRubric}
               isReadOnly={permissions.isReadOnly}
+              onRequestUpgrade={(title, description) => setPaywallModal({ title, description })}
               onGoToStage={onGoToStage}
               onChangeProject={onChangeProject}
               onCreateCard={onCreateCard}
@@ -306,6 +343,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
               onAddFacet={addFacet}
               onMoveFacet={moveFacet}
               onDeleteFacet={deleteFacet}
+              onNotify={onNotify}
             />
           </fieldset>
           {stageFooter}
@@ -372,6 +410,17 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           {stageFooter}
         </section>
       )}
+
+      <PaidFeatureDialog
+        open={paywallModal !== null}
+        featureTitle={paywallModal?.title ?? 'Formato avanzado'}
+        featureDescription={paywallModal?.description}
+        onClose={() => setPaywallModal(null)}
+        onGoToPlans={() => {
+          setPaywallModal(null);
+          onOpenPlans?.();
+        }}
+      />
     </main>
   );
 };

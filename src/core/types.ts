@@ -1,11 +1,24 @@
 export type EssayLogic = 'deductivo' | 'inductivo';
 export type EssayModality = 'argumentativo' | 'expositivo' | 'critico';
-export type DocumentKind =
+export type PrimaryDocumentKind =
   | 'ensayo'
   | 'tesis'
   | 'tesina'
-  | 'investigacion'
-  | 'trabajo_academico';
+  | 'reporte_apa7'
+  | 'documento_formato';
+
+export type LegacyDocumentKind = 'investigacion' | 'trabajo_academico';
+
+export type DocumentKind = PrimaryDocumentKind | LegacyDocumentKind;
+
+export type RubricFileType = 'pdf' | 'docx' | 'txt' | 'md';
+
+export interface RubricSourceFile {
+  sourceFileName: string;
+  fileType: RubricFileType;
+  extractedText: string;
+  uploadedAt: string;
+}
 
 export type FacetKind =
   | 'juicio_propio'
@@ -180,6 +193,7 @@ export interface EssayProject {
   cards: StudioCard[];
   figures?: EssayFigure[];
   tables?: EssayTable[];
+  rubricFile?: RubricSourceFile;
   advisorGuidelines?: AdvisorGuidelines;
   advisorFeedback?: AdvisorFeedbackItem[];
   visibility?: DocumentVisibility;
