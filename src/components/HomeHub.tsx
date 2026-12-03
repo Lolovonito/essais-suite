@@ -41,7 +41,7 @@ import type {
   StageId,
   UserProfile,
 } from '../core/types.ts';
-import { ENCARTA_GUIDE_CARDS } from '../core/writingToolkit.ts';
+import { GuideSectionView } from './GuideSectionView.tsx';
 import { STAGE_HEADERS } from './stages/stageMeta.ts';
 import { ModalDialog } from './ui/ModalDialog.tsx';
 import { ErrorState, SkeletonList } from './ui/StateViews.tsx';
@@ -1009,38 +1009,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
         )}
 
-        {section === 'guia' && (
-          <div className="hub-body">
-            <div className="section-intro">
-              <h1 className="display-sub">Guía del joven ensayista</h1>
-              <p className="muted-sm">
-                Principios esenciales del género ensayístico (Montaigne, Hernández y Llaca) y de las 7 etapas de Lengua y Comunicación III.
-              </p>
-            </div>
-
-            <div className="two-col-spacious">
-              {ENCARTA_GUIDE_CARDS.map((card) => (
-                <article key={card.id} className="editorial-article">
-                  <div className="guide-head-row">
-                    <div className="guide-icon-frame" aria-hidden="true">
-                      <StudioIcon name={card.iconKey} size={18} />
-                    </div>
-                    <div className="stack-xs">
-                      <h2 className="section-heading">{card.title}</h2>
-                      <span className="muted-xs">{card.subtitle}</span>
-                    </div>
-                  </div>
-                  <p className="article-body">{card.summary}</p>
-                  <ul className="guide-list">
-                    {card.bullets.map((b) => (
-                      <li key={b}>{b}</li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
-            </div>
-          </div>
-        )}
+        {section === 'guia' && <GuideSectionView />}
 
         {section === 'ajustes' && (
           <div className="hub-body">
