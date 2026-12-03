@@ -2,6 +2,7 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  ExternalHyperlink,
   Header,
   ImageRun,
   LineRuleType,
@@ -13,9 +14,15 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  UnderlineType,
   WidthType,
 } from 'docx';
-import { formatApaReference, getSortedBibliography, isBlockQuote } from './apa.ts';
+import {
+  buildEssaiRenderModel,
+  serializeEssaiDocument,
+  type EssaiDocument,
+  type EssaiLayoutSpec,
+} from './essaiFormat.ts';
 import type { EssayFigure, EssayProject, EssayTable } from './types.ts';
 
 const encoder = new TextEncoder();
@@ -153,68 +160,43 @@ function wParagraph(
 }
 
 export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
-  const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
-  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
-  const sub = project.meta.subtitle.trim();
-  const fullTitle = sub
-    ? /[?!.]$/.test(baseTitle)
-      ? `${baseTitle} ${sub}`
-      : `${baseTitle}: ${sub}`
-    : baseTitle;
-
+  const model = buildEssaiRenderModel(serializeEssaiDocument(project));
+  const { layout } = model;
+  const inToTwips = (inches: number) => Math.round(inches * 1440);
+  const indentTwips = inToTwips(layout.indentIn);
   const paragraphs: string[] = [];
 
   paragraphs.push(
-    wParagraph(wRun(fullTitle, { bold: true }), { align: 'center', before: 2160, after: 480 })
+    wParagraph(wRun(model.fullTitle, { bold: true }), {
+      align: 'center',
+      before: inToTwips(layout.coverTopOffsetIn),
+      after: inToTwips(layout.coverTitleGapIn),
+    })
   );
-  paragraphs.push(
-    wParagraph(wRun(project.meta.author || 'Estudiante'), { align: 'center' })
-  );
-  if (project.meta.institution) {
-    paragraphs.push(wParagraph(wRun(project.meta.institution), { align: 'center' }));
+  for (const line of model.coverLines) {
+    paragraphs.push(wParagraph(wRun(line), { align: 'center' }));
   }
-  if (project.meta.course) {
-    paragraphs.push(wParagraph(wRun(project.meta.course), { align: 'center' }));
-  }
-  if (project.meta.instructor) {
-    paragraphs.push(wParagraph(wRun(project.meta.instructor), { align: 'center' }));
-  }
-  paragraphs.push(wParagraph(wRun(project.meta.date || ''), { align: 'center' }));
 
   paragraphs.push(
-    wParagraph(wRun(fullTitle, { bold: true }), { align: 'center', pageBreakBefore: true })
+    wParagraph(wRun(model.fullTitle, { bold: true }), { align: 'center', pageBreakBefore: true })
   );
 
-  const sections = [
-    project.intro.content,
-    ...project.facets.map((f) => f.content),
-    project.conclusion.content,
-  ];
-
-  for (const raw of sections) {
-    for (const para of raw
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean)) {
-      const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
-      if (startsQuoted && isBlockQuote(para)) {
-        const clean = para.replace(/^[«"“]|[»"”]$/g, '');
-        paragraphs.push(wParagraph(wRun(clean), { left: 720 }));
-      } else {
-        paragraphs.push(wParagraph(wRun(para), { firstLine: 720 }));
-      }
+  for (const para of model.paragraphs) {
+    if (para.isBlockQuote) {
+      paragraphs.push(wParagraph(wRun(para.text), { left: indentTwips }));
+    } else {
+      paragraphs.push(wParagraph(wRun(para.text), { firstLine: indentTwips }));
     }
   }
 
-  if (bibliography.length > 0) {
+  if (model.useApaBibliography && model.references.length > 0) {
     paragraphs.push(
       wParagraph(wRun('Referencias', { bold: true }), {
         align: 'center',
         pageBreakBefore: true,
       })
     );
-    for (const src of bibliography) {
-      const r = formatApaReference(src);
+    for (const r of model.references) {
       const runs = [
         wRun(`${r.authorsAndYear} `),
         wRun(r.title, { italic: r.italicTitle }),
@@ -224,7 +206,7 @@ export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
       ]
         .filter(Boolean)
         .join('');
-      paragraphs.push(wParagraph(runs, { left: 720, hanging: 720 }));
+      paragraphs.push(wParagraph(runs, { left: indentTwips, hanging: indentTwips }));
     }
   }
 
@@ -306,23 +288,29 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   return bytes;
 }
 
-function buildApaTableBlock(tableData: EssayTable): Array<Paragraph | Table> {
+function hexNoHash(color: string): string {
+  return color.replace(/^#/, '').toUpperCase();
+}
+
+function buildApaTableBlock(tableData: EssayTable, layout: EssaiLayoutSpec): Array<Paragraph | Table> {
+  const lineTwips = Math.round(layout.lineHeight * 240);
+  const ruleHex = hexNoHash(layout.colors.rule);
   const out: Array<Paragraph | Table> = [];
   out.push(
     new Paragraph({
-      spacing: { before: 240, after: 0, line: 480, lineRule: LineRuleType.AUTO },
+      spacing: { before: 240, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: `Tabla ${tableData.number}`, bold: true })],
     })
   );
   out.push(
     new Paragraph({
-      spacing: { before: 0, after: 120, line: 480, lineRule: LineRuleType.AUTO },
+      spacing: { before: 0, after: 120, line: lineTwips, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: tableData.title, italics: true })],
     })
   );
 
   const noneBorder = { style: BorderStyle.NONE, size: 0, color: 'auto' };
-  const ruleBorder = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+  const ruleBorder = { style: BorderStyle.SINGLE, size: 6, color: ruleHex };
 
   const headerRow = new TableRow({
     tableHeader: true,
@@ -386,7 +374,7 @@ function buildApaTableBlock(tableData: EssayTable): Array<Paragraph | Table> {
   if (tableData.note.trim()) {
     out.push(
       new Paragraph({
-        spacing: { before: 120, after: 240, line: 480, lineRule: LineRuleType.AUTO },
+        spacing: { before: 120, after: 240, line: lineTwips, lineRule: LineRuleType.AUTO },
         children: [
           new TextRun({ text: 'Nota. ', italics: true }),
           new TextRun({ text: tableData.note.trim() }),
@@ -398,17 +386,18 @@ function buildApaTableBlock(tableData: EssayTable): Array<Paragraph | Table> {
   return out;
 }
 
-function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
+function buildApaFigureBlock(figureData: EssayFigure, layout: EssaiLayoutSpec): Paragraph[] {
+  const lineTwips = Math.round(layout.lineHeight * 240);
   const out: Paragraph[] = [];
   out.push(
     new Paragraph({
-      spacing: { before: 240, after: 0, line: 480, lineRule: LineRuleType.AUTO },
+      spacing: { before: 240, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: `Figura ${figureData.number}`, bold: true })],
     })
   );
   out.push(
     new Paragraph({
-      spacing: { before: 0, after: 120, line: 480, lineRule: LineRuleType.AUTO },
+      spacing: { before: 0, after: 120, line: lineTwips, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: figureData.title, italics: true })],
     })
   );
@@ -420,9 +409,9 @@ function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
       figureData.pngDataUrl.startsWith('data:image/jpg')
         ? 'jpg'
         : 'png';
-    const maxW = 540;
-    const natW = figureData.width && figureData.width > 0 ? figureData.width : 540;
-    const natH = figureData.height && figureData.height > 0 ? figureData.height : 320;
+    const maxW = Math.round(layout.figureMaxWidthIn * 96);
+    const natW = figureData.width && figureData.width > 0 ? figureData.width : maxW;
+    const natH = figureData.height && figureData.height > 0 ? figureData.height : Math.round(maxW * 0.6);
     const targetW = Math.min(maxW, natW);
     const targetH = Math.round((natH / natW) * targetW);
 
@@ -444,7 +433,7 @@ function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
   if (figureData.note.trim()) {
     out.push(
       new Paragraph({
-        spacing: { before: 80, after: 240, line: 480, lineRule: LineRuleType.AUTO },
+        spacing: { before: 120, after: 240, line: lineTwips, lineRule: LineRuleType.AUTO },
         children: [
           new TextRun({ text: 'Nota. ', italics: true }),
           new TextRun({ text: figureData.note.trim() }),
@@ -457,41 +446,37 @@ function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
 }
 
 /**
- * Generates a full APA 7 .docx using the `docx` library, including 2.54cm margins,
- * double spacing, top-right page numbers, embedded PNG figures, horizontal-only APA tables,
- * and hanging-indent References.
+ * Genera el documento Word APA 7 (.docx) directamente a partir de un archivo estándar `.essai`,
+ * compartiendo exactamente la misma geometría, tipografía, colores, imágenes y disposición
+ * que la vista previa web y la exportación PDF.
  */
-export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<Uint8Array> {
-  const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
-  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
-  const sub = project.meta.subtitle.trim();
-  const fullTitle = sub
-    ? /[?!.]$/.test(baseTitle)
-      ? `${baseTitle} ${sub}`
-      : `${baseTitle}: ${sub}`
-    : baseTitle;
+export async function buildApa7DocxFromEssai(essaiDoc: EssaiDocument): Promise<Uint8Array> {
+  const model = buildEssaiRenderModel(essaiDoc);
+  const { layout } = model;
+  const inToTwips = (inches: number) => Math.round(inches * 1440);
+  const lineTwips = Math.round(layout.lineHeight * 240);
+  const indentTwips = inToTwips(layout.indentIn);
+  const doubleSpace = { before: 0, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO };
+  const linkHex = hexNoHash(layout.colors.link);
+  const inkHex = hexNoHash(layout.colors.ink);
 
-  const doubleSpace = { before: 0, after: 0, line: 480, lineRule: LineRuleType.AUTO };
   const children: Array<Paragraph | Table> = [];
 
-  // Cover page
+  // Página 1: Portada APA 7
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 2160, after: 480, line: 480, lineRule: LineRuleType.AUTO },
-      children: [new TextRun({ text: fullTitle, bold: true })],
+      spacing: {
+        before: inToTwips(layout.coverTopOffsetIn),
+        after: inToTwips(layout.coverTitleGapIn),
+        line: lineTwips,
+        lineRule: LineRuleType.AUTO,
+      },
+      children: [new TextRun({ text: model.fullTitle, bold: true })],
     })
   );
 
-  for (const line of [
-    project.meta.author || 'Estudiante',
-    project.meta.institution,
-    project.meta.course,
-    project.meta.instructor,
-    project.meta.date || '',
-  ]) {
-    if (!line && line !== '') continue;
-    if (!line.trim()) continue;
+  for (const line of model.coverLines) {
     children.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -501,58 +486,35 @@ export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<U
     );
   }
 
-  // Page 2: Body
+  // Página 2+: Cuerpo del ensayo
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: doubleSpace,
-      children: [new PageBreak(), new TextRun({ text: fullTitle, bold: true })],
+      children: [new PageBreak(), new TextRun({ text: model.fullTitle, bold: true })],
     })
   );
 
-  const proseSections = [
-    project.intro.content,
-    ...project.facets.map((f) => f.content),
-    project.conclusion.content,
-  ];
-
-  for (const raw of proseSections) {
-    for (const para of raw
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean)) {
-      const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
-      if (startsQuoted && isBlockQuote(para)) {
-        const clean = para.replace(/^[«"“]|[»"”]$/g, '');
-        children.push(
-          new Paragraph({
-            spacing: doubleSpace,
-            indent: { left: 720 },
-            children: [new TextRun({ text: clean })],
-          })
-        );
-      } else {
-        children.push(
-          new Paragraph({
-            spacing: doubleSpace,
-            indent: { firstLine: 720 },
-            children: [new TextRun({ text: para })],
-          })
-        );
-      }
-    }
+  for (const para of model.paragraphs) {
+    children.push(
+      new Paragraph({
+        spacing: doubleSpace,
+        indent: para.isBlockQuote ? { left: indentTwips } : { firstLine: indentTwips },
+        children: [new TextRun({ text: para.text })],
+      })
+    );
   }
 
-  // Embedded APA 7 Figures & Tables
-  for (const fig of project.figures ?? []) {
-    children.push(...buildApaFigureBlock(fig));
+  // Figuras y Tablas APA 7
+  for (const fig of model.figures) {
+    children.push(...buildApaFigureBlock(fig, layout));
   }
-  for (const tbl of project.tables ?? []) {
-    children.push(...buildApaTableBlock(tbl));
+  for (const tbl of model.tables) {
+    children.push(...buildApaTableBlock(tbl, layout));
   }
 
-  // References
-  if (bibliography.length > 0) {
+  // Página final: Referencias APA 7 (con enlaces clicables idénticos en color y subrayado a Web/PDF)
+  if (model.useApaBibliography && model.references.length > 0) {
     children.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
@@ -561,20 +523,33 @@ export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<U
       })
     );
 
-    for (const src of bibliography) {
-      const r = formatApaReference(src);
-      const runs: TextRun[] = [
+    for (const r of model.references) {
+      const runs: Array<TextRun | ExternalHyperlink> = [
         new TextRun({ text: `${r.authorsAndYear} ` }),
         new TextRun({ text: r.title, italics: r.italicTitle }),
       ];
       if (r.venueItalic) runs.push(new TextRun({ text: ` ${r.venueItalic}`, italics: true }));
       if (r.venueRest) runs.push(new TextRun({ text: r.venueRest }));
-      if (r.url) runs.push(new TextRun({ text: ` ${r.url}` }));
+      if (r.url) {
+        runs.push(new TextRun({ text: ' ' }));
+        runs.push(
+          new ExternalHyperlink({
+            link: r.url,
+            children: [
+              new TextRun({
+                text: r.url,
+                color: linkHex,
+                underline: { type: UnderlineType.SINGLE, color: linkHex },
+              }),
+            ],
+          })
+        );
+      }
 
       children.push(
         new Paragraph({
           spacing: doubleSpace,
-          indent: { left: 720, hanging: 720 },
+          indent: { left: indentTwips, hanging: indentTwips },
           children: runs,
         })
       );
@@ -586,9 +561,9 @@ export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<U
       default: {
         document: {
           run: {
-            font: 'Times New Roman',
-            size: 24,
-            color: '000000',
+            font: layout.fontFamily,
+            size: Math.round(layout.fontSizePt * 2),
+            color: inkHex,
           },
         },
       },
@@ -597,14 +572,17 @@ export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<U
       {
         properties: {
           page: {
-            size: { width: 12240, height: 15840 },
+            size: {
+              width: inToTwips(layout.widthIn),
+              height: inToTwips(layout.heightIn),
+            },
             margin: {
-              top: 1440,
-              right: 1440,
-              bottom: 1440,
-              left: 1440,
-              header: 720,
-              footer: 720,
+              top: inToTwips(layout.marginsIn.top),
+              right: inToTwips(layout.marginsIn.right),
+              bottom: inToTwips(layout.marginsIn.bottom),
+              left: inToTwips(layout.marginsIn.left),
+              header: inToTwips(layout.headerOffsetIn),
+              footer: inToTwips(layout.headerOffsetIn),
             },
           },
         },
@@ -624,4 +602,9 @@ export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<U
   });
 
   return Packer.pack(doc, 'uint8array');
+}
+
+/** Alias retrocompatible: construye primero el `.essai` y luego genera el `.docx`. */
+export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<Uint8Array> {
+  return buildApa7DocxFromEssai(serializeEssaiDocument(project));
 }

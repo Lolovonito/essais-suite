@@ -1,5 +1,11 @@
+import {
+  formatApaReference,
+  getSortedBibliography,
+  isBlockQuote,
+  type FormattedReferenceParts,
+} from './apa.ts';
 import { normalizeProject } from './sampleProject.ts';
-import type { EssayFigure, EssayProject } from './types.ts';
+import type { EssayFigure, EssayProject, EssayTable } from './types.ts';
 
 export const ESSAI_FILE_EXTENSION = '.essai';
 export const ESSAI_FORMAT_ID = 'essai';
@@ -11,11 +17,72 @@ export const AUTH_MAX_ESSAYS = 10;
 /** Margen seguro bajo el límite duro de 1 MiB (1,048,576 bytes) por documento de Firestore. */
 export const MAX_FIRESTORE_DOC_BYTES = 820_000;
 
+export interface EssaiLayoutSpec {
+  pageSize: 'letter';
+  widthIn: number;
+  heightIn: number;
+  marginsIn: { top: number; right: number; bottom: number; left: number };
+  headerOffsetIn: number;
+  fontFamily: string;
+  fontSizePt: number;
+  lineHeight: number;
+  indentIn: number;
+  coverTopOffsetIn: number;
+  coverTitleGapIn: number;
+  figureMaxWidthIn: number;
+  colors: {
+    paper: string;
+    ink: string;
+    link: string;
+    rule: string;
+  };
+}
+
+/** Contrato visual único APA 7 US Letter compartido 1:1 por Web, PDF y Word (.docx). */
+export const ESSAI_LAYOUT_SPEC: EssaiLayoutSpec = {
+  pageSize: 'letter',
+  widthIn: 8.5,
+  heightIn: 11,
+  marginsIn: { top: 1, right: 1, bottom: 1, left: 1 },
+  headerOffsetIn: 0.5,
+  fontFamily: 'Times New Roman',
+  fontSizePt: 12,
+  lineHeight: 2,
+  indentIn: 0.5,
+  coverTopOffsetIn: 1.5,
+  coverTitleGapIn: 0.333,
+  figureMaxWidthIn: 5.625, // 540px @ 96dpi (centrado dentro de 6.5in de ancho útil)
+  colors: {
+    paper: '#FFFFFF',
+    ink: '#000000',
+    link: '#1A4B84',
+    rule: '#000000',
+  },
+};
+
 export interface EssaiDocument {
   format: typeof ESSAI_FORMAT_ID;
   schemaVersion: typeof ESSAI_SCHEMA_VERSION;
   updatedAt: string;
+  layout: EssaiLayoutSpec;
   project: EssayProject;
+}
+
+export interface RenderedParagraph {
+  key: string;
+  text: string;
+  isBlockQuote: boolean;
+}
+
+export interface EssaiRenderModel {
+  layout: EssaiLayoutSpec;
+  fullTitle: string;
+  coverLines: string[];
+  paragraphs: RenderedParagraph[];
+  figures: EssayFigure[];
+  tables: EssayTable[];
+  useApaBibliography: boolean;
+  references: FormattedReferenceParts[];
 }
 
 /** Elimina propiedades `undefined` de forma recursiva (Firestore rechaza `undefined`). */
@@ -59,6 +126,11 @@ export function serializeEssaiDocument(project: EssayProject): EssaiDocument {
     format: ESSAI_FORMAT_ID,
     schemaVersion: ESSAI_SCHEMA_VERSION,
     updatedAt: normalized.updatedAt || new Date().toISOString(),
+    layout: {
+      ...ESSAI_LAYOUT_SPEC,
+      marginsIn: { ...ESSAI_LAYOUT_SPEC.marginsIn },
+      colors: { ...ESSAI_LAYOUT_SPEC.colors },
+    },
     project: normalized,
   });
 }
@@ -81,6 +153,75 @@ export function parseEssaiDocument(rawText: string): EssayProject {
   }
 
   throw new Error('El archivo no corresponde al formato estándar .essai.');
+}
+
+/**
+ * Construye el modelo determinista de maquetación directamente desde un `.essai`.
+ * Es la única fuente de verdad usada por Vista Previa Web, PDF y Word (.docx) para
+ * garantizar paridad exacta en portada, párrafos, citas, figuras, tablas y referencias.
+ */
+export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
+  const project = doc.project;
+  const layout: EssaiLayoutSpec = {
+    ...ESSAI_LAYOUT_SPEC,
+    ...(doc.layout ?? {}),
+    marginsIn: { ...ESSAI_LAYOUT_SPEC.marginsIn, ...(doc.layout?.marginsIn ?? {}) },
+    colors: { ...ESSAI_LAYOUT_SPEC.colors, ...(doc.layout?.colors ?? {}) },
+  };
+
+  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
+  const sub = project.meta.subtitle.trim();
+  const fullTitle = sub
+    ? /[?!.]$/.test(baseTitle)
+      ? `${baseTitle} ${sub}`
+      : `${baseTitle}: ${sub}`
+    : baseTitle;
+
+  const coverLines = [
+    project.meta.author.trim() || 'Estudiante',
+    project.meta.institution.trim(),
+    project.meta.course.trim(),
+    project.meta.instructor.trim(),
+    project.meta.date.trim(),
+  ].filter(Boolean);
+
+  const rawBlocks: Array<{ prefix: string; content: string }> = [
+    { prefix: 'intro', content: project.intro.content },
+    ...project.facets.map((f) => ({ prefix: f.id, content: f.content })),
+    { prefix: 'conc', content: project.conclusion.content },
+  ];
+
+  const paragraphs: RenderedParagraph[] = [];
+  for (const block of rawBlocks) {
+    const parts = block.content
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    parts.forEach((para, idx) => {
+      const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
+      const blockQuote = startsQuoted && isBlockQuote(para);
+      paragraphs.push({
+        key: `${block.prefix}-${idx}`,
+        text: blockQuote ? para.replace(/^[«"“]|[»"”]$/g, '') : para,
+        isBlockQuote: blockQuote,
+      });
+    });
+  }
+
+  const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
+  const references = bibliography.map(formatApaReference);
+
+  return {
+    layout,
+    fullTitle,
+    coverLines,
+    paragraphs,
+    figures: project.figures ?? [],
+    tables: project.tables ?? [],
+    useApaBibliography: project.meta.useApaBibliography,
+    references,
+  };
 }
 
 export function estimateUtf8Bytes(value: unknown): number {

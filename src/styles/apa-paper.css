@@ -44,8 +44,8 @@
     width: 8.5in;
     min-height: 11in;
     box-sizing: border-box;
-    background: var(--paper-apa-bg);
-    color: var(--paper-apa-ink);
+    background: #ffffff;
+    color: #000000;
     padding: 1in;
     border-radius: 0;
     border: var(--rule-hair) solid var(--paper-apa-rule);
@@ -53,6 +53,8 @@
     font-size: 12pt;
     line-height: 2;
     text-align: left;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   .apa-paper-sheet.is-cover {
@@ -68,7 +70,7 @@
     font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
     font-size: 12pt;
     line-height: 1;
-    color: var(--paper-apa-ink);
+    color: #000000;
   }
 
   /* Visual page-break guide when body spans > 1 US Letter page */
@@ -98,7 +100,7 @@
     font-size: 12pt;
     font-weight: 700;
     line-height: 2;
-    color: var(--paper-apa-ink);
+    color: #000000;
     margin: 0 0 0.333in;
   }
 
@@ -106,6 +108,7 @@
     margin: 0;
     font-size: 12pt;
     line-height: 2;
+    color: #000000;
   }
 
   .apa-body-centered-title {
@@ -114,7 +117,7 @@
     font-size: 12pt;
     font-weight: 700;
     line-height: 2;
-    color: var(--paper-apa-ink);
+    color: #000000;
     margin: 0;
   }
 
@@ -124,6 +127,7 @@
     text-indent: 0.5in;
     font-size: 12pt;
     line-height: 2;
+    color: #000000;
     overflow-wrap: break-word;
   }
 
@@ -132,6 +136,7 @@
     text-indent: 0;
     font-size: 12pt;
     line-height: 2;
+    color: #000000;
     overflow-wrap: break-word;
   }
 
@@ -141,11 +146,12 @@
     text-indent: -0.5in;
     font-size: 12pt;
     line-height: 2;
+    color: #000000;
     overflow-wrap: anywhere;
   }
 
   .apa-hanging-ref a {
-    color: var(--paper-apa-link);
+    color: #1a4b84;
     text-decoration: underline;
   }
 
@@ -170,7 +176,7 @@
     font-size: 12pt;
     font-weight: 700;
     line-height: 2;
-    color: var(--paper-apa-ink);
+    color: #000000;
   }
 
   .apa-paper-figure-title {
@@ -178,21 +184,30 @@
     font-size: 12pt;
     font-style: italic;
     line-height: 2;
-    color: var(--paper-apa-ink);
+    color: #000000;
   }
 
+  /* Exact 5.625in (540px @ 96dpi) centered max-width — matches .docx & PDF 1:1 */
   .apa-paper-figure-media {
-    max-width: 100%;
+    max-width: 5.625in;
+    width: auto;
     height: auto;
     display: block;
     margin: 6pt auto;
+  }
+
+  .apa-paper-figure-media svg {
+    display: block;
+    max-width: 5.625in;
+    height: auto;
+    margin: 0 auto;
   }
 
   .apa-paper-figure-note {
     margin: 6pt 0 0;
     font-size: 12pt;
     line-height: 2;
-    color: var(--paper-apa-ink);
+    color: #000000;
   }
 
   .apa-paper-table {
@@ -200,9 +215,9 @@
     border-collapse: collapse;
     font-size: 12pt;
     line-height: 1.5;
-    color: var(--paper-apa-ink);
-    border-top: 1px solid var(--paper-apa-ink);
-    border-bottom: 1px solid var(--paper-apa-ink);
+    color: #000000;
+    border-top: 0.75pt solid #000000;
+    border-bottom: 0.75pt solid #000000;
   }
 
   .apa-paper-table th,
@@ -213,7 +228,7 @@
   }
 
   .apa-paper-table thead th {
-    border-bottom: 1px solid var(--paper-apa-ink);
+    border-bottom: 0.75pt solid #000000;
     font-weight: 700;
   }
 
@@ -286,8 +301,8 @@
     }
 
     .apa-hanging-ref a {
-      color: #000000 !important;
-      text-decoration: none !important;
+      color: #1a4b84 !important;
+      text-decoration: underline !important;
     }
   }
 }

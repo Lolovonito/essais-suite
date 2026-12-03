@@ -12,14 +12,17 @@ import {
   getSortedBibliography,
 } from '../src/core/apa.ts';
 import { evaluateEssayDiagnostics } from '../src/core/diagnostics.ts';
-import { buildApa7DocxBytes } from '../src/core/docxBuilder.ts';
+import { buildApa7DocxBytes, buildApa7DocxFromEssai } from '../src/core/docxBuilder.ts';
 import {
   AUTH_MAX_ESSAYS,
+  buildEssaiRenderModel,
+  ESSAI_LAYOUT_SPEC,
   GUEST_MAX_ESSAYS,
   mergeProjectLibraries,
   parseEssaiDocument,
   serializeEssaiDocument,
 } from '../src/core/essaiFormat.ts';
+import { buildEssaiPrintHtml } from '../src/core/exportApa.ts';
 import { createBlankProject, createSampleProject, normalizeProject } from '../src/core/sampleProject.ts';
 import { insertAtCursor } from '../src/core/writingToolkit.ts';
 
@@ -192,4 +195,38 @@ test('Cuotas y fusión nube/local: respeta límites 2 (invitado) y 10 (autentica
 
   const merged10 = mergeProjectLibraries(remote, local, AUTH_MAX_ESSAYS);
   assert.equal(merged10.length, 3);
+});
+
+test('Paridad 1:1 .essai → PDF HTML y Word (.docx): misma página Carta, fuente, colores, márgenes y figuras', async () => {
+  const sample = createSampleProject();
+  const doc = serializeEssaiDocument(sample);
+
+  assert.equal(doc.layout.pageSize, 'letter');
+  assert.equal(doc.layout.widthIn, 8.5);
+  assert.equal(doc.layout.heightIn, 11);
+  assert.equal(doc.layout.fontFamily, 'Times New Roman');
+  assert.equal(doc.layout.fontSizePt, 12);
+  assert.equal(doc.layout.lineHeight, 2);
+  assert.equal(doc.layout.colors.link, ESSAI_LAYOUT_SPEC.colors.link);
+
+  const model = buildEssaiRenderModel(doc);
+  assert.ok(model.coverLines.length >= 4);
+  assert.ok(model.paragraphs.length >= 4);
+  assert.equal(model.references.length, 2);
+
+  const printHtml = buildEssaiPrintHtml(doc);
+  assert.ok(printHtml.includes('size: 8.5in 11in;'));
+  assert.ok(printHtml.includes('margin: 1in 1in 1in 1in;'));
+  assert.ok(printHtml.includes("'Times New Roman'"));
+  assert.ok(printHtml.includes('font-size: 12pt;'));
+  assert.ok(printHtml.includes('line-height: 2;'));
+  assert.ok(printHtml.includes('max-width: 5.625in;'));
+  assert.ok(printHtml.includes(`color: ${ESSAI_LAYOUT_SPEC.colors.link};`));
+  assert.ok(printHtml.includes('print-color-adjust: exact;'));
+  assert.ok(printHtml.includes(model.fullTitle));
+
+  const docxBytes = await buildApa7DocxFromEssai(doc);
+  assert.equal(docxBytes[0], 0x50);
+  assert.equal(docxBytes[1], 0x4b);
+  assert.ok(docxBytes.length > 4000);
 });

@@ -1,6 +1,10 @@
-import { formatApaReference, getSortedBibliography } from './apa.ts';
-import { buildApa7DocxBytes, buildApa7DocxWithLibrary } from './docxBuilder.ts';
-import { ESSAI_FILE_EXTENSION, serializeEssaiDocument } from './essaiFormat.ts';
+import { buildApa7DocxBytes, buildApa7DocxFromEssai } from './docxBuilder.ts';
+import {
+  buildEssaiRenderModel,
+  ESSAI_FILE_EXTENSION,
+  serializeEssaiDocument,
+  type EssaiDocument,
+} from './essaiFormat.ts';
 import { ensureDocxCompatibleImageDataUrl } from './imageCompression.ts';
 import type { EssayFigure, EssayProject } from './types.ts';
 import { svgToHighResPng } from '../services/diagrams/mermaidRenderer.ts';
@@ -15,6 +19,15 @@ function slugifyTitle(title: string): string {
   );
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function triggerDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -24,11 +37,12 @@ function triggerDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-async function prepareProjectFiguresForDocx(project: EssayProject): Promise<EssayProject> {
-  if (!project.figures?.length) return project;
+async function prepareEssaiFiguresForDocx(doc: EssaiDocument): Promise<EssaiDocument> {
+  const figures = doc.project.figures;
+  if (!figures?.length) return doc;
   const prepared: EssayFigure[] = [];
 
-  for (const fig of project.figures) {
+  for (const fig of figures) {
     if (fig.pngDataUrl) {
       try {
         const compat = await ensureDocxCompatibleImageDataUrl(fig.pngDataUrl);
@@ -57,16 +71,305 @@ async function prepareProjectFiguresForDocx(project: EssayProject): Promise<Essa
     prepared.push(fig);
   }
 
-  return { ...project, figures: prepared };
+  return {
+    ...doc,
+    project: { ...doc.project, figures: prepared },
+  };
+}
+
+/**
+ * Construye un documento HTML autocontenido directamente desde un `.essai` para imprimir/exportar
+ * a PDF con paridad física 1:1 respecto al `.docx` (hoja Carta, márgenes 1 in, Times New Roman 12 pt,
+ * doble espacio, colores exactos, centrado, imágenes y tablas APA 7).
+ */
+export function buildEssaiPrintHtml(doc: EssaiDocument): string {
+  const model = buildEssaiRenderModel(doc);
+  const { layout } = model;
+  const fontStack = `'${layout.fontFamily}', Times, 'Liberation Serif', Georgia, serif`;
+
+  const coverMetaHtml = model.coverLines
+    .map((line) => `<p class="cover-line">${escapeHtml(line)}</p>`)
+    .join('\n');
+
+  const bodyParagraphsHtml = model.paragraphs
+    .map((p) =>
+      p.isBlockQuote
+        ? `<blockquote class="blockquote">${escapeHtml(p.text)}</blockquote>`
+        : `<p class="body-p">${escapeHtml(p.text)}</p>`
+    )
+    .join('\n');
+
+  const figuresHtml = model.figures
+    .map((fig) => {
+      const media = fig.pngDataUrl
+        ? `<img class="fig-media" src="${escapeHtml(fig.pngDataUrl)}" alt="Figura ${fig.number}: ${escapeHtml(fig.title)}" />`
+        : fig.svgMarkup
+          ? `<div class="fig-media fig-svg">${fig.svgMarkup}</div>`
+          : '';
+      const note = fig.note.trim()
+        ? `<figcaption class="fig-note"><em>Nota.</em> ${escapeHtml(fig.note.trim())}</figcaption>`
+        : '';
+      return `<figure class="apa-figure">
+        <p class="fig-num">Figura ${fig.number}</p>
+        <p class="fig-title">${escapeHtml(fig.title)}</p>
+        ${media}
+        ${note}
+      </figure>`;
+    })
+    .join('\n');
+
+  const tablesHtml = model.tables
+    .map((tbl) => {
+      const head = tbl.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('');
+      const rows = tbl.rows
+        .map(
+          (row) =>
+            `<tr>${tbl.headers.map((_, i) => `<td>${escapeHtml(row[i] ?? '')}</td>`).join('')}</tr>`
+        )
+        .join('\n');
+      const note = tbl.note.trim()
+        ? `<p class="fig-note"><em>Nota.</em> ${escapeHtml(tbl.note.trim())}</p>`
+        : '';
+      return `<div class="apa-table-block">
+        <p class="fig-num">Tabla ${tbl.number}</p>
+        <p class="fig-title">${escapeHtml(tbl.title)}</p>
+        <table class="apa-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>
+        ${note}
+      </div>`;
+    })
+    .join('\n');
+
+  const refsSectionHtml =
+    model.useApaBibliography && model.references.length > 0
+      ? `<section class="page-refs">
+          <p class="centered-title">Referencias</p>
+          ${model.references
+            .map((r) => {
+              const titleHtml = r.italicTitle
+                ? `<em>${escapeHtml(r.title)}</em>`
+                : escapeHtml(r.title);
+              const venueItalic = r.venueItalic ? ` <em>${escapeHtml(r.venueItalic)}</em>` : '';
+              const venueRest = r.venueRest ? escapeHtml(r.venueRest) : '';
+              const urlHtml = r.url
+                ? ` <a class="ref-link" href="${escapeHtml(r.url)}">${escapeHtml(r.url)}</a>`
+                : '';
+              return `<p class="ref-item">${escapeHtml(r.authorsAndYear)} ${titleHtml}${venueItalic}${venueRest}${urlHtml}</p>`;
+            })
+            .join('\n')}
+        </section>`
+      : '';
+
+  return `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(model.fullTitle)}</title>
+  <style>
+    @page {
+      size: ${layout.widthIn}in ${layout.heightIn}in;
+      margin: ${layout.marginsIn.top}in ${layout.marginsIn.right}in ${layout.marginsIn.bottom}in ${layout.marginsIn.left}in;
+      @top-right {
+        content: counter(page);
+        font-family: ${fontStack};
+        font-size: ${layout.fontSizePt}pt;
+        color: ${layout.colors.ink};
+        vertical-align: bottom;
+        padding-bottom: 0.25in;
+      }
+    }
+    * {
+      box-sizing: border-box;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: ${layout.colors.paper};
+      color: ${layout.colors.ink};
+      font-family: ${fontStack};
+      font-size: ${layout.fontSizePt}pt;
+      line-height: ${layout.lineHeight};
+    }
+    .page-cover {
+      text-align: center;
+      padding-top: ${layout.coverTopOffsetIn}in;
+      break-after: page;
+      page-break-after: always;
+    }
+    .cover-title {
+      margin: 0 0 ${layout.coverTitleGapIn}in;
+      font-weight: 700;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: ${layout.lineHeight};
+    }
+    .cover-line {
+      margin: 0;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: ${layout.lineHeight};
+    }
+    .centered-title {
+      margin: 0;
+      text-align: center;
+      font-weight: 700;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: ${layout.lineHeight};
+    }
+    .body-p {
+      margin: 0;
+      text-indent: ${layout.indentIn}in;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+    .blockquote {
+      margin: 0 0 0 ${layout.indentIn}in;
+      text-indent: 0;
+      text-align: left;
+      overflow-wrap: break-word;
+    }
+    .apa-figure, .apa-table-block {
+      margin: 12pt 0;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .fig-num {
+      margin: 0;
+      font-weight: 700;
+    }
+    .fig-title {
+      margin: 0 0 6pt;
+      font-style: italic;
+    }
+    .fig-media {
+      display: block;
+      max-width: ${layout.figureMaxWidthIn}in;
+      width: auto;
+      height: auto;
+      margin: 6pt auto;
+    }
+    .fig-svg svg {
+      display: block;
+      max-width: ${layout.figureMaxWidthIn}in;
+      height: auto;
+      margin: 0 auto;
+    }
+    .fig-note {
+      margin: 6pt 0 0;
+    }
+    .apa-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: 1.5;
+      border-top: 0.75pt solid ${layout.colors.rule};
+      border-bottom: 0.75pt solid ${layout.colors.rule};
+    }
+    .apa-table th, .apa-table td {
+      padding: 4pt 8pt;
+      text-align: left;
+      vertical-align: top;
+    }
+    .apa-table thead th {
+      border-bottom: 0.75pt solid ${layout.colors.rule};
+      font-weight: 700;
+    }
+    .page-refs {
+      break-before: page;
+      page-break-before: always;
+    }
+    .ref-item {
+      margin: 0 0 0 ${layout.indentIn}in;
+      text-indent: -${layout.indentIn}in;
+      overflow-wrap: anywhere;
+    }
+    .ref-link {
+      color: ${layout.colors.link};
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <section class="page-cover">
+    <p class="cover-title">${escapeHtml(model.fullTitle)}</p>
+    ${coverMetaHtml}
+  </section>
+  <section class="page-body">
+    <p class="centered-title">${escapeHtml(model.fullTitle)}</p>
+    ${bodyParagraphsHtml}
+    ${figuresHtml}
+    ${tablesHtml}
+  </section>
+  ${refsSectionHtml}
+</body>
+</html>`;
+}
+
+/**
+ * Genera el PDF directamente desde el `.essai` en un documento aislado (inmune al tema oscuro
+ * y a la interfaz de la app) para coincidir 1:1 con el archivo Word (.docx).
+ */
+export async function exportProjectToPdfFromEssai(project: EssayProject): Promise<void> {
+  if (typeof document === 'undefined') return;
+  const essaiDoc = serializeEssaiDocument(project);
+  const html = buildEssaiPrintHtml(essaiDoc);
+
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+  };
+
+  try {
+    const win = iframe.contentWindow;
+    const doc = iframe.contentDocument;
+    if (!win || !doc) {
+      cleanup();
+      window.print();
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+
+    // Esperar a que todas las imágenes embebidas terminen de decodificarse antes de imprimir
+    const imgs = Array.from(doc.images);
+    await Promise.all(
+      imgs.map(
+        (img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise<void>((res) => {
+                img.onload = () => res();
+                img.onerror = () => res();
+              })
+      )
+    );
+
+    win.addEventListener('afterprint', cleanup, { once: true });
+    win.focus();
+    win.print();
+    window.setTimeout(cleanup, 60_000);
+  } catch {
+    cleanup();
+    window.print();
+  }
 }
 
 export async function exportProjectToDocxApa7(project: EssayProject): Promise<void> {
-  const readyProject = await prepareProjectFiguresForDocx(project);
+  const essaiDoc = await prepareEssaiFiguresForDocx(serializeEssaiDocument(project));
   let bytes: Uint8Array;
   try {
-    bytes = await buildApa7DocxWithLibrary(readyProject);
+    bytes = await buildApa7DocxFromEssai(essaiDoc);
   } catch {
-    bytes = buildApa7DocxBytes(readyProject);
+    bytes = buildApa7DocxBytes(essaiDoc.project);
   }
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -75,27 +378,19 @@ export async function exportProjectToDocxApa7(project: EssayProject): Promise<vo
 }
 
 export function exportProjectToMarkdown(project: EssayProject): void {
-  const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
-  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
-  const fullTitle = project.meta.subtitle.trim()
-    ? `${baseTitle}: ${project.meta.subtitle.trim()}`
-    : baseTitle;
+  const model = buildEssaiRenderModel(serializeEssaiDocument(project));
 
   const lines: string[] = [
-    `# ${fullTitle}`,
+    `# ${model.fullTitle}`,
     '',
     `*${project.meta.author || 'Estudiante'}*, ${project.meta.institution || 'Essais'} (${project.meta.date})`,
     '',
     '---',
     '',
-    project.intro.content.trim(),
-    '',
-    ...project.facets.map((f) => f.content.trim()).filter(Boolean),
-    '',
-    project.conclusion.content.trim(),
+    ...model.paragraphs.flatMap((p) => [p.isBlockQuote ? `> ${p.text}` : p.text, '']),
   ];
 
-  for (const fig of project.figures ?? []) {
+  for (const fig of model.figures) {
     lines.push('', `**Figura ${fig.number}**`, `*${fig.title}*`, '');
     if (fig.mermaidCode.trim()) {
       lines.push('```mermaid', fig.mermaidCode, '```');
@@ -105,7 +400,7 @@ export function exportProjectToMarkdown(project: EssayProject): void {
     if (fig.note.trim()) lines.push(`*Nota.* ${fig.note.trim()}`);
   }
 
-  for (const tbl of project.tables ?? []) {
+  for (const tbl of model.tables) {
     lines.push('', `**Tabla ${tbl.number}**`, `*${tbl.title}*`, '');
     lines.push(`| ${tbl.headers.join(' | ')} |`);
     lines.push(`| ${tbl.headers.map(() => '---').join(' | ')} |`);
@@ -115,10 +410,9 @@ export function exportProjectToMarkdown(project: EssayProject): void {
     if (tbl.note.trim()) lines.push(`*Nota.* ${tbl.note.trim()}`);
   }
 
-  if (bibliography.length > 0) {
+  if (model.useApaBibliography && model.references.length > 0) {
     lines.push('', '## Referencias', '');
-    for (const src of bibliography) {
-      const r = formatApaReference(src);
+    for (const r of model.references) {
       lines.push(
         `- ${r.authorsAndYear} ${r.italicTitle ? `*${r.title}*` : r.title}${
           r.venueItalic ? ` *${r.venueItalic}*` : ''

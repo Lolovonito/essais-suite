@@ -1,7 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { FileDown, FileText, Printer, UserPen } from 'lucide-react';
-import { formatApaReference, getSortedBibliography, isBlockQuote } from '../core/apa.ts';
-import { exportProjectToDocxApa7, exportProjectToMarkdown } from '../core/exportApa.ts';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, FileDown, FileText, Printer, UserPen } from 'lucide-react';
+import { buildEssaiRenderModel, serializeEssaiDocument } from '../core/essaiFormat.ts';
+import {
+  exportProjectEssai,
+  exportProjectToDocxApa7,
+  exportProjectToMarkdown,
+  exportProjectToPdfFromEssai,
+} from '../core/exportApa.ts';
 import type { EssayProject } from '../core/types.ts';
 
 /** Exact US Letter physical dimensions @ 96 CSS dpi (matches Word 12240x15840 twips & PDF @page letter) */
@@ -22,6 +27,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
 }) => {
   const [showCoverEditor, setShowCoverEditor] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [scale, setScale] = useState(1);
   const [stackHeight, setStackHeight] = useState<number | null>(null);
   const [bodyPages, setBodyPages] = useState(1);
@@ -30,7 +36,11 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
   const stackRef = useRef<HTMLElement | null>(null);
   const bodyContentRef = useRef<HTMLDivElement | null>(null);
 
-  const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];
+  // Única fuente de verdad: el archivo .essai y su modelo de maquetación compartido con PDF y .docx
+  const model = useMemo(
+    () => buildEssaiRenderModel(serializeEssaiDocument(project)),
+    [project]
+  );
 
   useEffect(() => {
     const updateLayout = () => {
@@ -64,44 +74,16 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
       ro?.disconnect();
       window.removeEventListener('resize', updateLayout);
     };
-  }, [project]);
-
-  const baseTitle = project.meta.title.trim() || 'Mi ensayo';
-  const sub = project.meta.subtitle.trim();
-  const fullTitle = sub
-    ? /[?!.]$/.test(baseTitle)
-      ? `${baseTitle} ${sub}`
-      : `${baseTitle}: ${sub}`
-    : baseTitle;
-
-  const renderProseParagraphs = (raw: string, keyPrefix: string) =>
-    raw
-      .split(/\n+/)
-      .map((p) => p.trim())
-      .filter(Boolean)
-      .map((para, idx) => {
-        const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
-        if (startsQuoted && isBlockQuote(para)) {
-          return (
-            <blockquote key={`${keyPrefix}-${idx}`} className="apa-paper-blockquote">
-              {para.replace(/^[«"“]|[»"”]$/g, '')}
-            </blockquote>
-          );
-        }
-        return (
-          <p key={`${keyPrefix}-${idx}`} className="apa-paper-paragraph">
-            {para}
-          </p>
-        );
-      });
+  }, [model]);
 
   return (
     <div className="stack-md">
       <div className="surface-sheet row-between wrap-row no-print">
         <div className="stack-xs">
-          <h2 className="section-heading">Vista final APA 7 lista para entregar</h2>
+          <h2 className="section-heading">Vista final APA 7 desde .essai</h2>
           <span className="muted-xs">
-            Carta 8.5 × 11 in · Márgenes 2.54 cm · Times New Roman 12 pt · Doble espacio ({Math.round(scale * 100)}%)
+            Carta {model.layout.widthIn} × {model.layout.heightIn} in · Márgenes 2.54 cm ·{' '}
+            {model.layout.fontFamily} {model.layout.fontSizePt} pt · Doble espacio ({Math.round(scale * 100)}%)
           </span>
         </div>
         <div className="row-end wrap-row">
@@ -111,7 +93,17 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             aria-expanded={showCoverEditor}
             onClick={() => setShowCoverEditor((v) => !v)}
           >
-            <UserPen size={14} strokeWidth={1.5} aria-hidden="true" /> Datos de portada
+            <UserPen size={14} strokeWidth={1.5} aria-hidden="true" /> Portada
+          </button>
+          <button
+            type="button"
+            className="action-outline sm"
+            onClick={() => {
+              exportProjectEssai(project);
+              onNotify('Archivo maestro .essai descargado.');
+            }}
+          >
+            <Download size={14} strokeWidth={1.5} aria-hidden="true" /> .essai
           </button>
           <button
             type="button"
@@ -121,10 +113,23 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               onNotify('Ensayo descargado en Markdown (.md).');
             }}
           >
-            <FileText size={14} strokeWidth={1.5} aria-hidden="true" /> Markdown (.md)
+            <FileText size={14} strokeWidth={1.5} aria-hidden="true" /> .md
           </button>
-          <button type="button" className="action-outline sm" onClick={() => window.print()}>
-            <Printer size={14} strokeWidth={1.5} aria-hidden="true" /> Guardar PDF
+          <button
+            type="button"
+            className="action-outline sm"
+            disabled={exportingPdf}
+            onClick={async () => {
+              setExportingPdf(true);
+              try {
+                await exportProjectToPdfFromEssai(project);
+              } finally {
+                setExportingPdf(false);
+              }
+            }}
+          >
+            <Printer size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+            {exportingPdf ? 'Preparando PDF…' : 'Guardar PDF'}
           </button>
           <button
             type="button"
@@ -134,7 +139,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               setExportingDocx(true);
               try {
                 await exportProjectToDocxApa7(project);
-                onNotify('Documento Word APA 7 (.docx) descargado.');
+                onNotify('Documento Word APA 7 (.docx) generado desde .essai.');
               } catch {
                 onNotify('No pudimos generar el archivo .docx en este momento.', { tone: 'error' });
               } finally {
@@ -217,13 +222,11 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             <section className="apa-paper-sheet is-cover" aria-label="Hoja 1: Portada APA 7">
               <div className="apa-page-num">1</div>
               <div className="apa-cover-block">
-                <p className="apa-cover-title">{fullTitle}</p>
+                <p className="apa-cover-title">{model.fullTitle}</p>
                 <div className="apa-cover-meta">
-                  <p>{project.meta.author || 'Estudiante'}</p>
-                  {project.meta.institution && <p>{project.meta.institution}</p>}
-                  {project.meta.course && <p>{project.meta.course}</p>}
-                  {project.meta.instructor && <p>{project.meta.instructor}</p>}
-                  {project.meta.date && <p>{project.meta.date}</p>}
+                  {model.coverLines.map((line, idx) => (
+                    <p key={idx}>{line}</p>
+                  ))}
                 </div>
               </div>
             </section>
@@ -249,12 +252,20 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
                 </div>
               ))}
               <div ref={bodyContentRef}>
-                <p className="apa-body-centered-title">{fullTitle}</p>
-                {renderProseParagraphs(project.intro.content, 'intro')}
-                {project.facets.map((f) => renderProseParagraphs(f.content, f.id))}
-                {renderProseParagraphs(project.conclusion.content, 'conc')}
+                <p className="apa-body-centered-title">{model.fullTitle}</p>
+                {model.paragraphs.map((para) =>
+                  para.isBlockQuote ? (
+                    <blockquote key={para.key} className="apa-paper-blockquote">
+                      {para.text}
+                    </blockquote>
+                  ) : (
+                    <p key={para.key} className="apa-paper-paragraph">
+                      {para.text}
+                    </p>
+                  )
+                )}
 
-                {(project.figures ?? []).map((fig) => (
+                {model.figures.map((fig) => (
                   <figure key={fig.id} className="apa-paper-figure">
                     <p className="apa-paper-figure-num">Figura {fig.number}</p>
                     <p className="apa-paper-figure-title">{fig.title}</p>
@@ -278,7 +289,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
                   </figure>
                 ))}
 
-                {(project.tables ?? []).map((tbl) => (
+                {model.tables.map((tbl) => (
                   <div key={tbl.id} className="apa-paper-table-block">
                     <p className="apa-paper-figure-num">Tabla {tbl.number}</p>
                     <p className="apa-paper-figure-title">{tbl.title}</p>
@@ -310,35 +321,32 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               </div>
             </section>
 
-            {project.meta.useApaBibliography && (
+            {model.useApaBibliography && (
               <section
                 className="apa-paper-sheet is-refs"
                 aria-label={`Hoja ${2 + bodyPages}: Referencias APA 7`}
               >
                 <div className="apa-page-num">{2 + bodyPages}</div>
                 <p className="apa-body-centered-title">Referencias</p>
-                {bibliography.length === 0 ? (
+                {model.references.length === 0 ? (
                   <p className="apa-empty-refs">
                     Cuando menciones lecturas en la Etapa VI (Composición), Essais armará aquí tus referencias APA 7 en orden alfabético automáticamente.
                   </p>
                 ) : (
                   <div>
-                    {bibliography.map((src) => {
-                      const r = formatApaReference(src);
-                      return (
-                        <p key={src.id} className="apa-hanging-ref">
-                          {r.authorsAndYear}{' '}
-                          {r.italicTitle ? <em>{r.title}</em> : r.title}{' '}
-                          {r.venueItalic && <em>{r.venueItalic}</em>}
-                          {r.venueRest}{' '}
-                          {r.url && (
-                            <a href={r.url} target="_blank" rel="noreferrer">
-                              {r.url}
-                            </a>
-                          )}
-                        </p>
-                      );
-                    })}
+                    {model.references.map((r) => (
+                      <p key={r.id} className="apa-hanging-ref">
+                        {r.authorsAndYear}{' '}
+                        {r.italicTitle ? <em>{r.title}</em> : r.title}{' '}
+                        {r.venueItalic && <em>{r.venueItalic}</em>}
+                        {r.venueRest}{' '}
+                        {r.url && (
+                          <a href={r.url} target="_blank" rel="noreferrer">
+                            {r.url}
+                          </a>
+                        )}
+                      </p>
+                    ))}
                   </div>
                 )}
               </section>
