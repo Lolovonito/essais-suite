@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -24,7 +24,12 @@ import {
 } from 'lucide-react';
 import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
 import { exportProjectEssai } from '../core/exportApa.ts';
-import { CURIOSITY_REALMS, PROJECT_TEMPLATES, type ProjectTemplate } from '../core/sampleProject.ts';
+import {
+  CURIOSITY_REALMS,
+  getTwelveHourRecommendations,
+  PROJECT_TEMPLATES,
+  type ProjectTemplate,
+} from '../core/sampleProject.ts';
 import { exportFullBackupJson } from '../core/storage.ts';
 import type {
   AppSettings,
@@ -174,15 +179,25 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const activeRealm =
     CURIOSITY_REALMS.find((r) => r.id === selectedRealmId) ?? CURIOSITY_REALMS[0];
 
-  const dailySpotlight = useMemo(() => {
-    const all = CURIOSITY_REALMS.flatMap((realm) =>
-      realm.articles.map((article) => ({ realmName: realm.name, article }))
-    );
-    const now = new Date();
-    const startOfYear = new Date(now.getFullYear(), 0, 0);
-    const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86_400_000);
-    return all[dayOfYear % all.length] ?? all[0];
+  const [clockMs, setClockMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setClockMs(Date.now()), 60_000);
+    return () => window.clearInterval(id);
   }, []);
+
+  const recommendations = useMemo(
+    () => getTwelveHourRecommendations(clockMs, 4),
+    [clockMs]
+  );
+
+  const nextRefreshText = useMemo(() => {
+    const totalMin = Math.max(1, Math.ceil(recommendations.msUntilNextRefresh / 60_000));
+    const hrs = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    if (hrs <= 0) return `${mins} min`;
+    return mins > 0 ? `${hrs} h ${mins} min` : `${hrs} h`;
+  }, [recommendations.msUntilNextRefresh]);
 
   const atEssayLimit = projects.length >= maxEssays;
 
@@ -824,9 +839,51 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 )}
               </section>
 
+              <section className="stack-md" aria-label="Recomendaciones rotativas cada 12 horas">
+                <div className="hub-section-head">
+                  <h2 className="section-heading">Recomendaciones del momento</h2>
+                  <span className="muted-xs mono-num">
+                    Nuevas ideas cada 12 h · próximo relevo en {nextRefreshText}
+                  </span>
+                </div>
+
+                <div className="recommendations-grid">
+                  {recommendations.items.map((rec) => (
+                    <button
+                      key={`${rec.realmId}-${rec.article.title}`}
+                      type="button"
+                      className="realm-card realm-spotlight"
+                      onClick={() =>
+                        onCreateProject({
+                          title: '',
+                          modality: rec.article.modality,
+                          topic: rec.article.starterTopic,
+                          question: rec.article.starterQuestion,
+                        })
+                      }
+                    >
+                      <div className="stack-xs">
+                        <div className="realm-icon-row">
+                          <StudioIcon name={rec.iconKey} size={18} />
+                          <span className="muted-xs">{rec.realmName}</span>
+                        </div>
+                        <span className="realm-title">{rec.article.title}</span>
+                        <span className="realm-tagline">{rec.article.wonderFact}</span>
+                      </div>
+                      <span className="realm-cta">Ensayar este tema</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
               <section className="stack-md" aria-label="Ideas para tu ensayo">
                 <div className="hub-section-head">
-                  <h2 className="section-heading">Ideas para tu ensayo</h2>
+                  <h2 className="section-heading">
+                    Ideas para tu ensayo{' '}
+                    <span className="mono-num muted-count">
+                      ({CURIOSITY_REALMS.reduce((acc, r) => acc + r.articles.length, 0)} temas)
+                    </span>
+                  </h2>
                   <button
                     type="button"
                     className="action-quiet"
@@ -862,29 +919,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       <span className="realm-cta">Explorar sala</span>
                     </button>
                   ))}
-
-                  <button
-                    type="button"
-                    className="realm-card realm-spotlight"
-                    onClick={() =>
-                      onCreateProject({
-                        title: '',
-                        modality: dailySpotlight.article.modality,
-                        topic: dailySpotlight.article.starterTopic,
-                        question: dailySpotlight.article.starterQuestion,
-                      })
-                    }
-                  >
-                    <div className="stack-xs">
-                      <div className="realm-icon-row">
-                        <Compass size={18} strokeWidth={1.6} aria-hidden="true" />
-                        <span className="muted-xs">Sugerencia del día</span>
-                      </div>
-                      <span className="realm-title">{dailySpotlight.article.title}</span>
-                      <span className="realm-tagline">{dailySpotlight.article.wonderFact}</span>
-                    </div>
-                    <span className="realm-cta">Ensayar este tema</span>
-                  </button>
                 </div>
               </section>
             </div>

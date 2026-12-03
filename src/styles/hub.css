@@ -43,15 +43,15 @@
   .hub-plate-inner {
     position: relative;
     z-index: 2;
-    max-width: var(--container);
-    padding: clamp(28px, 4.2vw, 48px) var(--gutter);
+    width: 100%;
+    padding: clamp(28px, 3.8vw, 48px) var(--gutter);
     display: flex;
     flex-direction: column;
     gap: 16px;
   }
 
   .hub-plate-copy {
-    max-width: 560px;
+    max-width: 620px;
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -60,7 +60,7 @@
   .hub-hero-lead {
     font-size: var(--text-md);
     color: var(--color-ink-2);
-    max-width: 48ch;
+    max-width: 54ch;
     line-height: 1.56;
   }
 
@@ -73,7 +73,6 @@
   }
 
   .hub-body {
-    max-width: var(--container);
     width: 100%;
     padding: 28px var(--gutter) 56px;
     display: flex;
@@ -256,10 +255,16 @@
     font-weight: 500;
   }
 
-  /* Encarta-inspired Curiosity Atlas preview right on the HomeHub (exact 3x2 grid incl. Daily Spotlight) */
+  /* Full-width 4x2 Realms & 4-card 12-hour rotating recommendations grid */
   .realms-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .recommendations-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 14px;
   }
 
@@ -509,8 +514,9 @@
     gap: 10px;
   }
 
-  @media (max-width: 72rem) {
-    .realms-grid {
+  @media (max-width: 78rem) {
+    .realms-grid,
+    .recommendations-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .active-desk {
@@ -550,7 +556,8 @@
   }
 
   @media (max-width: 36rem) {
-    .realms-grid {
+    .realms-grid,
+    .recommendations-grid {
       grid-template-columns: 1fr;
     }
     .desk-stage-strip {

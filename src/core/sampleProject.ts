@@ -104,6 +104,22 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
         starterQuestion: '¿Qué cambios pequeños en casa y en la escuela realmente ayudan a cuidar el agua?',
         modality: 'argumentativo',
       },
+      {
+        title: 'Polinizadores urbanos: abejas entre edificios',
+        wonderFact:
+          'Pequeños jardines en azoteas y camellones pueden sostener decenas de especies de abejas nativas y mariposas esenciales para los alimentos.',
+        starterTopic: 'Biodiversidad en las ciudades',
+        starterQuestion: '¿Deben las ciudades diseñar espacios pensados también para insectos y aves, y no solo para autos?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Escuelas con energía solar: aprender del techo hacia abajo',
+        wonderFact:
+          'Generar electricidad limpia en planteles escolares reduce costos y convierte el consumo energético en un laboratorio cotidiano.',
+        starterTopic: 'Transición energética en comunidades locales',
+        starterQuestion: '¿Cómo cambia la relación con la energía cuando una comunidad produce parte de la que consume?',
+        modality: 'expositivo',
+      },
     ],
   },
   {
@@ -126,6 +142,22 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
           'Desde el fondo del océano hasta la superficie de Marte, sondas robóticas envían fotos y datos sin arriesgar vidas humanas.',
         starterTopic: 'Exploración espacial con robots',
         starterQuestion: '¿Por qué sigue siendo importante invertir en explorar el espacio si tenemos problemas en la Tierra?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'Tu rostro como contraseña: ¿comodidad o vigilancia?',
+        wonderFact:
+          'A diferencia de una clave escrita, tus datos biométricos (rostro, huella o voz) no se pueden cambiar si alguna vez se filtran.',
+        starterTopic: 'Privacidad digital y biometría',
+        starterQuestion: '¿Dónde debería estar el límite entre seguridad biométrica y privacidad personal?',
+        modality: 'argumentativo',
+      },
+      {
+        title: '¿Qué oficios permanecerán cuando todo se automatice?',
+        wonderFact:
+          'Cada revolución tecnológica eliminó tareas repetitivas, pero aumentó el valor del juicio ético, el cuidado humano y la creatividad situada.',
+        starterTopic: 'Automatización y futuro del trabajo',
+        starterQuestion: '¿Qué habilidades humanas se vuelven más valiosas en un mundo con software cada vez más autónomo?',
         modality: 'expositivo',
       },
     ],
@@ -152,6 +184,22 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
         starterQuestion: '¿Elegimos libremente lo que vemos en redes sociales o los algoritmos deciden por nosotros?',
         modality: 'argumentativo',
       },
+      {
+        title: 'Videos de 15 segundos frente a la lectura paciente',
+        wonderFact:
+          'Saltar entre estímulos breves entrena la búsqueda rápida, pero leer textos largos fortalece la comprensión profunda y la argumentación.',
+        starterTopic: 'Hábitos de lectura en la era del video corto',
+        starterQuestion: '¿Los formatos ultracortos están cambiando nuestra capacidad para concentrarnos en ideas complejas?',
+        modality: 'critico',
+      },
+      {
+        title: 'Listas de reproducción y memoria emocional',
+        wonderFact:
+          'Las canciones que escuchamos en la adolescencia quedan asociadas de forma duradera con recuerdos y grupos de pertenencia.',
+        starterTopic: 'Música, identidad y plataformas de streaming',
+        starterQuestion: '¿El streaming amplió nuestro gusto musical o nos encerró en recomendaciones cada vez más parecidas?',
+        modality: 'critico',
+      },
     ],
   },
   {
@@ -167,6 +215,30 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
         starterTopic: 'Descanso mental y creatividad',
         starterQuestion: '¿Por qué necesitamos momentos sin pantallas para que se nos ocurran mejores ideas?',
         modality: 'expositivo',
+      },
+      {
+        title: 'Dormir tarde y estudiar cansado: el costo oculto',
+        wonderFact:
+          'Durante el sueño profundo el cerebro consolida lo aprendido en el día y limpia desechos metabólicos acumulados en vigilia.',
+        starterTopic: 'Sueño y rendimiento académico en jóvenes',
+        starterQuestion: '¿Deberían ajustarse los horarios escolares a los ritmos biológicos de sueño de los adolescentes?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Hablar en persona frente a chatear todo el día',
+        wonderFact:
+          'El tono de voz, los silencios y las expresiones faciales comunican matices que los mensajes escritos suelen volver ambiguos.',
+        starterTopic: 'Comunicación digital y empatía',
+        starterQuestion: '¿Qué ganamos y qué perdemos cuando la mayoría de nuestras conversaciones ocurren por texto?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'Filtros, comparación y presión por parecer perfecto',
+        wonderFact:
+          'Comparar nuestra vida cotidiana con momentos editados de desconocidos distorsiona la percepción del esfuerzo real.',
+        starterTopic: 'Autoestima y cultura de la imagen digital',
+        starterQuestion: '¿Cómo influyen los filtros y métricas de aprobación en la forma en que los jóvenes se valoran a sí mismos?',
+        modality: 'critico',
       },
     ],
   },
@@ -184,9 +256,222 @@ export const CURIOSITY_REALMS: CuriosityRealm[] = [
         starterQuestion: '¿Para qué sirve leer novelas o ver películas si cuentan historias que no ocurrieron en la vida real?',
         modality: 'critico',
       },
+      {
+        title: 'Manga, novela gráfica y cómic: ¿literatura menor o arte propio?',
+        wonderFact:
+          'La narrativa secuencial combina ritmo visual, elipsis y guion literario para abordar temas históricos y filosóficos complejos.',
+        starterTopic: 'Novela gráfica y formación lectora',
+        starterQuestion: '¿Deberían incluirse novelas gráficas y cómics en los programas escolares de lectura?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Cómo la arquitectura de un lugar cambia tu estado de ánimo',
+        wonderFact:
+          'La luz natural, la proporción de los salones y el contacto con vegetación influyen directamente en la concentración y la calma.',
+        starterTopic: 'Diseño de espacios públicos y escuelas',
+        starterQuestion: '¿Hasta qué punto el diseño físico de una escuela favorece o frena las ganas de aprender?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'El cine como máquina del tiempo cultural',
+        wonderFact:
+          'Incluso una película ambientada en el futuro retrata las preocupaciones, miedos y esperanzas de la década en que se filmó.',
+        starterTopic: 'Cine contemporáneo y sociedad',
+        starterQuestion: '¿Qué nos dice el cine de ciencia ficción sobre las inquietudes reales de nuestra época?',
+        modality: 'critico',
+      },
+    ],
+  },
+  {
+    id: 'ciudadania',
+    iconKey: 'scale',
+    name: 'Ciudadanía y Ética',
+    tagline: 'Convivencia pública, consumo, derechos y vida en comunidad.',
+    articles: [
+      {
+        title: 'Transporte público digno frente a ciudades para automóviles',
+        wonderFact:
+          'Un autobús lleno ocupa una fracción del espacio vial que 40 autos particulares y reduce drásticamente el ruido y las emisiones urbanas.',
+        starterTopic: 'Movilidad urbana sostenible',
+        starterQuestion: '¿Por qué invertir en transporte público y banquetas seguras transforma la igualdad en una ciudad?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Moda ultrarrápida: el precio oculto de una camiseta barata',
+        wonderFact:
+          'Producir una sola prenda de algodón puede requerir miles de litros de agua y generar residuos textiles difíciles de reciclar.',
+        starterTopic: 'Consumo responsable e industria textil',
+        starterQuestion: '¿Quién tiene mayor responsabilidad frente al impacto de la moda rápida: las empresas o quienes compramos?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Noticias falsas y el arte de verificar antes de compartir',
+        wonderFact:
+          'Los titulares diseñados para provocar indignación se comparten mucho más rápido que las aclaraciones basadas en evidencia.',
+        starterTopic: 'Desinformación y pensamiento crítico',
+        starterQuestion: '¿Cómo podemos distinguir información confiable en redes sin caer en la desconfianza total?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'Participación juvenil más allá del voto',
+        wonderFact:
+          'Colectivos barriales, clubes escolares y proyectos comunitarios demuestran que la ciudadanía se ejerce desde decisiones cotidianas.',
+        starterTopic: 'Participación ciudadana de los jóvenes',
+        starterQuestion: '¿Qué formas concretas tienen los estudiantes para incidir en los problemas de su entorno inmediato?',
+        modality: 'argumentativo',
+      },
+    ],
+  },
+  {
+    id: 'ciencia',
+    iconKey: 'microscope',
+    name: 'Ciencia y Salud',
+    tagline: 'Cuerpo humano, medicina, deporte y método científico.',
+    articles: [
+      {
+        title: 'Microbiota: el ecosistema vivo que habita en tu cuerpo',
+        wonderFact:
+          'En nuestro intestino viven billones de microorganismos que participan en la digestión, las defensas y hasta la regulación del ánimo.',
+        starterTopic: 'Microbiota intestinal y bienestar',
+        starterQuestion: '¿Cómo cambia nuestra idea de salud saber que dependemos de millones de microorganismos beneficiosos?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'Resistencia a antibióticos: un reto silencioso',
+        wonderFact:
+          'Tomar antibióticos sin receta o suspender tratamientos a la mitad acelera la evolución de bacterias resistentes difíciles de tratar.',
+        starterTopic: 'Uso responsable de medicamentos',
+        starterQuestion: '¿Por qué la automedicación dejó de ser un asunto individual para convertirse en un problema de salud pública?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Bebidas energizantes en época de exámenes',
+        wonderFact:
+          'Altas dosis de cafeína y azúcar ocultan temporalmente la fatiga, pero deterioran el sueño y aumentan la ansiedad al día siguiente.',
+        starterTopic: 'Hábitos de estudio y consumo de estimulantes',
+        starterQuestion: '¿Normalizar bebidas energizantes para estudiar refleja un problema de hábitos o de sobrecarga escolar?',
+        modality: 'critico',
+      },
+      {
+        title: 'Movimiento físico como regulador del estrés académico',
+        wonderFact:
+          'Caminar o practicar deporte con regularidad libera endorfinas y mejora la atención ejecutiva incluso sin buscar alto rendimiento.',
+        starterTopic: 'Actividad física y salud mental estudiantil',
+        starterQuestion: '¿Por qué la educación física suele tratarse como materia secundaria pese a su impacto en el aprendizaje?',
+        modality: 'argumentativo',
+      },
+    ],
+  },
+  {
+    id: 'cosmos',
+    iconKey: 'rocket',
+    name: 'Historia y Cosmos',
+    tagline: 'Invenciones históricas, lenguas, mapas y fronteras del universo.',
+    articles: [
+      {
+        title: 'De la imprenta de 1580 a internet: cómo cambian las ideas',
+        wonderFact:
+          'Cuando Michel de Montaigne publicó sus Ensayos en 1580, la imprenta llevaba apenas un siglo democratizando la lectura personal.',
+        starterTopic: 'Historia del libro y circulación del conocimiento',
+        starterQuestion: '¿Qué similitudes y diferencias existen entre la revolución de la imprenta y la llegada de internet?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'Cada lengua que desaparece se lleva una forma de mirar el mundo',
+        wonderFact:
+          'Las lenguas originarias guardan clasificaciones botánicas, memoria oral y conceptos comunitarios imposibles de traducir literalmente.',
+        starterTopic: 'Preservación de lenguas indígenas',
+        starterQuestion: '¿Por qué proteger la diversidad lingüística es tan importante como conservar la biodiversidad biológica?',
+        modality: 'argumentativo',
+      },
+      {
+        title: 'Mirar el pasado a través de la luz de las estrellas',
+        wonderFact:
+          'Como la luz viaja a velocidad finita, telescopios como el James Webb observan galaxias tal como eran hace miles de millones de años.',
+        starterTopic: 'Astronomía moderna y origen del universo',
+        starterQuestion: '¿Qué efecto tiene en nuestra perspectiva cotidiana comprender las escalas del tiempo cósmico?',
+        modality: 'expositivo',
+      },
+      {
+        title: 'Ningún mapa es completamente neutral',
+        wonderFact:
+          'Proyectar una esfera sobre papel plano siempre deforma áreas o distancias: decidir qué va al centro también refleja una época.',
+        starterTopic: 'Cartografía, historia y mirada cultural',
+        starterQuestion: '¿De qué manera los mapas influyen en cómo imaginamos la importancia de distintos países y culturas?',
+        modality: 'critico',
+      },
     ],
   },
 ];
+
+export interface CuriosityRecommendation {
+  realmId: string;
+  realmName: string;
+  iconKey: StudioIconKey;
+  article: CuriosityRealm['articles'][number];
+}
+
+const TWELVE_HOURS_MS = 12 * 60 * 60 * 1000;
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Selecciona `count` recomendaciones aleatorias de salas distintas usando una semilla
+ * determinista que rota automáticamente cada 12 horas exactas.
+ */
+export function getTwelveHourRecommendations(
+  nowMs: number = Date.now(),
+  count = 4
+): {
+  slot: number;
+  msUntilNextRefresh: number;
+  items: CuriosityRecommendation[];
+} {
+  const slot = Math.floor(nowMs / TWELVE_HOURS_MS);
+  const nextSlotMs = (slot + 1) * TWELVE_HOURS_MS;
+  const msUntilNextRefresh = Math.max(0, nextSlotMs - nowMs);
+
+  const pool: CuriosityRecommendation[] = CURIOSITY_REALMS.flatMap((realm) =>
+    realm.articles.map((article) => ({
+      realmId: realm.id,
+      realmName: realm.name,
+      iconKey: realm.iconKey,
+      article,
+    }))
+  );
+
+  // Mezcla determinista por bloque de 12 h (Fisher-Yates con Mulberry32)
+  const rng = mulberry32((slot + 1) * 2654435761);
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+
+  // Priorizar diversidad de salas en las recomendaciones visibles
+  const picked: CuriosityRecommendation[] = [];
+  const usedRealms = new Set<string>();
+  for (const item of pool) {
+    if (picked.length >= count) break;
+    if (!usedRealms.has(item.realmId)) {
+      picked.push(item);
+      usedRealms.add(item.realmId);
+    }
+  }
+  for (const item of pool) {
+    if (picked.length >= count) break;
+    if (!picked.includes(item)) picked.push(item);
+  }
+
+  return { slot, msUntilNextRefresh, items: picked };
+}
 
 export function createSampleProject(): EssayProject {
   const today = new Date().toLocaleDateString('es-MX', {

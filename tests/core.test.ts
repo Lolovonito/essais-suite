@@ -23,7 +23,13 @@ import {
   serializeEssaiDocument,
 } from '../src/core/essaiFormat.ts';
 import { buildEssaiPrintHtml } from '../src/core/exportApa.ts';
-import { createBlankProject, createSampleProject, normalizeProject } from '../src/core/sampleProject.ts';
+import {
+  createBlankProject,
+  createSampleProject,
+  CURIOSITY_REALMS,
+  getTwelveHourRecommendations,
+  normalizeProject,
+} from '../src/core/sampleProject.ts';
 import { insertAtCursor } from '../src/core/writingToolkit.ts';
 
 test('APA 7: formatea autores en texto (1, 2 y 3+ autores)', () => {
@@ -229,4 +235,29 @@ test('Paridad 1:1 .essai → PDF HTML y Word (.docx): misma página Carta, fuent
   assert.equal(docxBytes[0], 0x50);
   assert.equal(docxBytes[1], 0x4b);
   assert.ok(docxBytes.length > 4000);
+});
+
+test('Recomendaciones cada 12 h: ofrece 32 temas en 8 salas y rota al azar cada bloque de 12 horas', () => {
+  const totalTopics = CURIOSITY_REALMS.reduce((acc, r) => acc + r.articles.length, 0);
+  assert.equal(CURIOSITY_REALMS.length, 8);
+  assert.equal(totalTopics, 32);
+
+  const t0 = Date.UTC(2026, 11, 2, 2, 0, 0);
+  const tSameSlot = Date.UTC(2026, 11, 2, 10, 30, 0);
+  const tNextSlot = Date.UTC(2026, 11, 2, 14, 0, 0);
+
+  const r1 = getTwelveHourRecommendations(t0, 4);
+  const r2 = getTwelveHourRecommendations(tSameSlot, 4);
+  const r3 = getTwelveHourRecommendations(tNextSlot, 4);
+
+  assert.equal(r1.items.length, 4);
+  assert.equal(new Set(r1.items.map((i) => i.realmId)).size, 4);
+  assert.deepEqual(
+    r1.items.map((i) => i.article.title),
+    r2.items.map((i) => i.article.title)
+  );
+  assert.notDeepEqual(
+    r1.items.map((i) => i.article.title),
+    r3.items.map((i) => i.article.title)
+  );
 });
