@@ -9,6 +9,7 @@ import {
   FilePlus2,
   FolderOpen,
   Home,
+  LogIn,
   LogOut,
   Moon,
   Plus,
@@ -20,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
-import { exportProjectJson } from '../core/exportApa.ts';
+import { exportProjectEssai } from '../core/exportApa.ts';
 import { CURIOSITY_REALMS, PROJECT_TEMPLATES, type ProjectTemplate } from '../core/sampleProject.ts';
 import { exportFullBackupJson } from '../core/storage.ts';
 import type {
@@ -41,13 +42,16 @@ interface HomeHubProps {
   section: HubSection;
   onChangeSection: (section: HubSection) => void;
   projects: EssayProject[];
+  maxEssays: number;
+  cloudStatus: 'local' | 'syncing' | 'synced' | 'error';
   loading: boolean;
   loadError: string | null;
   onRetryLoad: () => void;
   activeProjectId: string;
   profile: UserProfile;
   settings: AppSettings;
-  userAccount?: { name: string; email: string };
+  userAccount?: { name: string; email: string } | null;
+  onOpenAuth?: () => void;
   onSignOut?: () => void;
   onOpenProject: (projectId: string) => void;
   onOpenProjectAtStage: (projectId: string, stage: StageId) => void;
@@ -99,6 +103,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   section,
   onChangeSection,
   projects,
+  maxEssays,
+  cloudStatus,
   loading,
   loadError,
   onRetryLoad,
@@ -106,6 +112,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   profile,
   settings,
   userAccount,
+  onOpenAuth,
   onSignOut,
   onOpenProject,
   onOpenProjectAtStage,
@@ -149,6 +156,23 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     const dayOfYear = Math.floor((now.getTime() - startOfYear.getTime()) / 86_400_000);
     return all[dayOfYear % all.length] ?? all[0];
   }, []);
+
+  const atEssayLimit = projects.length >= maxEssays;
+
+  const handleOpenNewModal = () => {
+    if (atEssayLimit) {
+      if (!userAccount && onOpenAuth) {
+        onOpenAuth();
+      } else {
+        onNotify(
+          `Alcanzaste el máximo de ${maxEssays} ensayos. Descarga un archivo .essai o elimina uno para crear otro.`,
+          { tone: 'error' }
+        );
+      }
+      return;
+    }
+    setShowNewModal(true);
+  };
 
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -214,7 +238,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               )}
             </button>
 
-            {userAccount && onSignOut && (
+            {userAccount && onSignOut ? (
               <button
                 type="button"
                 className="icon-action sm hub-mobile-theme-btn"
@@ -224,7 +248,17 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               >
                 <LogOut size={15} strokeWidth={1.6} aria-hidden="true" />
               </button>
-            )}
+            ) : onOpenAuth ? (
+              <button
+                type="button"
+                className="icon-action sm hub-mobile-theme-btn"
+                onClick={onOpenAuth}
+                aria-label="Iniciar sesión con Google"
+                title="Iniciar sesión con Google (hasta 10 ensayos)"
+              >
+                <LogIn size={15} strokeWidth={1.6} aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -281,8 +315,22 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               );
             })}
           </div>
-          <span className="muted-xs">Biblioteca 100% local en este equipo</span>
-          {userAccount && onSignOut && (
+          <div className="sidebar-quota-row">
+            <span className="mono-num">
+              {projects.length}/{maxEssays} ensayos (.essai)
+            </span>
+            <span>
+              {userAccount
+                ? cloudStatus === 'syncing'
+                  ? 'Sincronizando…'
+                  : cloudStatus === 'synced'
+                    ? 'En nube'
+                    : 'Local'
+                : 'Sin sesión'}
+            </span>
+          </div>
+
+          {userAccount && onSignOut ? (
             <div className="sidebar-account">
               <div className="sidebar-account-info">
                 <span className="sidebar-account-name">{userAccount.name}</span>
@@ -300,7 +348,16 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                 <LogOut size={14} strokeWidth={1.6} aria-hidden="true" />
               </button>
             </div>
-          )}
+          ) : onOpenAuth ? (
+            <button
+              type="button"
+              className="action-outline sm full-w"
+              onClick={onOpenAuth}
+            >
+              <LogIn size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>Iniciar sesión (hasta 10)</span>
+            </button>
+          ) : null}
         </div>
       </aside>
 
@@ -332,7 +389,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <button
                       type="button"
                       className={latestProject ? 'action-outline tone-accent' : 'btn-primary'}
-                      onClick={() => setShowNewModal(true)}
+                      onClick={handleOpenNewModal}
                     >
                       <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Nuevo ensayo
                     </button>
@@ -348,14 +405,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       className="action-quiet"
                       onClick={() => importFileRef.current?.click()}
                     >
-                      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /> Abrir .essais
+                      <FolderOpen size={15} strokeWidth={1.6} aria-hidden="true" /> Abrir .essai
                     </button>
                     <input
                       ref={importFileRef}
                       type="file"
-                      accept=".json"
+                      accept=".essai,.json"
                       className="sr-hidden"
-                      aria-label="Importar archivo de proyecto .essais.json"
+                      aria-label="Importar archivo estándar .essai"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) onImportProjectFile(f);
@@ -371,9 +428,20 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               <section className="stack-md" aria-label="Ensayo en curso">
                 <div className="hub-section-head">
                   <h2 className="section-heading">
-                    Sobre tu mesa de trabajo <span className="mono-num muted-count">({projects.length})</span>
+                    Sobre tu mesa de trabajo{' '}
+                    <span className="mono-num muted-count">
+                      ({projects.length}/{maxEssays})
+                    </span>
                   </h2>
-                  <span className="muted-xs">Guardado automático sin conexión</span>
+                  <span className="muted-xs">
+                    {userAccount
+                      ? cloudStatus === 'syncing'
+                        ? 'Sincronizando .essai en tu cuenta…'
+                        : cloudStatus === 'synced'
+                          ? 'Formato .essai sincronizado en la nube'
+                          : 'Guardado local (.essai)'
+                      : 'Guardado local (.essai) · Inicia sesión para hasta 10 en nube'}
+                  </span>
                 </div>
 
                 {loading ? (
@@ -511,11 +579,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                             type="button"
                             className="icon-action sm"
                             onClick={() => {
-                              exportProjectJson(latestProject);
-                              onNotify('Proyecto descargado en formato .essais.json.');
+                              exportProjectEssai(latestProject);
+                              onNotify('Archivo .essai descargado.');
                             }}
-                            aria-label="Exportar proyecto (.essais.json)"
-                            title="Exportar .essais.json"
+                            aria-label="Descargar archivo .essai"
+                            title="Descargar .essai"
                           >
                             <Download size={15} strokeWidth={1.5} aria-hidden="true" />
                           </button>
@@ -593,11 +661,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                                 type="button"
                                 className="icon-action sm"
                                 onClick={() => {
-                                  exportProjectJson(proj);
-                                  onNotify('Proyecto descargado en formato .essais.json.');
+                                  exportProjectEssai(proj);
+                                  onNotify('Archivo .essai descargado.');
                                 }}
-                                aria-label="Exportar proyecto (.essais.json)"
-                                title="Exportar"
+                                aria-label="Descargar archivo .essai"
+                                title="Descargar .essai"
                               >
                                 <Download size={14} strokeWidth={1.5} aria-hidden="true" />
                               </button>
@@ -922,9 +990,9 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <input
                       ref={backupFileRef}
                       type="file"
-                      accept=".json"
+                      accept=".essai,.json"
                       className="sr-hidden"
-                      aria-label="Seleccionar archivo de respaldo JSON"
+                      aria-label="Seleccionar archivo de respaldo .essai o JSON"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (!f) return;

@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Feather } from 'lucide-react';
+import { AlertTriangle, Feather, X } from 'lucide-react';
 import {
   consumeRedirectAuthError,
   formatAuthError,
   isFirebaseConfigured,
   signInWithGoogle,
 } from '../services/firebase.ts';
+import { ModalDialog } from './ui/ModalDialog.tsx';
 
 interface AuthGateProps {
-  checking: boolean;
+  open: boolean;
+  reason?: string | null;
+  onClose: () => void;
 }
 
-export const AuthGate: React.FC<AuthGateProps> = ({ checking }) => {
+export const AuthGate: React.FC<AuthGateProps> = ({ open, reason, onClose }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,11 +28,18 @@ export const AuthGate: React.FC<AuthGateProps> = ({ checking }) => {
     };
   }, []);
 
+  useEffect(() => {
+    if (open) setError(null);
+  }, [open]);
+
   const handleGoogleSignIn = async () => {
     setError(null);
     setSubmitting(true);
     try {
-      await signInWithGoogle();
+      const user = await signInWithGoogle();
+      if (user) {
+        onClose();
+      }
     } catch (err) {
       setError(formatAuthError(err));
     } finally {
@@ -38,41 +48,47 @@ export const AuthGate: React.FC<AuthGateProps> = ({ checking }) => {
   };
 
   return (
-    <main className="auth-shell" aria-label="Acceso a Essais">
-      <div className="auth-card">
+    <ModalDialog open={open} label="Iniciar sesión con Google" onClose={onClose}>
+      <div className="auth-card auth-modal-card">
         <div className="auth-plate" aria-hidden="true">
           <img
             src="/atelier-plate.jpg"
             alt="Cuaderno abierto en papel lino con compás de latón, estilográfica azul Prusia y hoja prensada de ginkgo"
             width={1376}
             height={768}
-            fetchPriority="high"
           />
         </div>
 
         <section className="auth-body">
-          <div className="brand-lockup">
-            <div className="brand-seal" aria-hidden="true">
-              <Feather size={15} strokeWidth={1.6} />
+          <div className="row-between">
+            <div className="brand-lockup">
+              <div className="brand-seal" aria-hidden="true">
+                <Feather size={15} strokeWidth={1.6} />
+              </div>
+              <div className="brand-copy">
+                <span className="brand-wordmark">Essais</span>
+                <span className="brand-meta">Cuenta en la nube (.essai)</span>
+              </div>
             </div>
-            <div className="brand-copy">
-              <span className="brand-wordmark">Essais</span>
-              <span className="brand-meta">Gabinete de escritura</span>
-            </div>
+            <button
+              type="button"
+              className="icon-action sm"
+              onClick={onClose}
+              aria-label="Cerrar ventana de acceso"
+            >
+              <X size={16} strokeWidth={1.6} aria-hidden="true" />
+            </button>
           </div>
 
           <div className="stack-sm">
-            <h1 className="display-sub">Accede a tu gabinete de escritura</h1>
+            <h2 className="display-sub">Guarda hasta 10 ensayos en tu cuenta</h2>
             <p className="muted-sm">
-              Inicia sesión con tu cuenta de Google para abrir tus ensayos, investigar fuentes académicas y preparar tus entregas en formato APA 7.
+              {reason ||
+                'Sin iniciar sesión puedes guardar hasta 2 ensayos locales. Con Google sincronizas hasta 10 archivos .essai entre PC y móvil, con imágenes comprimidas automáticamente.'}
             </p>
           </div>
 
-          {checking ? (
-            <div className="auth-status muted-sm" role="status" aria-live="polite">
-              Verificando sesión…
-            </div>
-          ) : !isFirebaseConfigured ? (
+          {!isFirebaseConfigured ? (
             <div className="editorial-note tone-warning" role="alert">
               <AlertTriangle size={16} strokeWidth={1.6} aria-hidden="true" />
               <span>
@@ -118,10 +134,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({ checking }) => {
           )}
 
           <p className="muted-xs">
-            Tus ensayos y fichas se guardan localmente en este navegador.
+            Solo se almacena tu archivo ligero <code>.essai</code> en Firestore; los PDF y Word (.docx) se generan al vuelo en tu dispositivo.
           </p>
         </section>
       </div>
-    </main>
+    </ModalDialog>
   );
 };

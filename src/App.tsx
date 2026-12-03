@@ -3,8 +3,15 @@ import type { User } from 'firebase/auth';
 import { ArrowLeft, Check, ChevronDown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
-import { exportProjectJson } from './core/exportApa.ts';
-import { createBlankProject, normalizeProject } from './core/sampleProject.ts';
+import {
+  AUTH_MAX_ESSAYS,
+  GUEST_MAX_ESSAYS,
+  mergeProjectLibraries,
+  parseEssaiDocument,
+} from './core/essaiFormat.ts';
+import { exportProjectEssai } from './core/exportApa.ts';
+import { optimizeProjectImagesForStorage } from './core/imageCompression.ts';
+import { createBlankProject } from './core/sampleProject.ts';
 import {
   deleteProjectFromStore,
   duplicateProject,
@@ -34,6 +41,12 @@ import { CommandPalette } from './components/ui/CommandPalette.tsx';
 import { UndoToast, type ToastNotice } from './components/ui/UndoToast.tsx';
 import { WorkshopCanvas } from './components/WorkshopCanvas.tsx';
 import { signOutUser, subscribeToAuth } from './services/firebase.ts';
+import {
+  deleteEssayFromCloud,
+  loadUserCloudData,
+  saveEssayToCloud,
+  saveProfileToCloud,
+} from './services/firestoreSync.ts';
 
 const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
   { id: 1, roman: 'I', short: 'Tema' },
@@ -103,25 +116,24 @@ export const App: React.FC = () => {
   const [profile, setProfile] = useState<UserProfile>(() => loadUserProfile());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
   const [authUser, setAuthUser] = useState<User | null>(null);
-  const [authChecking, setAuthChecking] = useState(true);
-
-  useEffect(() => {
-    return subscribeToAuth((user) => {
-      setAuthUser(user);
-      setAuthChecking(false);
-      if (user?.displayName) {
-        setProfile((prev) => {
-          if (prev.name.trim()) return prev;
-          const next = { ...prev, name: user.displayName ?? '' };
-          saveUserProfile(next);
-          return next;
-        });
-      }
-    });
-  }, []);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalReason, setAuthModalReason] = useState<string | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<'local' | 'syncing' | 'synced' | 'error'>('local');
 
   const saveTimerRef = useRef<number | null>(null);
   const pendingSaveRef = useRef<EssayProject | null>(null);
+  const cloudSaveTimerRef = useRef<number | null>(null);
+  const pendingCloudSaveRef = useRef<EssayProject | null>(null);
+  const profileSyncTimerRef = useRef<number | null>(null);
+  const lastCloudSigRef = useRef<Record<string, string>>({});
+  const authUserRef = useRef<User | null>(null);
+
+  const maxEssays = authUser ? AUTH_MAX_ESSAYS : GUEST_MAX_ESSAYS;
+
+  const openAuthModal = useCallback((reason?: string) => {
+    setAuthModalReason(reason ?? null);
+    setAuthModalOpen(true);
+  }, []);
 
   const notify = useCallback(
     (message: string, opts?: { tone?: 'info' | 'error'; undoLabel?: string; onUndo?: () => void }) => {
@@ -129,6 +141,98 @@ export const App: React.FC = () => {
     },
     []
   );
+
+  const syncProjectToCloudNow = useCallback(
+    async (uid: string, proj: EssayProject) => {
+      const sig = `${proj.updatedAt}:${JSON.stringify(proj).length}`;
+      if (lastCloudSigRef.current[proj.id] === sig) return;
+      setCloudStatus('syncing');
+      try {
+        await saveEssayToCloud(uid, proj);
+        lastCloudSigRef.current[proj.id] = sig;
+        setCloudStatus('synced');
+      } catch (err) {
+        setCloudStatus('error');
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('800 KB')) {
+          notify(msg, { tone: 'error' });
+        }
+      }
+    },
+    [notify]
+  );
+
+  useEffect(() => {
+    return subscribeToAuth((user) => {
+      authUserRef.current = user;
+      setAuthUser(user);
+      if (!user) {
+        setCloudStatus('local');
+        lastCloudSigRef.current = {};
+        return;
+      }
+
+      setAuthModalOpen(false);
+      setAuthModalReason(null);
+      setCloudStatus('syncing');
+
+      void (async () => {
+        try {
+          const [localList, cloud] = await Promise.all([
+            loadAllProjects(),
+            loadUserCloudData(user.uid),
+          ]);
+
+          if (cloud.profile) {
+            setProfile((prev) => {
+              const mergedProfile: UserProfile = {
+                name: prev.name.trim() || cloud.profile?.name || user.displayName || '',
+                institution: prev.institution.trim() || cloud.profile?.institution || '',
+                course: prev.course.trim() || cloud.profile?.course || 'Lengua y Comunicación III',
+                instructor: prev.instructor.trim() || cloud.profile?.instructor || '',
+              };
+              saveUserProfile(mergedProfile);
+              return mergedProfile;
+            });
+          } else if (user.displayName) {
+            setProfile((prev) => {
+              if (prev.name.trim()) return prev;
+              const next = { ...prev, name: user.displayName ?? '' };
+              saveUserProfile(next);
+              void saveProfileToCloud(user.uid, next).catch(() => {});
+              return next;
+            });
+          }
+
+          const merged = mergeProjectLibraries(cloud.projects, localList, AUTH_MAX_ESSAYS);
+          const remoteMap = new Map(cloud.projects.map((p) => [p.id, p]));
+
+          for (const proj of merged) {
+            await saveProjectToStore(proj);
+            const remote = remoteMap.get(proj.id);
+            const remoteTs = remote ? new Date(remote.updatedAt).getTime() || 0 : -1;
+            const projTs = new Date(proj.updatedAt).getTime() || 0;
+            if (!remote || projTs > remoteTs) {
+              await saveEssayToCloud(user.uid, proj);
+            }
+            lastCloudSigRef.current[proj.id] = `${proj.updatedAt}:${JSON.stringify(proj).length}`;
+          }
+
+          setProjects(merged);
+          if (merged[0]) {
+            setActiveId((prev) => (merged.some((p) => p.id === prev) ? prev : merged[0].id));
+          }
+          setCloudStatus('synced');
+        } catch {
+          setCloudStatus('error');
+          notify(
+            'Sesión iniciada, pero aún no se pudo conectar con Cloud Firestore. Tus cambios siguen seguros en este navegador.',
+            { tone: 'error' }
+          );
+        }
+      })();
+    });
+  }, [notify]);
 
   const updateSettings = useCallback((next: AppSettings) => {
     setSettings(next);
@@ -159,9 +263,20 @@ export const App: React.FC = () => {
     const pending = pendingSaveRef.current;
     if (pending) {
       pendingSaveRef.current = null;
-      saveProjectToStore(pending).then(() => setSavedIndicator(true));
+      void saveProjectToStore(pending).then(() => setSavedIndicator(true));
     }
-  }, []);
+
+    if (cloudSaveTimerRef.current !== null) {
+      window.clearTimeout(cloudSaveTimerRef.current);
+      cloudSaveTimerRef.current = null;
+    }
+    const pendingCloud = pendingCloudSaveRef.current;
+    const uid = authUserRef.current?.uid;
+    if (pendingCloud && uid) {
+      pendingCloudSaveRef.current = null;
+      void syncProjectToCloudNow(uid, pendingCloud);
+    }
+  }, [syncProjectToCloudNow]);
 
   const fetchProjects = useCallback(async () => {
     setLoadingProjects(true);
@@ -249,7 +364,13 @@ export const App: React.FC = () => {
         if (activeProject) {
           saveProjectToStore(activeProject).then(() => {
             setSavedIndicator(true);
-            notify('Cambios guardados en tu biblioteca local.');
+            const uid = authUserRef.current?.uid;
+            if (uid) {
+              void syncProjectToCloudNow(uid, activeProject);
+              notify('Archivo .essai guardado y sincronizado en tu cuenta.');
+            } else {
+              notify('Archivo .essai guardado en tu biblioteca local.');
+            }
           });
         }
       }
@@ -277,13 +398,32 @@ export const App: React.FC = () => {
           pendingSaveRef.current = null;
           saveTimerRef.current = null;
           if (toSave) {
-            saveProjectToStore(toSave).then(() => setSavedIndicator(true));
+            void saveProjectToStore(toSave).then(() => setSavedIndicator(true));
           }
         }, 350);
+
+        const uid = authUserRef.current?.uid;
+        if (uid) {
+          pendingCloudSaveRef.current = next;
+          if (cloudSaveTimerRef.current !== null) {
+            window.clearTimeout(cloudSaveTimerRef.current);
+          }
+          // Debounce de 3.5 s en nube para proteger cuota de escrituras del plan Spark
+          cloudSaveTimerRef.current = window.setTimeout(() => {
+            const toSync = pendingCloudSaveRef.current;
+            pendingCloudSaveRef.current = null;
+            cloudSaveTimerRef.current = null;
+            const currentUid = authUserRef.current?.uid;
+            if (toSync && currentUid) {
+              void syncProjectToCloudNow(currentUid, toSync);
+            }
+          }, 3500);
+        }
+
         return list.map((p) => (p.id === next.id ? next : p));
       });
     },
-    [activeId]
+    [activeId, syncProjectToCloudNow]
   );
 
   const highlightInsertedBlock = (blockId: string) => {
@@ -320,8 +460,27 @@ export const App: React.FC = () => {
     [handleOpenProjectAtStage]
   );
 
+  const checkEssayQuota = useCallback(
+    (incomingCount = 1): boolean => {
+      if (projects.length + incomingCount <= maxEssays) return true;
+      if (!authUser) {
+        openAuthModal(
+          `Has alcanzado el máximo de ${GUEST_MAX_ESSAYS} ensayos sin iniciar sesión. Inicia sesión con Google para guardar hasta ${AUTH_MAX_ESSAYS} archivos .essai en tu cuenta.`
+        );
+      } else {
+        notify(
+          `Alcanzaste el límite de ${AUTH_MAX_ESSAYS} ensayos en tu cuenta. Descarga un archivo .essai o elimina alguno para crear uno nuevo.`,
+          { tone: 'error' }
+        );
+      }
+      return false;
+    },
+    [projects.length, maxEssays, authUser, openAuthModal, notify]
+  );
+
   const handleCreateProject = useCallback(
     async (opts: { title?: string; modality: EssayModality; topic: string; question: string }) => {
+      if (!checkEssayQuota(1)) return;
       flushPendingSave();
       const created = createBlankProject(profile, opts.modality, opts.topic, opts.question);
       if (opts.title) created.meta.title = opts.title;
@@ -332,21 +491,31 @@ export const App: React.FC = () => {
       setActiveStage(1);
       setViewMode('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      const uid = authUserRef.current?.uid;
+      if (uid) void syncProjectToCloudNow(uid, created);
     },
-    [flushPendingSave, profile]
+    [checkEssayQuota, flushPendingSave, profile, syncProjectToCloudNow]
   );
 
   const handleDuplicateProject = async (proj: EssayProject) => {
+    if (!checkEssayQuota(1)) return;
     const copy = duplicateProject(proj);
     await saveProjectToStore(copy);
     setProjects((list) => [copy, ...list]);
-    notify(`Copia creada: «${copy.meta.title}».`);
+    const uid = authUserRef.current?.uid;
+    if (uid) void syncProjectToCloudNow(uid, copy);
+    notify(`Copia .essai creada: «${copy.meta.title}».`);
   };
 
   const handleDeleteProject = async (projectId: string) => {
     const removed = projects.find((p) => p.id === projectId);
     if (!removed) return;
     await deleteProjectFromStore(projectId);
+    const uid = authUserRef.current?.uid;
+    if (uid) {
+      delete lastCloudSigRef.current[projectId];
+      void deleteEssayFromCloud(uid, projectId).catch(() => {});
+    }
     setProjects((list) => {
       const remaining = list.filter((p) => p.id !== projectId);
       if (activeId === projectId && remaining[0]) {
@@ -359,18 +528,22 @@ export const App: React.FC = () => {
         saveProjectToStore(removed).then(() => {
           setProjects((list) => [removed, ...list]);
           setActiveId(removed.id);
+          const currentUid = authUserRef.current?.uid;
+          if (currentUid) void syncProjectToCloudNow(currentUid, removed);
         });
       },
     });
   };
 
   const handleImportProjectFile = (file: File) => {
+    if (!checkEssayQuota(1)) return;
     const reader = new FileReader();
     reader.onload = async () => {
       try {
-        const parsed = normalizeProject(JSON.parse(String(reader.result)) as Partial<EssayProject>);
+        const parsed = parseEssaiDocument(String(reader.result));
+        const optimized = await optimizeProjectImagesForStorage(parsed);
         const imported: EssayProject = {
-          ...parsed,
+          ...optimized,
           id: `essais-${Date.now()}`,
           updatedAt: new Date().toISOString(),
         };
@@ -380,9 +553,11 @@ export const App: React.FC = () => {
         setFocusedBlockId(imported.facets[0]?.id ?? null);
         setActiveStage(1);
         setViewMode('studio');
-        notify('Proyecto importado correctamente.');
+        const uid = authUserRef.current?.uid;
+        if (uid) void syncProjectToCloudNow(uid, imported);
+        notify('Archivo .essai importado correctamente.');
       } catch {
-        notify('El archivo seleccionado no es un proyecto .essais válido.', { tone: 'error' });
+        notify('El archivo seleccionado no es un archivo .essai válido.', { tone: 'error' });
       }
     };
     reader.readAsText(file);
@@ -391,18 +566,33 @@ export const App: React.FC = () => {
   const handleImportFullBackup = async (rawText: string) => {
     try {
       const restored = importFullBackupJson(rawText);
-      for (const proj of restored.projects) {
-        await saveProjectToStore(proj);
+      const allowedSlots = Math.max(0, maxEssays - projects.length);
+      if (allowedSlots === 0) {
+        checkEssayQuota(1);
+        return;
+      }
+      const batch = restored.projects.slice(0, allowedSlots);
+      const uid = authUserRef.current?.uid;
+      for (const proj of batch) {
+        const optimized = await optimizeProjectImagesForStorage(proj);
+        await saveProjectToStore(optimized);
+        if (uid) void syncProjectToCloudNow(uid, optimized);
       }
       if (restored.profile) {
         setProfile(restored.profile);
         saveUserProfile(restored.profile);
+        if (uid) void saveProfileToCloud(uid, restored.profile).catch(() => {});
       }
       if (restored.settings) {
         updateSettings(restored.settings);
       }
       await fetchProjects();
-      notify(`Copia restaurada con ${restored.projects.length} ensayo(s).`);
+      const skipped = restored.projects.length - batch.length;
+      notify(
+        skipped > 0
+          ? `Se restauraron ${batch.length} ensayo(s) hasta el límite de ${maxEssays} (${skipped} omitido(s)).`
+          : `Copia restaurada con ${batch.length} ensayo(s).`
+      );
     } catch {
       notify('No se pudo leer el archivo de respaldo seleccionado.', { tone: 'error' });
     }
@@ -567,18 +757,26 @@ export const App: React.FC = () => {
   const handleSignOut = useCallback(async () => {
     flushPendingSave();
     await signOutUser();
-  }, [flushPendingSave]);
+    notify('Sesión cerrada. Modo local activo (hasta 2 ensayos).');
+  }, [flushPendingSave, notify]);
+
+  const handleUpdateProfile = useCallback((next: UserProfile) => {
+    setProfile(next);
+    saveUserProfile(next);
+    const uid = authUserRef.current?.uid;
+    if (uid) {
+      if (profileSyncTimerRef.current !== null) {
+        window.clearTimeout(profileSyncTimerRef.current);
+      }
+      profileSyncTimerRef.current = window.setTimeout(() => {
+        const currentUid = authUserRef.current?.uid;
+        if (currentUid) void saveProfileToCloud(currentUid, next).catch(() => {});
+      }, 2000);
+    }
+  }, []);
 
   const activeStageMeta = SEVEN_STAGES.find((s) => s.id === activeStage) ?? SEVEN_STAGES[0];
   const rootClass = `app-root theme-${settings.theme} scale-${settings.fontScale}`;
-
-  if (authChecking || !authUser) {
-    return (
-      <div className={rootClass}>
-        <AuthGate checking={authChecking} />
-      </div>
-    );
-  }
 
   return (
     <div className={rootClass}>
@@ -587,16 +785,23 @@ export const App: React.FC = () => {
           section={hubSection}
           onChangeSection={setHubSection}
           projects={projects}
+          maxEssays={maxEssays}
+          cloudStatus={cloudStatus}
           loading={loadingProjects}
           loadError={loadError}
           onRetryLoad={fetchProjects}
           activeProjectId={activeId}
           profile={profile}
           settings={settings}
-          userAccount={{
-            name: authUser.displayName || profile.name || 'Usuario',
-            email: authUser.email || '',
-          }}
+          userAccount={
+            authUser
+              ? {
+                  name: authUser.displayName || profile.name || 'Usuario',
+                  email: authUser.email || '',
+                }
+              : null
+          }
+          onOpenAuth={() => openAuthModal()}
           onSignOut={handleSignOut}
           onOpenProject={handleOpenProject}
           onOpenProjectAtStage={handleOpenProjectAtStage}
@@ -607,10 +812,7 @@ export const App: React.FC = () => {
           onImportProjectFile={handleImportProjectFile}
           onImportFullBackup={handleImportFullBackup}
           onNotify={notify}
-          onUpdateProfile={(next) => {
-            setProfile(next);
-            saveUserProfile(next);
-          }}
+          onUpdateProfile={handleUpdateProfile}
           onUpdateSettings={updateSettings}
         />
       ) : (
@@ -717,11 +919,11 @@ export const App: React.FC = () => {
                 type="button"
                 className="icon-action"
                 onClick={() => {
-                  exportProjectJson(activeProject);
-                  notify('Proyecto descargado en formato .essais.json.');
+                  exportProjectEssai(activeProject);
+                  notify('Archivo .essai descargado.');
                 }}
-                aria-label="Descargar respaldo del ensayo (.essais.json)"
-                title="Descargar proyecto (.essais.json)"
+                aria-label="Descargar archivo estándar .essai"
+                title="Descargar archivo .essai"
               >
                 <Download size={16} strokeWidth={1.6} aria-hidden="true" />
               </button>
@@ -834,6 +1036,15 @@ export const App: React.FC = () => {
           })
         }
         onSelectTheme={handleSelectTheme}
+      />
+
+      <AuthGate
+        open={authModalOpen}
+        reason={authModalReason}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthModalReason(null);
+        }}
       />
 
       <UndoToast notice={notice} onDismiss={() => setNotice(null)} />

@@ -1,11 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Code2, Network, Plus, RefreshCw, Table2, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Code2, ImagePlus, Network, Plus, RefreshCw, Table2, Trash2 } from 'lucide-react';
+import { compressImageToDataUrl, type CompressedImageResult } from '../core/imageCompression.ts';
 import type { EssayFigure, EssayProject, EssayTable } from '../core/types.ts';
 import {
   generateComparisonTableFromProject,
   generateEssayMermaid,
 } from '../services/diagrams/mermaidGenerator.ts';
-import { renderMermaidToSvg, svgToHighResPng } from '../services/diagrams/mermaidRenderer.ts';
+import { renderMermaidToSvg } from '../services/diagrams/mermaidRenderer.ts';
 
 interface DiagramTableStudioProps {
   project: EssayProject;
@@ -23,9 +24,16 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
   defaultOpen = true,
 }) => {
   const [expanded, setExpanded] = useState(defaultOpen);
-  const [mode, setMode] = useState<'diagrama' | 'tabla'>('diagrama');
+  const [mode, setMode] = useState<'diagrama' | 'imagen' | 'tabla'>('diagrama');
   const [variant, setVariant] = useState<'mapa' | 'flujo'>('mapa');
   const [showCode, setShowCode] = useState(false);
+
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [uploadedImage, setUploadedImage] = useState<CompressedImageResult | null>(null);
+  const [compressingImg, setCompressingImg] = useState(false);
+  const [imgError, setImgError] = useState<string | null>(null);
+  const [imgTitle, setImgTitle] = useState('Ilustración de apoyo');
+  const [imgNote, setImgNote] = useState('Fuente propia.');
 
   const generatedCode = useMemo(
     () => generateEssayMermaid(project, variant),
@@ -78,20 +86,10 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
     };
   }, [expanded, mode, activeCode, variant]);
 
-  const handleInsertFigure = async () => {
+  const handleInsertFigure = () => {
     if (!svgMarkup) return;
-    let pngDataUrl: string | undefined;
-    let width = 1200;
-    let height = 720;
-    try {
-      const png = await svgToHighResPng(svgMarkup, 2);
-      pngDataUrl = png.dataUrl;
-      width = png.width;
-      height = png.height;
-    } catch {
-      // Fallback: conservar SVG aunque canvas falle en entornos restringidos
-    }
 
+    // Guardamos solo el SVG vectorial en .essai/Firestore (se rasteriza a PNG al vuelo al exportar .docx)
     const newFigure: EssayFigure = {
       id: `fig-${Date.now()}`,
       number: nextFigureNumber,
@@ -99,9 +97,8 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
       note: figNote.trim() || 'Elaboración propia.',
       mermaidCode: activeCode,
       svgMarkup,
-      pngDataUrl,
-      width,
-      height,
+      width: 1200,
+      height: 720,
       createdAt: new Date().toISOString(),
     };
 
@@ -113,7 +110,48 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
     if (onInsertCallout) {
       onInsertCallout(`(véase Figura ${newFigure.number})`);
     }
-    onNotify?.(`Figura ${newFigure.number} insertada con formato APA 7.`);
+    onNotify?.(`Figura ${newFigure.number} insertada (SVG ligero en .essai).`);
+  };
+
+  const handleSelectImageFile = async (file: File) => {
+    setImgError(null);
+    setCompressingImg(true);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setUploadedImage(compressed);
+    } catch (err) {
+      setImgError(err instanceof Error ? err.message : 'No pudimos comprimir esa imagen.');
+    } finally {
+      setCompressingImg(false);
+    }
+  };
+
+  const handleInsertImageFigure = () => {
+    if (!uploadedImage) return;
+    const newFigure: EssayFigure = {
+      id: `fig-${Date.now()}`,
+      number: nextFigureNumber,
+      title: imgTitle.trim() || 'Figura ilustrativa',
+      note: imgNote.trim() || 'Elaboración propia.',
+      mermaidCode: '',
+      pngDataUrl: uploadedImage.dataUrl,
+      width: uploadedImage.width,
+      height: uploadedImage.height,
+      createdAt: new Date().toISOString(),
+    };
+
+    onChangeProject((prev) => ({
+      ...prev,
+      figures: [...(prev.figures ?? []), newFigure],
+    }));
+
+    if (onInsertCallout) {
+      onInsertCallout(`(véase Figura ${newFigure.number})`);
+    }
+    onNotify?.(
+      `Figura ${newFigure.number} añadida (${Math.max(1, Math.round(uploadedImage.bytes / 1024))} KB comprimida).`
+    );
+    setUploadedImage(null);
   };
 
   const handleInsertTable = () => {
@@ -191,7 +229,16 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
                 className={mode === 'diagrama' ? 'seg-tab active' : 'seg-tab'}
                 onClick={() => setMode('diagrama')}
               >
-                <Network size={14} strokeWidth={1.5} aria-hidden="true" /> Diagrama (Figura)
+                <Network size={14} strokeWidth={1.5} aria-hidden="true" /> Diagrama
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'imagen'}
+                className={mode === 'imagen' ? 'seg-tab active' : 'seg-tab'}
+                onClick={() => setMode('imagen')}
+              >
+                <ImagePlus size={14} strokeWidth={1.5} aria-hidden="true" /> Imagen
               </button>
               <button
                 type="button"
@@ -232,6 +279,30 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
                 >
                   <Code2 size={14} strokeWidth={1.5} aria-hidden="true" /> Código Mermaid
                 </button>
+              </div>
+            ) : mode === 'imagen' ? (
+              <div>
+                <button
+                  type="button"
+                  className="action-outline sm"
+                  disabled={compressingImg}
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  <ImagePlus size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+                  {compressingImg ? 'Comprimiendo…' : 'Elegir imagen'}
+                </button>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="sr-hidden"
+                  aria-label="Seleccionar imagen para figura APA 7"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleSelectImageFile(f);
+                    e.target.value = '';
+                  }}
+                />
               </div>
             ) : (
               <button
@@ -304,6 +375,66 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
                   onClick={handleInsertFigure}
                 >
                   <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Insertar como Figura APA
+                </button>
+              </div>
+            </div>
+          ) : mode === 'imagen' ? (
+            <div className="stack-md">
+              <div className="diagram-preview-frame" aria-live="polite">
+                {compressingImg ? (
+                  <p className="muted-sm">Optimizando imagen sin pérdida visual…</p>
+                ) : imgError ? (
+                  <p className="muted-sm">{imgError}</p>
+                ) : uploadedImage ? (
+                  <div className="stack-xs" style={{ alignItems: 'center' }}>
+                    <img
+                      src={uploadedImage.dataUrl}
+                      alt={imgTitle || 'Vista previa de figura comprimida'}
+                      style={{ maxHeight: 240, width: 'auto' }}
+                    />
+                    <span className="muted-xs mono-num">
+                      {uploadedImage.width}×{uploadedImage.height}px ·{' '}
+                      {Math.max(1, Math.round(uploadedImage.originalBytes / 1024))} KB →{' '}
+                      <strong>{Math.max(1, Math.round(uploadedImage.bytes / 1024))} KB</strong> (
+                      {uploadedImage.mimeType.replace('image/', '').toUpperCase()})
+                    </span>
+                  </div>
+                ) : (
+                  <p className="muted-sm">
+                    Sube una fotografía, gráfica o esquema: Essais lo comprime automáticamente a WebP ligero para tu archivo .essai.
+                  </p>
+                )}
+              </div>
+
+              <div className="two-col-spacious">
+                <label className="clean-field">
+                  <span className="field-label">Título en cursiva (Figura {nextFigureNumber})</span>
+                  <input
+                    className="app-input"
+                    type="text"
+                    value={imgTitle}
+                    onChange={(e) => setImgTitle(e.target.value)}
+                  />
+                </label>
+                <label className="clean-field">
+                  <span className="field-label">Nota al pie (APA 7)</span>
+                  <input
+                    className="app-input"
+                    type="text"
+                    value={imgNote}
+                    onChange={(e) => setImgNote(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              <div className="row-end">
+                <button
+                  type="button"
+                  className="btn-primary sm"
+                  disabled={!uploadedImage || compressingImg}
+                  onClick={handleInsertImageFigure}
+                >
+                  <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Insertar imagen como Figura APA
                 </button>
               </div>
             </div>

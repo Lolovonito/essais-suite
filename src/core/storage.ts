@@ -213,6 +213,9 @@ export function importFullBackupJson(rawText: string): {
   settings?: AppSettings;
 } {
   const parsed = JSON.parse(rawText) as Record<string, unknown>;
+  if (parsed.format === 'essai' && parsed.project && typeof parsed.project === 'object') {
+    return { projects: [normalizeProject(parsed.project as Partial<EssayProject>)] };
+  }
   if (Array.isArray(parsed.projects)) {
     return {
       projects: (parsed.projects as Array<Partial<EssayProject>>).map(normalizeProject),

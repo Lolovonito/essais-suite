@@ -415,6 +415,11 @@ function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
 
   if (figureData.pngDataUrl) {
     const imgBytes = dataUrlToUint8Array(figureData.pngDataUrl);
+    const imgType: 'png' | 'jpg' =
+      figureData.pngDataUrl.startsWith('data:image/jpeg') ||
+      figureData.pngDataUrl.startsWith('data:image/jpg')
+        ? 'jpg'
+        : 'png';
     const maxW = 540;
     const natW = figureData.width && figureData.width > 0 ? figureData.width : 540;
     const natH = figureData.height && figureData.height > 0 ? figureData.height : 320;
@@ -427,7 +432,7 @@ function buildApaFigureBlock(figureData: EssayFigure): Paragraph[] {
         spacing: { before: 120, after: 120 },
         children: [
           new ImageRun({
-            type: 'png',
+            type: imgType,
             data: imgBytes,
             transformation: { width: targetW, height: targetH },
           }),

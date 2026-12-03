@@ -13,6 +13,13 @@ import {
 } from '../src/core/apa.ts';
 import { evaluateEssayDiagnostics } from '../src/core/diagnostics.ts';
 import { buildApa7DocxBytes } from '../src/core/docxBuilder.ts';
+import {
+  AUTH_MAX_ESSAYS,
+  GUEST_MAX_ESSAYS,
+  mergeProjectLibraries,
+  parseEssaiDocument,
+  serializeEssaiDocument,
+} from '../src/core/essaiFormat.ts';
 import { createBlankProject, createSampleProject, normalizeProject } from '../src/core/sampleProject.ts';
 import { insertAtCursor } from '../src/core/writingToolkit.ts';
 
@@ -114,4 +121,75 @@ test('analyzeEmbedCapability clasifica PDFs, HTTP inseguro y editoriales que blo
   assert.equal(analyzeEmbedCapability('https://gredos.usal.es/bitstream/10366/56630/1/doc.pdf'), 'pdf_direct');
   assert.equal(isLikelyPdfUrl('https://arxiv.org/pdf/2401.00001'), true);
   assert.ok(buildGoogleDocsPdfViewerUrl('https://example.org/a.pdf').includes('docs.google.com/gview'));
+});
+
+test('Formato .essai: serializa, compacta figuras SVG sin PNG redundante y parsea .essai y legacy', () => {
+  const sample = createSampleProject();
+  sample.figures = [
+    {
+      id: 'fig-1',
+      number: 1,
+      title: 'Mapa lógico',
+      note: 'Elaboración propia.',
+      mermaidCode: 'flowchart LR\nA-->B',
+      svgMarkup: '<svg><text>A</text></svg>',
+      pngDataUrl: 'data:image/png;base64,AAAA',
+      createdAt: '2026-12-02T00:00:00.000Z',
+    },
+    {
+      id: 'fig-2',
+      number: 2,
+      title: 'Fotografía comprimida',
+      note: 'Fuente propia.',
+      mermaidCode: '',
+      pngDataUrl: 'data:image/webp;base64,BBBB',
+      createdAt: '2026-12-02T00:00:00.000Z',
+    },
+  ];
+
+  const doc = serializeEssaiDocument(sample);
+  assert.equal(doc.format, 'essai');
+  assert.equal(doc.schemaVersion, 1);
+  assert.equal(doc.project.figures?.[0].pngDataUrl, undefined);
+  assert.equal(doc.project.figures?.[0].svgMarkup, '<svg><text>A</text></svg>');
+  assert.equal(doc.project.figures?.[1].pngDataUrl, 'data:image/webp;base64,BBBB');
+
+  const parsedEssai = parseEssaiDocument(JSON.stringify(doc));
+  assert.equal(parsedEssai.id, sample.id);
+  assert.equal(parsedEssai.meta.title, sample.meta.title);
+
+  // Retrocompatibilidad con .essais.json directo
+  const parsedLegacy = parseEssaiDocument(JSON.stringify(sample));
+  assert.equal(parsedLegacy.id, sample.id);
+});
+
+test('Cuotas y fusión nube/local: respeta límites 2 (invitado) y 10 (autenticado) y conserva versión más reciente', () => {
+  assert.equal(GUEST_MAX_ESSAYS, 2);
+  assert.equal(AUTH_MAX_ESSAYS, 10);
+
+  const mk = (id: string, title: string, updatedAt: string) => {
+    const p = createBlankProject();
+    p.id = id;
+    p.meta.title = title;
+    p.updatedAt = updatedAt;
+    return p;
+  };
+
+  const remote = [
+    mk('e1', 'Versión nube vieja', '2026-12-01T10:00:00.000Z'),
+    mk('e2', 'Solo nube', '2026-12-02T10:00:00.000Z'),
+  ];
+  const local = [
+    mk('e1', 'Versión local nueva', '2026-12-02T12:00:00.000Z'),
+    mk('e3', 'Solo local', '2026-12-01T08:00:00.000Z'),
+  ];
+
+  const merged2 = mergeProjectLibraries(remote, local, GUEST_MAX_ESSAYS);
+  assert.equal(merged2.length, 2);
+  assert.equal(merged2[0].id, 'e1');
+  assert.equal(merged2[0].meta.title, 'Versión local nueva');
+  assert.equal(merged2[1].id, 'e2');
+
+  const merged10 = mergeProjectLibraries(remote, local, AUTH_MAX_ESSAYS);
+  assert.equal(merged10.length, 3);
 });

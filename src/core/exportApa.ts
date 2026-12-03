@@ -1,6 +1,9 @@
 import { formatApaReference, getSortedBibliography } from './apa.ts';
 import { buildApa7DocxBytes, buildApa7DocxWithLibrary } from './docxBuilder.ts';
-import type { EssayProject } from './types.ts';
+import { ESSAI_FILE_EXTENSION, serializeEssaiDocument } from './essaiFormat.ts';
+import { ensureDocxCompatibleImageDataUrl } from './imageCompression.ts';
+import type { EssayFigure, EssayProject } from './types.ts';
+import { svgToHighResPng } from '../services/diagrams/mermaidRenderer.ts';
 
 function slugifyTitle(title: string): string {
   return (
@@ -21,12 +24,49 @@ function triggerDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
+async function prepareProjectFiguresForDocx(project: EssayProject): Promise<EssayProject> {
+  if (!project.figures?.length) return project;
+  const prepared: EssayFigure[] = [];
+
+  for (const fig of project.figures) {
+    if (fig.pngDataUrl) {
+      try {
+        const compat = await ensureDocxCompatibleImageDataUrl(fig.pngDataUrl);
+        prepared.push({ ...fig, pngDataUrl: compat.dataUrl });
+      } catch {
+        prepared.push(fig);
+      }
+      continue;
+    }
+
+    if (fig.svgMarkup) {
+      try {
+        const png = await svgToHighResPng(fig.svgMarkup, 2);
+        prepared.push({
+          ...fig,
+          pngDataUrl: png.dataUrl,
+          width: png.width,
+          height: png.height,
+        });
+      } catch {
+        prepared.push(fig);
+      }
+      continue;
+    }
+
+    prepared.push(fig);
+  }
+
+  return { ...project, figures: prepared };
+}
+
 export async function exportProjectToDocxApa7(project: EssayProject): Promise<void> {
+  const readyProject = await prepareProjectFiguresForDocx(project);
   let bytes: Uint8Array;
   try {
-    bytes = await buildApa7DocxWithLibrary(project);
+    bytes = await buildApa7DocxWithLibrary(readyProject);
   } catch {
-    bytes = buildApa7DocxBytes(project);
+    bytes = buildApa7DocxBytes(readyProject);
   }
   const blob = new Blob([bytes.buffer as ArrayBuffer], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -56,7 +96,12 @@ export function exportProjectToMarkdown(project: EssayProject): void {
   ];
 
   for (const fig of project.figures ?? []) {
-    lines.push('', `**Figura ${fig.number}**`, `*${fig.title}*`, '', '```mermaid', fig.mermaidCode, '```');
+    lines.push('', `**Figura ${fig.number}**`, `*${fig.title}*`, '');
+    if (fig.mermaidCode.trim()) {
+      lines.push('```mermaid', fig.mermaidCode, '```');
+    } else if (fig.pngDataUrl) {
+      lines.push(`![Figura ${fig.number}: ${fig.title}](${fig.pngDataUrl})`);
+    }
     if (fig.note.trim()) lines.push(`*Nota.* ${fig.note.trim()}`);
   }
 
@@ -86,12 +131,13 @@ export function exportProjectToMarkdown(project: EssayProject): void {
   triggerDownload(blob, `${slugifyTitle(project.meta.title)}.md`);
 }
 
-export function exportProjectJson(project: EssayProject): void {
-  const blob = new Blob([JSON.stringify(project, null, 2)], {
+export function exportProjectEssai(project: EssayProject): void {
+  const doc = serializeEssaiDocument(project);
+  const blob = new Blob([JSON.stringify(doc, null, 2)], {
     type: 'application/json;charset=utf-8',
   });
-  triggerDownload(
-    blob,
-    `${project.meta.title.slice(0, 32).replace(/\s+/g, '_') || 'proyecto'}.essais.json`
-  );
+  triggerDownload(blob, `${slugifyTitle(project.meta.title)}${ESSAI_FILE_EXTENSION}`);
 }
+
+/** Alias retrocompatible para exportar en formato estándar `.essai`. */
+export const exportProjectJson = exportProjectEssai;
