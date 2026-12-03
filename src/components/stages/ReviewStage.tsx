@@ -10,6 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { getDocumentProfile } from '../../config/documentProfiles.ts';
 import type {
   DiagnosticReport,
   DocumentVisibility,
@@ -50,6 +51,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
   const [tagsInput, setTagsInput] = useState((project.tags ?? []).join(', '));
   const [publishing, setPublishing] = useState(false);
 
+  const docProfile = getDocumentProfile(project.meta.documentType);
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   const fullText = useMemo(
@@ -97,7 +99,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
       return;
     }
     if (!fullText) {
-      onNotify('Escribe al menos un párrafo en la Etapa VI para escucharlo.');
+      onNotify(docProfile.stage7.listenEmptyNotice);
       return;
     }
     if (speaking) {
@@ -166,7 +168,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                 ) : (
                   <Volume2 size={15} strokeWidth={1.5} aria-hidden="true" />
                 )}
-                {speaking ? 'Detener' : 'Escuchar ensayo'}
+                {speaking ? 'Detener' : docProfile.stage7.listenBtnLabel}
               </button>
             </div>
           </div>
@@ -184,8 +186,8 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                 }
               />
               <div>
-                <strong>Leído o escuchado en voz alta</strong>
-                <span>Verifiqué ritmo y claridad en cada párrafo.</span>
+                <strong>{docProfile.stage7.checks.readAloudTitle}</strong>
+                <span>{docProfile.stage7.checks.readAloudDesc}</span>
               </div>
             </label>
 
@@ -201,8 +203,8 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                 }
               />
               <div>
-                <strong>Ortografía y puntuación revisadas</strong>
-                <span>Revisé tildes, mayúsculas y signos de interrogación.</span>
+                <strong>{docProfile.stage7.checks.spellingTitle}</strong>
+                <span>{docProfile.stage7.checks.spellingDesc}</span>
               </div>
             </label>
 
@@ -219,16 +221,17 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
               />
               <div>
                 <strong>
-                  Voz propia predominante (<span className="mono-num">{diagnostics.ownVoicePercent}%</span>)
+                  {docProfile.stage7.checks.clearVoiceTitle} (
+                  <span className="mono-num">{diagnostics.ownVoicePercent}%</span>)
                 </strong>
-                <span>Mi postura se distingue claramente de las citas.</span>
+                <span>{docProfile.stage7.checks.clearVoiceDesc}</span>
               </div>
             </label>
           </div>
 
           {allReady ? (
             <div className="status-pill-ok" role="status">
-              <CheckCircle2 size={15} strokeWidth={1.6} aria-hidden="true" /> Listo para entregar en formato APA 7.
+              <CheckCircle2 size={15} strokeWidth={1.6} aria-hidden="true" /> {docProfile.stage7.readyMessage}
             </div>
           ) : (
             <div className="stack-xs">

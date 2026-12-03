@@ -17,6 +17,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getDocumentProfile,
+  resolveDocumentRoles,
+} from '../../config/documentProfiles.ts';
+import {
   countWords,
   formatNarrativeCitation,
   formatParentheticalCitation,
@@ -41,7 +45,6 @@ import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { ResearchPanel } from '../ResearchPanel.tsx';
 import { AnchoredPopover } from '../ui/AnchoredPopover.tsx';
 import { ModalDialog } from '../ui/ModalDialog.tsx';
-import { GROUP_META } from './stageMeta.ts';
 
 interface ComposeStageProps {
   project: EssayProject;
@@ -101,6 +104,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 
   const docSpec =
     DOCUMENT_TYPE_META[project.meta.documentType ?? 'ensayo'] ?? DOCUMENT_TYPE_META.ensayo;
+  const docProfile = getDocumentProfile(project.meta.documentType);
+  const docRoles = resolveDocumentRoles(project.meta.documentType, project.advisorGuidelines);
 
   useEffect(() => {
     if (focusedBlockId) setActiveBlockKey(focusedBlockId);
@@ -385,6 +390,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
       {!focusWriteMode && (
         <ResearchPanel
           layout="drawer"
+          documentType={project.meta.documentType}
+          advisorGuidelines={project.advisorGuidelines}
           sources={project.sources}
           cards={project.cards}
           usedSourceIds={diagnostics.usedSourceIds}
@@ -548,9 +555,9 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               textareaRefs.current.intro = el;
             }}
             className="prose-editor"
-            aria-label="Redacción del Inicio (Introducción)"
+            aria-label={`Redacción de ${docSpec.introLabel}`}
             rows={5}
-            placeholder="Redacta aquí el inicio presentando tu pregunta guía (escribe @ para citar rápido)…"
+            placeholder={docProfile.stage6.introPlaceholder}
             value={project.intro.content}
             onFocus={() => setActiveBlockKey('intro')}
             onSelect={(e) => {
@@ -571,7 +578,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           const linked = facet.linkedCardIds
             .map((id) => cardMap.get(id))
             .filter((c): c is StudioCard => Boolean(c));
-          const groupInfo = GROUP_META.find((g) => g.kind === facet.kind) ?? GROUP_META[0];
+          const roleInfo = docRoles[facet.kind] ?? docRoles.juicio_propio;
           const isInserted = recentlyInsertedBlockId === facet.id;
 
           return (
@@ -597,7 +604,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             >
               <div className="row-between wrap-row">
                 <span className="part-badge dev mono-num">
-                  P{idx + 1}: {groupInfo.label}
+                  P{idx + 1}: {roleInfo.label}
                 </span>
                 <div className="row-end wrap-row">
                   <span className="muted-xs mono-num">{countWords(facet.content)} pal.</span>
@@ -646,9 +653,9 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                   textareaRefs.current[facet.id] = el;
                 }}
                 className="prose-editor"
-                aria-label={`Redacción del párrafo ${idx + 1}: ${facet.title}`}
+                aria-label={`Redacción del apartado ${idx + 1}: ${facet.title}`}
                 rows={5}
-                placeholder="Desarrolla tu idea aquí o arrastra una ficha desde la izquierda (escribe @ para citar)…"
+                placeholder={docProfile.stage6.facetPlaceholder}
                 value={facet.content}
                 onSelect={(e) => {
                   const start = e.currentTarget.selectionStart;
@@ -715,7 +722,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             className="action-outline sm"
             onClick={() => onAddFacet('juicio_propio')}
           >
-            <Plus size={14} strokeWidth={1.6} aria-hidden="true" /> Añadir párrafo de desarrollo
+            <Plus size={14} strokeWidth={1.6} aria-hidden="true" /> {docProfile.stage6.addBlockBtnLabel}
           </button>
         </div>
 
@@ -738,7 +745,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
             className="prose-editor"
             aria-label={`Redacción de ${docSpec.conclusionLabel}`}
             rows={5}
-            placeholder="Sintetiza tu recorrido, afirma tu postura y deja una pregunta abierta al lector…"
+            placeholder={docProfile.stage6.conclusionPlaceholder}
             value={project.conclusion.content}
             onFocus={() => setActiveBlockKey('conclusion')}
             onSelect={(e) => {

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  DOCUMENT_PROFILES,
+  getDocumentProfile,
+  getDocumentRoleList,
+  resolveDocumentRoles,
+} from '../src/config/documentProfiles.ts';
+import {
   buildFacetsForDocumentType,
   canAccessDocumentType,
   canUploadRubricFile,
@@ -16,6 +22,7 @@ import {
   DEMO_MODE,
   resolveLicensePermissions,
 } from '../src/config/planConfig.ts';
+import { evaluateEssayDiagnostics } from '../src/core/diagnostics.ts';
 import { buildApa7DocxBytes, buildApa7DocxFromEssai } from '../src/core/docxBuilder.ts';
 import {
   buildEssaiRenderModel,
@@ -314,4 +321,91 @@ test('documentTypes: mapea secciones sugeridas, facetas iniciales, etiquetas de 
   assert.equal(roundtrip.meta.documentType, 'documento_formato');
   assert.equal(roundtrip.rubricFile?.sourceFileName, 'rubrica-personalizada.txt');
   assert.equal(roundtrip.rubricFile?.fileType, 'txt');
+});
+
+function collectStrings(value: unknown, out: string[] = []): string[] {
+  if (typeof value === 'string') {
+    out.push(value);
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectStrings(item, out);
+  } else if (value !== null && typeof value === 'object') {
+    for (const val of Object.values(value)) collectStrings(val, out);
+  }
+  return out;
+}
+
+test('documentProfiles: los 5 docType tienen perfiles completos y cero fugas de "ensayo" fuera de ensayo', () => {
+  const allKinds: PrimaryDocumentKind[] = [
+    'ensayo',
+    'tesis',
+    'tesina',
+    'reporte_apa7',
+    'documento_formato',
+  ];
+
+  for (const kind of allKinds) {
+    const profile = DOCUMENT_PROFILES[kind];
+    assert.ok(profile, `Falta perfil para ${kind}`);
+    assert.ok(profile.label.trim().length > 0);
+    assert.ok(profile.untitledLabel.trim().length > 0);
+
+    for (const stage of [1, 2, 3, 4, 5, 6, 7] as const) {
+      assert.ok(profile.stepperLabels[stage].trim().length > 0);
+      const hdr = profile.stageHeaders[stage];
+      assert.ok(hdr.stageName.trim().length > 0);
+      assert.ok(hdr.title.trim().length > 0);
+      assert.ok(hdr.subtitle.trim().length > 0);
+      assert.ok(hdr.why.trim().length > 0);
+    }
+
+    const strings = collectStrings(profile);
+    for (const str of strings) {
+      assert.ok(str.trim().length > 0, `String vacío detectado en perfil ${kind}`);
+      if (kind !== 'ensayo') {
+        assert.equal(
+          /\bensayos?\b/i.test(str),
+          false,
+          `Fuga de "ensayo" en perfil ${kind}: "${str}"`
+        );
+      }
+    }
+  }
+
+  // Verificar roles específicos por docType
+  const repRoles = resolveDocumentRoles('reporte_apa7');
+  assert.equal(repRoles.juicio_propio.label, 'Objetivo / Alcance');
+  assert.equal(repRoles.ejemplo_ilustrativo.label, 'Actividad / Procedimiento');
+  assert.equal(repRoles.confrontacion_autores.label, 'Evidencia / Resultado');
+  assert.equal(repRoles.digresion_reflexiva.label, 'Referencia técnica');
+
+  const tesisRoles = resolveDocumentRoles('tesis');
+  assert.equal(tesisRoles.confrontacion_autores.label, 'Marco teórico');
+  assert.equal(tesisRoles.ejemplo_ilustrativo.label, 'Metodología');
+  assert.equal(tesisRoles.digresion_reflexiva.label, 'Hallazgo / Dato');
+  assert.equal(tesisRoles.juicio_propio.label, 'Discusión / Cita');
+
+  // Roles dinámicos en documento_formato con advisorGuidelines
+  const customRoles = getDocumentRoleList('documento_formato', {
+    rawInstructions: 'Incluir Diagnóstico situacional y Propuesta de intervención.',
+    wordCountTarget: 1500,
+    requiredSections: ['Introducción', 'Diagnóstico situacional', 'Propuesta de intervención', 'Conclusiones'],
+    tone: 'Formal',
+    citationRules: 'APA 7',
+    keyConstraints: [],
+    updatedAt: '2026-12-03T00:00:00.000Z',
+  });
+  assert.ok(customRoles.some((r) => r.label === 'Diagnóstico situacional'));
+  assert.ok(customRoles.some((r) => r.label === 'Propuesta de intervención'));
+
+  // Diagnósticos de Tesis no deben contener la palabra "ensayo"
+  const blankTesis = createBlankProject(undefined, 'argumentativo', '', '', 'tesis');
+  const diag = evaluateEssayDiagnostics(blankTesis);
+  for (const item of diag.items) {
+    assert.equal(
+      /\bensayos?\b/i.test(`${item.title} ${item.message}`),
+      false,
+      `Fuga de "ensayo" en diagnóstico de tesis: ${item.title} - ${item.message}`
+    );
+  }
+  assert.equal(getDocumentProfile('reporte_apa7').untitledLabel, 'Reporte APA 7 sin título');
 });

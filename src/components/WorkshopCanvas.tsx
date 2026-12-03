@@ -9,6 +9,10 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import {
+  getDocumentProfile,
+  resolveDocumentRoles,
+} from '../config/documentProfiles.ts';
+import {
   buildFacetsForDocumentType,
   canAccessDocumentType,
   canUploadRubricFile,
@@ -32,7 +36,6 @@ import { ResearchPanel } from './ResearchPanel.tsx';
 import { ComposeStage } from './stages/ComposeStage.tsx';
 import { PrewritingStages } from './stages/PrewritingStages.tsx';
 import { ReviewStage } from './stages/ReviewStage.tsx';
-import { GROUP_META, STAGE_HEADERS } from './stages/stageMeta.ts';
 
 interface WorkshopCanvasProps {
   stage: StageId;
@@ -85,9 +88,11 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   const [paywallModal, setPaywallModal] = useState<{ title: string; description: string } | null>(
     null
   );
-  const header = STAGE_HEADERS[stage];
   const docKind: DocumentKind = project.meta.documentType ?? 'ensayo';
   const docSpec = getDocumentTypeSpec(docKind);
+  const docProfile = getDocumentProfile(docKind);
+  const docRoles = resolveDocumentRoles(docKind, project.advisorGuidelines);
+  const header = docProfile.stageHeaders[stage];
   const canUploadRubric = canUploadRubricFile(license);
   const docSelectOptions = PRIMARY_DOCUMENT_TYPES.some((item) => item.id === docKind)
     ? PRIMARY_DOCUMENT_TYPES
@@ -110,7 +115,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
 
   const addFacet = (kind: FacetKind = 'juicio_propio') => {
     const id = `facet-${Date.now()}`;
-    const label = GROUP_META.find((g) => g.kind === kind)?.label ?? 'Nueva idea';
+    const label = docRoles[kind]?.label ?? 'Nuevo apartado';
     onChangeProject((prev) => ({
       ...prev,
       facets: [
@@ -354,6 +359,8 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
         <section className="stack-lg">
           <ResearchPanel
             layout="stage"
+            documentType={docKind}
+            advisorGuidelines={project.advisorGuidelines}
             sources={project.sources}
             cards={project.cards}
             usedSourceIds={diagnostics.usedSourceIds}

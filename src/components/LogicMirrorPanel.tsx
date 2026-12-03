@@ -10,6 +10,11 @@ import {
   Plus,
   Workflow,
 } from 'lucide-react';
+import {
+  getDocumentProfile,
+  getDocumentRoleList,
+  resolveDocumentRoles,
+} from '../config/documentProfiles.ts';
 import { getDocumentTypeSpec } from '../config/documentTypes.ts';
 import { countWords, formatShortSourceBadge } from '../core/apa.ts';
 import type { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types.ts';
@@ -30,33 +35,26 @@ interface LogicMirrorPanelProps {
   isReadOnly?: boolean;
 }
 
-const KIND_THEME: Record<
-  FacetKind,
-  { colorVar: string; softVar: string; tagClass: string; label: string }
-> = {
+const KIND_STYLE: Record<FacetKind, { colorVar: string; softVar: string; tagClass: string }> = {
   juicio_propio: {
     colorVar: 'var(--node-opinion)',
     softVar: 'var(--node-opinion-soft)',
     tagClass: 'tag-opinion',
-    label: 'Opinión',
   },
   ejemplo_ilustrativo: {
     colorVar: 'var(--node-example)',
     softVar: 'var(--node-example-soft)',
     tagClass: 'tag-example',
-    label: 'Ejemplo',
   },
   confrontacion_autores: {
     colorVar: 'var(--node-source)',
     softVar: 'var(--node-source-soft)',
     tagClass: 'tag-source',
-    label: 'Lectura',
   },
   digresion_reflexiva: {
     colorVar: 'var(--node-curiosity)',
     softVar: 'var(--node-curiosity-soft)',
     tagClass: 'tag-curiosity',
-    label: 'Curiosidad',
   },
 };
 
@@ -81,6 +79,9 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
 }) => {
   const [mapMode, setMapMode] = useState<'burbujas' | 'orden' | 'auditor'>('burbujas');
   const docSpec = getDocumentTypeSpec(project.meta.documentType);
+  const docProfile = getDocumentProfile(project.meta.documentType);
+  const docRoles = resolveDocumentRoles(project.meta.documentType, project.advisorGuidelines);
+  const roleList = getDocumentRoleList(project.meta.documentType, project.advisorGuidelines);
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
   const cardMap = new Map(project.cards.map((c) => [c.id, c]));
 
@@ -138,13 +139,13 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
   return (
     <aside
       className={layout === 'stage' ? 'surface-well stack-md' : 'side-drawer is-mirror'}
-      aria-label="Espejo lógico del ensayo"
+      aria-label={`Espejo lógico de ${docProfile.label}`}
     >
       <div className="row-between wrap-row">
         <h2 className="section-heading">
           {layout === 'sidebar' && mapMode === 'orden'
-            ? `Índice · ${docSpec.label}`
-            : `Mapa · ${docSpec.label}`}
+            ? docProfile.stage4.indexTitle
+            : docProfile.stage4.mapTitle}
         </h2>
         {layout === 'sidebar' && (
           <div className="seg-group" role="tablist" aria-label="Modo de visualización del mapa">
@@ -192,8 +193,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
         bubbleItems.length === 0 ? (
           <EmptyState
             icon={<Compass size={20} strokeWidth={1.5} />}
-            title="Tu mapa está esperando ideas"
-            description="Guarda fichas en la Etapa II o agrega una nota rápida a la izquierda para ver cómo orbitan alrededor de tu pregunta."
+            title="Tu mapa está esperando fichas"
+            description={docProfile.stage4.mapEmptyDesc}
             actionLabel="Ir a Fuentes"
             onAction={() => onJumpToStage(2)}
           />
@@ -221,7 +222,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                 const nx = cx + radius * cosA;
                 const ny = cy + radius * sinA;
                 const nodeR = Math.min(20, Math.max(15, 14 + Math.sqrt(item.words) * 0.55));
-                const theme = KIND_THEME[item.kind];
+                const theme = KIND_STYLE[item.kind];
+                const roleLabel = docRoles[item.kind]?.shortLabel ?? 'Apartado';
                 const isFocused = focusedBlockId === item.id;
                 const canJump = layout === 'sidebar';
 
@@ -231,7 +233,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                     className="svg-node"
                     role={canJump ? 'button' : undefined}
                     tabIndex={canJump ? 0 : undefined}
-                    aria-label={`${i + 1}. ${item.title} (${theme.label})`}
+                    aria-label={`${i + 1}. ${item.title} (${roleLabel})`}
                     onClick={() => canJump && onJumpToStage(6, item.id)}
                     onKeyDown={(e) => canJump && activateOnKey(e, () => onJumpToStage(6, item.id))}
                   >
@@ -309,7 +311,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
 
             <ul className="map-node-index" aria-label="Índice completo de ideas del mapa">
               {bubbleItems.map((item, i) => {
-                const theme = KIND_THEME[item.kind];
+                const theme = KIND_STYLE[item.kind];
+                const roleLabel = docRoles[item.kind]?.shortLabel ?? 'Apartado';
                 const isFocused = focusedBlockId === item.id;
                 const canJump = layout === 'sidebar';
                 return (
@@ -329,7 +332,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                       <span className="map-node-text">
                         <span className="map-node-title">{item.title || 'Sin título'}</span>
                         <span className="map-node-meta">
-                          {theme.label}
+                          {roleLabel}
                           {item.badge ? ` · ${item.badge}` : ''}
                         </span>
                       </span>
@@ -339,19 +342,23 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
               })}
             </ul>
 
-            <div className="map-legend" aria-label="Leyenda de tipos de idea">
-              <span className="legend-item">
-                <span className="legend-swatch opinion" aria-hidden="true" /> Opinión
-              </span>
-              <span className="legend-item">
-                <span className="legend-swatch example" aria-hidden="true" /> Ejemplo
-              </span>
-              <span className="legend-item">
-                <span className="legend-swatch source" aria-hidden="true" /> Lectura
-              </span>
-              <span className="legend-item">
-                <span className="legend-swatch curiosity" aria-hidden="true" /> Curiosidad
-              </span>
+            <div className="map-legend" aria-label={`Leyenda de roles de ${docProfile.label}`}>
+              {roleList.map((role) => {
+                const swatchClass =
+                  role.kind === 'juicio_propio'
+                    ? 'opinion'
+                    : role.kind === 'ejemplo_ilustrativo'
+                      ? 'example'
+                      : role.kind === 'confrontacion_autores'
+                        ? 'source'
+                        : 'curiosity';
+                return (
+                  <span key={role.kind} className="legend-item">
+                    <span className={`legend-swatch ${swatchClass}`} aria-hidden="true" />{' '}
+                    {role.shortLabel}
+                  </span>
+                );
+              })}
             </div>
           </div>
         )
@@ -363,7 +370,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           </div>
           <div className="flow-stem" aria-hidden="true" />
           {project.facets.map((f, i) => {
-            const th = KIND_THEME[f.kind];
+            const th = KIND_STYLE[f.kind];
+            const roleLabel = docRoles[f.kind]?.shortLabel ?? 'Apartado';
             return (
               <div
                 key={f.id}
@@ -375,7 +383,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
                   onClick={() => onJumpToStage(6, f.id)}
                 >
                   <div className="row-between">
-                    <span className={`role-tag ${th.tagClass}`}>{th.label}</span>
+                    <span className={`role-tag ${th.tagClass}`}>{roleLabel}</span>
                     <span className="muted-xs mono-num">{countWords(f.content)} pal.</span>
                   </div>
                   <span className="flow-jump-title">
@@ -455,7 +463,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
       </div>
 
       <div className="stack-xs">
-        <span className="meta-label">Observaciones del guía</span>
+        <span className="meta-label">{docProfile.stage4.guideObsTitle}</span>
         {diagnostics.items.slice(0, 3).map((item) => (
           <button
             key={item.id}

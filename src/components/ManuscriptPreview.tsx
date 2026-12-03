@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, FileDown, FileText, Printer, UserPen } from 'lucide-react';
+import { getDocumentProfile } from '../config/documentProfiles.ts';
 import { buildEssaiRenderModel, serializeEssaiDocument } from '../core/essaiFormat.ts';
 import {
   exportProjectEssai,
@@ -35,6 +36,8 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const stackRef = useRef<HTMLElement | null>(null);
   const bodyContentRef = useRef<HTMLDivElement | null>(null);
+
+  const docProfile = getDocumentProfile(project.meta.documentType);
 
   // Única fuente de verdad: el archivo .essai y su modelo de maquetación compartido con PDF y .docx
   const model = useMemo(
@@ -112,7 +115,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             className="action-outline sm"
             onClick={() => {
               exportProjectToMarkdown(project);
-              onNotify('Ensayo descargado en Markdown (.md).');
+              onNotify(docProfile.stage7.exportMdSuccess);
             }}
           >
             <FileText size={14} strokeWidth={1.5} aria-hidden="true" /> .md
@@ -141,7 +144,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               setExportingDocx(true);
               try {
                 await exportProjectToDocxApa7(project);
-                onNotify('Documento Word APA 7 (.docx) generado desde .essai.');
+                onNotify(docProfile.stage7.exportDocxSuccess);
               } catch {
                 onNotify('No pudimos generar el archivo .docx en este momento.', { tone: 'error' });
               } finally {

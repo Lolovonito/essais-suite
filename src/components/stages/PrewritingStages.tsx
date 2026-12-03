@@ -11,6 +11,10 @@ import {
   Wand2,
 } from 'lucide-react';
 import {
+  getDocumentProfile,
+  getDocumentRoleList,
+} from '../../config/documentProfiles.ts';
+import {
   buildFacetsForDocumentType,
   buildSectionBlueprintsForDocType,
   getDocumentTypeSpec,
@@ -31,7 +35,6 @@ import { DiagramTableStudio } from '../DiagramTableStudio.tsx';
 import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { RubricDropzone } from '../RubricDropzone.tsx';
 import { EmptyState } from '../ui/StateViews.tsx';
-import { GROUP_META, STARTER_TOPICS } from './stageMeta.ts';
 
 interface PrewritingStagesProps {
   stage: 1 | 3 | 4 | 5;
@@ -88,6 +91,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
   const docKind: DocumentKind = project.meta.documentType ?? 'ensayo';
   const docSpec = getDocumentTypeSpec(docKind);
+  const docProfile = getDocumentProfile(docKind);
+  const roleList = getDocumentRoleList(docKind, project.advisorGuidelines);
 
   useEffect(() => {
     setRubricInput(
@@ -263,7 +268,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
         <div className="stack-xs">
           <span className="meta-label">Sugerencias de partida (haz clic para probar una):</span>
           <div className="chip-row">
-            {STARTER_TOPICS.map((st) => (
+            {docProfile.stage1.starterTopics.map((st) => (
               <button
                 key={st.topic}
                 type="button"
@@ -287,11 +292,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="two-col-spacious">
           <label className="clean-field">
-            <span className="field-label">1. Tema general de interés</span>
+            <span className="field-label">{docProfile.stage1.topicLabel}</span>
             <input
               className="app-input"
               type="text"
-              placeholder="Ej. Los videojuegos, el uso del celular, el agua en tu ciudad…"
+              placeholder={docProfile.stage1.topicPlaceholder}
               value={project.etapa1.generalTopic}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -304,12 +309,12 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           </label>
 
           <label className="clean-field highlight">
-            <span className="field-label">2. {docSpec.problemLabel} (obligatorio)</span>
+            <span className="field-label">2. {docProfile.stage1.problemLabel} (obligatorio)</span>
             <input
               className="app-input"
               type="text"
               aria-required="true"
-              placeholder="Ej. ¿Los videojuegos nos aíslan o nos ayudan a convivir?"
+              placeholder={docProfile.stage1.problemPlaceholder}
               value={project.etapa1.initialProblem}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -318,16 +323,16 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 }))
               }
             />
-            <span className="field-helper">Formúlala de modo que admita distintos argumentos.</span>
+            <span className="field-helper">{docProfile.stage1.problemHelper}</span>
           </label>
         </div>
 
         <label className="clean-field">
-          <span className="field-label">3. ¿Por qué elegiste esta pregunta?</span>
+          <span className="field-label">{docProfile.stage1.motivationLabel}</span>
           <textarea
             className="app-textarea"
             rows={3}
-            placeholder="Anota en dos o tres líneas por qué este tema te genera curiosidad o debate…"
+            placeholder={docProfile.stage1.motivationPlaceholder}
             value={project.etapa1.whyItMatters}
             onChange={(e) =>
               onChangeProject((p) => ({
@@ -401,7 +406,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                   <textarea
                     className="app-textarea"
                     rows={4}
-                    placeholder="Ej. Entregar un ensayo crítico de 1200 palabras con introducción, desarrollo, contraargumento, conclusión y al menos 4 fuentes en APA 7…"
+                    placeholder={docProfile.stage1.rubricPlaceholder}
                     value={rubricInput}
                     onChange={(e) => setRubricInput(e.target.value)}
                   />
@@ -494,10 +499,10 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           <section className="surface-well stack-xs" aria-label="Punto de partida">
             <h2 className="section-heading">Punto de partida (Etapa I)</h2>
             <p className="item-entry-title">
-              {project.etapa1.initialProblem || 'Aún sin pregunta inicial'}
+              {project.etapa1.initialProblem || docProfile.stage3.missingInitialLabel}
             </p>
             <p className="muted-sm">
-              {project.etapa1.whyItMatters || 'Puedes volver a la Etapa I si quieres anotar tu motivación.'}
+              {project.etapa1.whyItMatters || 'Puedes volver a la Etapa I si quieres precisar el alcance inicial.'}
             </p>
           </section>
 
@@ -524,11 +529,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="surface-sheet stack-md">
           <label className="clean-field">
-            <span className="field-label">1. ¿Qué cambió o se precisó después de consultar tus fuentes?</span>
+            <span className="field-label">{docProfile.stage3.reflectionLabel}</span>
             <textarea
               className="app-textarea"
               rows={2}
-              placeholder="Ej. Al revisar estudios reales descubrí que importa tanto el tipo de juego como las horas dedicadas…"
+              placeholder={docProfile.stage3.reflectionPlaceholder}
               value={project.etapa3.reflectionAfterResearch}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -542,12 +547,12 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
           <div className="two-col-spacious">
             <label className="clean-field highlight">
-              <span className="field-label">2. {docSpec.problemLabel} definitiva (obligatorio)</span>
+              <span className="field-label">2. {docProfile.stage3.refinedProblemLabel} (obligatorio)</span>
               <textarea
                 className="app-textarea"
                 rows={2}
                 aria-required="true"
-                placeholder="Escribe aquí la versión refinada de tu pregunta…"
+                placeholder={docProfile.stage3.refinedProblemPlaceholder}
                 value={project.etapa3.refinedProblem}
                 onChange={(e) =>
                   onChangeProject((p) => ({
@@ -560,12 +565,12 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             </label>
 
             <label className="clean-field highlight">
-              <span className="field-label">3. {docSpec.postureLabel} (obligatorio)</span>
+              <span className="field-label">3. {docProfile.stage3.postureLabel} (obligatorio)</span>
               <textarea
                 className="app-textarea"
                 rows={2}
                 aria-required="true"
-                placeholder="Resume en una frase clara qué defiendes o propones…"
+                placeholder={docProfile.stage3.posturePlaceholder}
                 value={project.etapa3.personalPosture}
                 onChange={(e) =>
                   onChangeProject((p) => ({
@@ -588,20 +593,18 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
         <div className="stage4-grid">
         <div className="surface-well stack-md">
           <div className="stack-xs">
-            <h2 className="section-heading">¿Qué papel cumple cada idea en tu argumento?</h2>
-            <p className="muted-sm">
-              Cambia el rol de cada ficha y observa cómo se reorganiza el mapa en tiempo real.
-            </p>
+            <h2 className="section-heading">{docProfile.stage4.heading}</h2>
+            <p className="muted-sm">{docProfile.stage4.subtitle}</p>
           </div>
 
           <form className="quick-idea-bar" onSubmit={addQuickIdeaCard}>
             <select
               className="app-select"
-              aria-label="Rol de la nueva idea"
+              aria-label="Rol de la nueva ficha"
               value={quickIdeaGroup}
               onChange={(e) => setQuickIdeaGroup(e.target.value as FacetKind)}
             >
-              {GROUP_META.map((g) => (
+              {roleList.map((g) => (
                 <option key={g.kind} value={g.kind}>
                   {g.label}
                 </option>
@@ -610,8 +613,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             <input
               className="app-input"
               type="text"
-              aria-label="Anota una idea, argumento o ejemplo concreto"
-              placeholder="Anota otra idea, argumento o ejemplo concreto…"
+              aria-label={docProfile.stage4.quickIdeaPlaceholder}
+              placeholder={docProfile.stage4.quickIdeaPlaceholder}
               value={quickIdeaText}
               onChange={(e) => setQuickIdeaText(e.target.value)}
             />
@@ -645,7 +648,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                   </div>
                   <p className="item-entry-body">{card.content}</p>
                   <div className="chip-row" role="group" aria-label="Rol de esta ficha">
-                    {GROUP_META.map((g) => (
+                    {roleList.map((g) => (
                       <button
                         key={g.kind}
                         type="button"
@@ -698,7 +701,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
     <>
       <section className="surface-well stack-md" aria-label="Orden de exposición">
         <div className="row-between wrap-row">
-          <h2 className="section-heading">1. Orden de exposición</h2>
+          <h2 className="section-heading">{docProfile.stage5.orderHeading}</h2>
           <label className="toggle-pill">
             <input
               type="checkbox"
@@ -714,7 +717,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           </label>
         </div>
 
-        <div className="two-col-spacious" role="radiogroup" aria-label="Orden lógico del ensayo">
+        <div className="two-col-spacious" role="radiogroup" aria-label={`Orden lógico de ${docProfile.label}`}>
           <button
             type="button"
             role="radio"
@@ -725,9 +728,9 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             }
           >
             <div>
-              <span className="choice-option-title">Directo al punto (deductivo)</span>
+              <span className="choice-option-title">{docProfile.stage5.logicOptions.deductivo.title}</span>
               <span className="choice-option-desc">
-                Presentas tu postura desde el Inicio y luego la desarrollas con razones y ejemplos.
+                {docProfile.stage5.logicOptions.deductivo.desc}
               </span>
             </div>
           </button>
@@ -742,9 +745,9 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
             }
           >
             <div>
-              <span className="choice-option-title">Como detective (inductivo)</span>
+              <span className="choice-option-title">{docProfile.stage5.logicOptions.inductivo.title}</span>
               <span className="choice-option-desc">
-                Recorres casos, ejemplos y lecturas paso a paso para revelar tu conclusión al final.
+                {docProfile.stage5.logicOptions.inductivo.desc}
               </span>
             </div>
           </button>
@@ -810,7 +813,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           <input
             className="app-input"
             type="text"
-            placeholder="Escribe un título conciso que invite a leer…"
+            placeholder={docProfile.stage5.titlePlaceholder}
             value={project.meta.title}
             onChange={(e) =>
               onChangeProject((p) => ({ ...p, meta: { ...p.meta, title: e.target.value } }))
@@ -820,11 +823,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
         </label>
 
         <label className="clean-field">
-          <span className="field-label">Plan de {docSpec.introLabel}</span>
+          <span className="field-label">{docProfile.stage5.introPlanLabel}</span>
           <input
             className="app-input"
             type="text"
-            placeholder="Ej. Presentar el problema, delimitar el alcance y formular el eje conductor…"
+            placeholder={docProfile.stage5.introPlanPlaceholder}
             value={project.intro.planHook}
             onChange={(e) =>
               onChangeProject((p) => ({ ...p, intro: { ...p.intro, planHook: e.target.value } }))
@@ -835,29 +838,18 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="stack-sm">
           <div className="row-between wrap-row">
-            <span className="meta-label">Secuencia de apartados ({docSpec.bodyLabel})</span>
+            <span className="meta-label">{docProfile.stage5.sequenceLabel}</span>
             <div className="row-end wrap-row">
-              <button
-                type="button"
-                className="action-outline sm"
-                onClick={() => onAddFacet('juicio_propio')}
-              >
-                <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Opinión
-              </button>
-              <button
-                type="button"
-                className="action-outline sm"
-                onClick={() => onAddFacet('ejemplo_ilustrativo')}
-              >
-                <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Ejemplo
-              </button>
-              <button
-                type="button"
-                className="action-outline sm"
-                onClick={() => onAddFacet('confrontacion_autores')}
-              >
-                <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Lectura
-              </button>
+              {roleList.slice(0, 3).map((role) => (
+                <button
+                  key={role.kind}
+                  type="button"
+                  className="action-outline sm"
+                  onClick={() => onAddFacet(role.kind)}
+                >
+                  <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> {role.shortLabel}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -870,8 +862,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 <input
                   type="text"
                   className="app-input outline-title-input"
-                  aria-label={`Idea principal del párrafo ${idx + 1}`}
-                  placeholder="Idea principal de este párrafo…"
+                  aria-label={`Título del apartado ${idx + 1}`}
+                  placeholder={docProfile.stage5.facetTitlePlaceholder}
                   value={f.title}
                   onChange={(e) =>
                     onChangeProject((p) => ({
@@ -885,8 +877,8 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 <input
                   type="text"
                   className="app-input"
-                  aria-label={`Nota de respaldo del párrafo ${idx + 1}`}
-                  placeholder="Nota breve: ¿qué ejemplo o lectura respalda esta idea?"
+                  aria-label={`Nota de respaldo del apartado ${idx + 1}`}
+                  placeholder={docProfile.stage5.facetNotePlaceholder}
                   value={f.planNote}
                   onChange={(e) =>
                     onChangeProject((p) => ({
@@ -900,7 +892,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
               </div>
               <select
                 className="app-select"
-                aria-label={`Rol del párrafo ${idx + 1}`}
+                aria-label={`Rol del apartado ${idx + 1}`}
                 value={f.kind}
                 onChange={(e) =>
                   onChangeProject((p) => ({
@@ -911,7 +903,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                   }))
                 }
               >
-                {GROUP_META.map((g) => (
+                {roleList.map((g) => (
                   <option key={g.kind} value={g.kind}>
                     {g.label}
                   </option>
@@ -956,11 +948,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
         <div className="two-col-spacious">
           <label className="clean-field">
-            <span className="field-label">Plan de {docSpec.conclusionLabel}</span>
+            <span className="field-label">{docProfile.stage5.conclusionPlanLabel}</span>
             <input
               className="app-input"
               type="text"
-              placeholder="¿Con qué síntesis quieres que se quede el lector?"
+              placeholder={docProfile.stage5.conclusionPlanPlaceholder}
               value={project.conclusion.planSynthesis}
               onChange={(e) =>
                 onChangeProject((p) => ({
@@ -973,11 +965,11 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           </label>
 
           <label className="clean-field">
-            <span className="field-label">Pregunta abierta final para el lector</span>
+            <span className="field-label">{docProfile.stage5.readerQuestionLabel}</span>
             <input
               className="app-input"
               type="text"
-              placeholder="Ej. ¿Qué pasaría si probáramos…?"
+              placeholder={docProfile.stage5.readerQuestionPlaceholder}
               value={project.conclusion.readerQuestion}
               onChange={(e) =>
                 onChangeProject((p) => ({

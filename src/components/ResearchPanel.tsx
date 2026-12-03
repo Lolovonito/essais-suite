@@ -25,12 +25,22 @@ import {
   setConfiguredReaderProxyUrl,
 } from '../services/reader/hybridFetcher.ts';
 import { classifyQuery } from '../services/search/searchEngine.ts';
+import { getDocumentProfile, resolveDocumentRoles } from '../config/documentProfiles.ts';
 import { formatShortSourceBadge } from '../core/apa.ts';
-import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
+import type {
+  AcademicSource,
+  AdvisorGuidelines,
+  DocumentKind,
+  FacetKind,
+  SourceStance,
+  StudioCard,
+} from '../core/types.ts';
 import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
 
 interface ResearchPanelProps {
   layout: 'stage' | 'drawer';
+  documentType?: DocumentKind;
+  advisorGuidelines?: AdvisorGuidelines;
   sources: AcademicSource[];
   cards: StudioCard[];
   usedSourceIds: string[];
@@ -46,6 +56,8 @@ interface ResearchPanelProps {
 
 export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   layout,
+  documentType = 'ensayo',
+  advisorGuidelines,
   sources,
   cards,
   usedSourceIds,
@@ -58,6 +70,8 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   onInsertCardIntoActive,
   onDeleteCard,
 }) => {
+  const docProfile = getDocumentProfile(documentType);
+  const docRoles = resolveDocumentRoles(documentType, advisorGuidelines);
   const [drawerTab, setDrawerTab] = useState<'fichas' | 'fuentes'>('fichas');
   const [sourceMode, setSourceMode] = useState<'indirecta' | 'directa'>('indirecta');
   const [catalogMode, setCatalogMode] = useState<CatalogMode>('academico');
@@ -363,7 +377,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               className={sourceMode === 'directa' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setSourceMode('directa')}
             >
-              <Feather size={14} strokeWidth={1.5} aria-hidden="true" /> Experiencias directas
+              <Feather size={14} strokeWidth={1.5} aria-hidden="true" /> {docProfile.stage2.directTabLabel}
             </button>
           </div>
 
@@ -740,35 +754,34 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
             <form className="stack-md" onSubmit={handleAddDirectCard}>
               <div className="editorial-note tone-success">
                 <Feather size={16} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
-                <span>
-                  <strong>Fuentes directas:</strong> testimonios, entrevistas, experiencias propias o ejemplos reales que observaste.
-                </span>
+                <span>{docProfile.stage2.directBannerText}</span>
               </div>
 
               <div className="two-col-tight">
                 <label className="clean-field">
-                  <span className="field-label">Tipo de fuente directa</span>
+                  <span className="field-label">Tipo de registro directo</span>
                   <select
                     className="app-select"
                     value={directKind}
                     onChange={(e) => setDirectKind(e.target.value as 'ejemplo' | 'vivencia' | 'intuicion')}
                   >
-                    <option value="ejemplo">Ejemplo de la vida real</option>
-                    <option value="vivencia">Testimonio, entrevista o vivencia</option>
-                    <option value="intuicion">Obra, libro o juego observado</option>
+                    <option value="ejemplo">{docRoles.ejemplo_ilustrativo.label}</option>
+                    <option value="vivencia">Testimonio, entrevista o dato de campo</option>
+                    <option value="intuicion">Documento, sistema o caso observado</option>
                   </select>
                 </label>
 
                 <label className="clean-field">
-                  <span className="field-label">¿Dónde te servirá mejor?</span>
+                  <span className="field-label">¿En qué rol te servirá?</span>
                   <select
                     className="app-select"
                     value={directGroup}
                     onChange={(e) => setDirectGroup(e.target.value as FacetKind)}
                   >
-                    <option value="ejemplo_ilustrativo">Como ejemplo claro</option>
-                    <option value="juicio_propio">Para apoyar mi postura</option>
-                    <option value="digresion_reflexiva">Como dato curioso</option>
+                    <option value="ejemplo_ilustrativo">{docRoles.ejemplo_ilustrativo.label}</option>
+                    <option value="juicio_propio">{docRoles.juicio_propio.label}</option>
+                    <option value="confrontacion_autores">{docRoles.confrontacion_autores.label}</option>
+                    <option value="digresion_reflexiva">{docRoles.digresion_reflexiva.label}</option>
                   </select>
                 </label>
               </div>
@@ -778,7 +791,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 <input
                   className="app-input"
                   type="text"
-                  placeholder="Ej. Entrevista a mi maestra o la historia con mi amigo…"
+                  placeholder={docProfile.stage2.directTitlePlaceholder}
                   value={directTitle}
                   onChange={(e) => setDirectTitle(e.target.value)}
                 />
@@ -786,13 +799,13 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               </label>
 
               <label className="clean-field">
-                <span className="field-label">Cuéntalo con claridad (obligatorio)</span>
+                <span className="field-label">Descripción (obligatorio)</span>
                 <textarea
                   className="app-textarea"
                   rows={4}
                   required
                   aria-required="true"
-                  placeholder="Describe lo que observaste, viviste o te contaron…"
+                  placeholder={docProfile.stage2.directContentPlaceholder}
                   value={directContent}
                   onChange={(e) => setDirectContent(e.target.value)}
                 />
@@ -832,10 +845,10 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
               title={cards.length === 0 ? 'Aún no tienes fichas' : 'Sin coincidencias'}
               description={
                 cards.length === 0
-                  ? 'Abre una lectura a la izquierda o registra un ejemplo real para empezar tu fichero.'
+                  ? docProfile.stage2.directEmptyDesc
                   : 'Ninguna ficha coincide con tu búsqueda actual.'
               }
-              actionLabel={cards.length === 0 ? 'Registrar ejemplo real' : 'Limpiar filtro'}
+              actionLabel={cards.length === 0 ? docProfile.stage2.directCaptureLabel : 'Limpiar filtro'}
               onAction={() => {
                 if (cards.length === 0) setSourceMode('directa');
                 else setCardFilter('');

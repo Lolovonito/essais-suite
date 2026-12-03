@@ -1,10 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { ArrowLeft, Check, ChevronDown, Cloud, Crown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
-import {
-  canAccessDocumentType,
-  getDocumentTypeSpec,
-} from './config/documentTypes.ts';
+import { getDocumentProfile } from './config/documentProfiles.ts';
+import { canAccessDocumentType } from './config/documentTypes.ts';
 import {
   createDefaultLicenseState,
   type LicensePreset,
@@ -994,8 +992,8 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const activeDocSpec = useMemo(
-    () => getDocumentTypeSpec(activeProject?.meta.documentType),
+  const activeDocProfile = useMemo(
+    () => getDocumentProfile(activeProject?.meta.documentType),
     [activeProject?.meta.documentType]
   );
 
@@ -1003,9 +1001,9 @@ export const App: React.FC = () => {
     () =>
       SEVEN_STAGES.map((st) => ({
         ...st,
-        short: activeDocSpec.stageLabels[st.id] ?? st.short,
+        short: activeDocProfile.stepperLabels[st.id] ?? st.short,
       })),
-    [activeDocSpec]
+    [activeDocProfile]
   );
 
   const activeStageMeta = stageNavItems.find((s) => s.id === activeStage) ?? stageNavItems[0];
@@ -1091,14 +1089,14 @@ export const App: React.FC = () => {
                 <div className="brand-copy">
                   <span className="brand-wordmark">Essais</span>
                   <span className="brand-meta" role="status" aria-live="polite">
-                    {activeProject.meta.title.trim() || 'Ensayo sin título'}
+                    {activeProject.meta.title.trim() || activeDocProfile.untitledLabel}
                     {savedIndicator ? '' : ' (guardando…)'}
                   </span>
                 </div>
               </div>
             </div>
 
-            <nav className="studio-stage-rail" aria-label={`7 etapas de elaboración de ${activeDocSpec.label}`}>
+            <nav className="studio-stage-rail" aria-label={`7 etapas de elaboración de ${activeDocProfile.label}`}>
               {stageNavItems.map((st) => {
                 const mat = diagnostics.stageMaturity[st.id];
                 const isActive = activeStage === st.id;
@@ -1128,7 +1126,7 @@ export const App: React.FC = () => {
                 type="button"
                 className="mobile-stage-trigger"
                 aria-expanded={mobileMenuOpen}
-                aria-label="Seleccionar etapa del ensayo"
+                aria-label={`Seleccionar etapa de ${activeDocProfile.label}`}
                 onClick={() => setMobileMenuOpen((v) => !v)}
               >
                 <span className="mono-num">
@@ -1199,10 +1197,10 @@ export const App: React.FC = () => {
               className="mobile-menu-overlay no-print"
               role="dialog"
               aria-modal="true"
-              aria-label="Seleccionar etapa del ensayo"
+              aria-label={`Seleccionar etapa de ${activeDocProfile.label}`}
             >
               <div className="row-between" style={{ maxWidth: 480, width: '100%', marginInline: 'auto' }}>
-                <span className="brand-wordmark">Etapas · {activeDocSpec.label}</span>
+                <span className="brand-wordmark">Etapas · {activeDocProfile.label}</span>
                 <button
                   type="button"
                   className="icon-action"

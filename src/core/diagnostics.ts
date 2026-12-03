@@ -1,3 +1,4 @@
+import { getDocumentProfile } from '../config/documentProfiles.ts';
 import { collectUsedSourceIds, countWords } from './apa.ts';
 import type {
   DiagnosticItem,
@@ -119,6 +120,9 @@ export function evaluateEssayDiagnostics(
     (Object.values(stageMaturity).reduce((acc, m) => acc + scoreMap[m], 0) / 7) * 100
   );
 
+  const docProfile = getDocumentProfile(project.meta.documentType);
+  const diagCopy = docProfile.diagnostics;
+
   const activeQuestion =
     project.etapa3.refinedProblem.trim() || project.etapa1.initialProblem.trim();
   if (!activeQuestion) {
@@ -126,16 +130,16 @@ export function evaluateEssayDiagnostics(
       id: 'need-question',
       severity: 'atencion',
       stage: 1,
-      title: 'Elige una pregunta interesante',
-      message: 'Un buen ensayo nace de una duda que invita a pensar, no solo de un tema suelto.',
+      title: diagCopy.needQuestionTitle,
+      message: diagCopy.needQuestionMsg,
     });
   } else {
     items.push({
       id: 'ok-question',
       severity: 'logro',
       stage: 3,
-      title: 'Pregunta central definida',
-      message: 'Todas las secciones del ensayo se articulan alrededor de esta pregunta.',
+      title: 'Eje central definido',
+      message: diagCopy.okQuestionMsg,
     });
   }
 
@@ -166,8 +170,8 @@ export function evaluateEssayDiagnostics(
       id: 'add-example',
       severity: 'sugerencia',
       stage: 6,
-      title: 'Agrega un ejemplo de la vida real',
-      message: 'Una historia corta o caso cotidiano hace que quien te lee entienda tu postura al instante.',
+      title: diagCopy.addExampleTitle,
+      message: diagCopy.addExampleMsg,
     });
   }
 
@@ -179,8 +183,8 @@ export function evaluateEssayDiagnostics(
       id: 'add-contrast',
       severity: 'sugerencia',
       stage: 4,
-      title: 'Piensa en otro punto de vista',
-      message: 'Incluir qué diría alguien que opina distinto vuelve mucho más fuerte tu ensayo.',
+      title: diagCopy.addContrastTitle,
+      message: diagCopy.addContrastMsg,
     });
   }
 
@@ -193,8 +197,8 @@ export function evaluateEssayDiagnostics(
         severity: 'atencion',
         stage: 6,
         blockId: facet.id,
-        title: `Conecta «${facet.title}» de vuelta al tema`,
-        message: 'Recuerda explicar al final cómo ese dato curioso responde a tu pregunta principal.',
+        title: `Conecta «${facet.title}» con el eje central`,
+        message: diagCopy.reconnectMsg,
       });
     }
     if (devWords >= 120 && project.facets.length >= 2 && w > devWords * 0.7) {
@@ -203,8 +207,8 @@ export function evaluateEssayDiagnostics(
         severity: 'sugerencia',
         stage: 6,
         blockId: facet.id,
-        title: `Párrafo muy largo: «${facet.title}»`,
-        message: 'Este párrafo concentra más del 70% de tu desarrollo. Divídelo o fortalece los demás.',
+        title: `Apartado muy extenso: «${facet.title}»`,
+        message: diagCopy.longBlockMsg,
       });
     }
   }
@@ -252,9 +256,8 @@ export function evaluateEssayDiagnostics(
       id: 'only-encyclopedia',
       severity: 'sugerencia',
       stage: 2,
-      title: 'Suma un artículo arbitrado a tu ensayo',
-      message:
-        'Las enciclopedias son geniales para empezar, pero tus argumentos lucen más fuertes con al menos un artículo científico o libro.',
+      title: `Suma un artículo arbitrado a tu ${docProfile.label.toLowerCase()}`,
+      message: diagCopy.onlyEncyclopediaMsg,
     });
   }
 

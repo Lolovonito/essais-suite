@@ -36,6 +36,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { getDocumentProfile } from '../config/documentProfiles.ts';
 import {
   canAccessDocumentType,
   canUploadRubricFile,
@@ -868,7 +869,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       </div>
 
                       <h3 className="active-desk-title">
-                        {latestProject.meta.title.trim() || 'Ensayo sin título'}
+                        {latestProject.meta.title.trim() ||
+                          getDocumentProfile(latestProject.meta.documentType).untitledLabel}
                       </h3>
                       <p className="active-desk-question">
                         {latestProject.etapa3.refinedProblem ||
@@ -1015,7 +1017,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                             </time>
                           </div>
                           <h3 className="project-title">
-                            {proj.meta.title.trim() || 'Ensayo sin título'}
+                            {proj.meta.title.trim() ||
+                              getDocumentProfile(proj.meta.documentType).untitledLabel}
                           </h3>
                           <p className="project-question">
                             {proj.etapa3.refinedProblem ||
@@ -1994,7 +1997,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           >
                             <div className="stack-xs" style={{ minWidth: 0 }}>
                               <span className="stage-picker-title">
-                                {proj.meta.title.trim() || 'Ensayo sin título'}
+                                {proj.meta.title.trim() ||
+                                  getDocumentProfile(proj.meta.documentType).untitledLabel}
                               </span>
                               <span className="muted-xs mono-num">
                                 {diag.totalWords} pal. · {diag.readinessPercent}% avance ·{' '}
