@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   CheckCircle2,
+  ClipboardCheck,
   Compass,
   Feather,
   Lightbulb,
@@ -18,6 +19,7 @@ import {
 import { getDocumentTypeSpec } from '../config/documentTypes.ts';
 import { countWords, formatShortSourceBadge } from '../core/apa.ts';
 import type { DiagnosticReport, EssayProject, FacetKind, StageId } from '../core/types.ts';
+import { DocumentReviewPanel } from './DocumentReviewPanel.tsx';
 import { EmptyState } from './ui/StateViews.tsx';
 import { VoiceAuditorPanel } from './VoiceAuditorPanel.tsx';
 
@@ -77,7 +79,39 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
   canUseAi = true,
   isReadOnly = false,
 }) => {
-  const [mapMode, setMapMode] = useState<'burbujas' | 'orden' | 'auditor'>('burbujas');
+  const hasDocumentReview = Boolean(project.documentReview);
+  const [mapMode, setMapMode] = useState<'burbujas' | 'orden' | 'auditor' | 'revision'>(() =>
+    layout === 'sidebar' && project.documentReview ? 'revision' : 'burbujas'
+  );
+  const activeMode =
+    mapMode === 'revision' && !hasDocumentReview ? 'burbujas' : mapMode;
+
+  const handleToggleReviewCorrection = (
+    sectionId: string,
+    correctionId: string,
+    resolved: boolean
+  ) => {
+    if (!onChangeProject) return;
+    onChangeProject((prev) => {
+      if (!prev.documentReview) return prev;
+      return {
+        ...prev,
+        documentReview: {
+          ...prev.documentReview,
+          detectedSections: prev.documentReview.detectedSections.map((sec) =>
+            sec.id === sectionId
+              ? {
+                  ...sec,
+                  corrections: sec.corrections.map((corr) =>
+                    corr.id === correctionId ? { ...corr, resolved } : corr
+                  ),
+                }
+              : sec
+          ),
+        },
+      };
+    });
+  };
   const docSpec = getDocumentTypeSpec(project.meta.documentType);
   const docProfile = getDocumentProfile(project.meta.documentType);
   const docRoles = resolveDocumentRoles(project.meta.documentType, project.advisorGuidelines);
@@ -141,19 +175,27 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
       className={layout === 'stage' ? 'surface-well stack-md' : 'side-drawer is-mirror'}
       aria-label={`Espejo lógico de ${docProfile.label}`}
     >
-      <div className="row-between wrap-row">
+      <div className={layout === 'sidebar' && hasDocumentReview ? 'stack-xs' : 'row-between wrap-row'}>
         <h2 className="section-heading">
-          {layout === 'sidebar' && mapMode === 'orden'
-            ? docProfile.stage4.indexTitle
-            : docProfile.stage4.mapTitle}
+          {layout === 'sidebar' && activeMode === 'revision'
+            ? 'Correcciones por apartado'
+            : layout === 'sidebar' && activeMode === 'auditor'
+              ? 'Auditor de voz'
+              : layout === 'sidebar' && activeMode === 'orden'
+                ? docProfile.stage4.indexTitle
+                : docProfile.stage4.mapTitle}
         </h2>
         {layout === 'sidebar' && (
-          <div className="seg-group" role="tablist" aria-label="Modo de visualización del mapa">
+          <div
+            className={hasDocumentReview ? 'seg-group stretch compact-tabs' : 'seg-group'}
+            role="tablist"
+            aria-label="Modo de visualización del mapa"
+          >
             <button
               type="button"
               role="tab"
-              aria-selected={mapMode === 'burbujas'}
-              className={mapMode === 'burbujas' ? 'seg-tab active' : 'seg-tab'}
+              aria-selected={activeMode === 'burbujas'}
+              className={activeMode === 'burbujas' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setMapMode('burbujas')}
             >
               <Network size={14} strokeWidth={1.5} aria-hidden="true" /> Mapa
@@ -161,8 +203,8 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
             <button
               type="button"
               role="tab"
-              aria-selected={mapMode === 'orden'}
-              className={mapMode === 'orden' ? 'seg-tab active' : 'seg-tab'}
+              aria-selected={activeMode === 'orden'}
+              className={activeMode === 'orden' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setMapMode('orden')}
             >
               <Workflow size={14} strokeWidth={1.5} aria-hidden="true" /> Flujo
@@ -170,17 +212,35 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
             <button
               type="button"
               role="tab"
-              aria-selected={mapMode === 'auditor'}
-              className={mapMode === 'auditor' ? 'seg-tab active' : 'seg-tab'}
+              aria-selected={activeMode === 'auditor'}
+              className={activeMode === 'auditor' ? 'seg-tab active' : 'seg-tab'}
               onClick={() => setMapMode('auditor')}
             >
               <Feather size={14} strokeWidth={1.5} aria-hidden="true" /> Voz
             </button>
+            {hasDocumentReview && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeMode === 'revision'}
+                className={activeMode === 'revision' ? 'seg-tab active' : 'seg-tab'}
+                onClick={() => setMapMode('revision')}
+              >
+                <ClipboardCheck size={14} strokeWidth={1.5} aria-hidden="true" /> Revisión
+              </button>
+            )}
           </div>
         )}
       </div>
 
-      {mapMode === 'auditor' && layout === 'sidebar' ? (
+      {activeMode === 'revision' && layout === 'sidebar' && project.documentReview ? (
+        <DocumentReviewPanel
+          compact
+          review={project.documentReview}
+          isReadOnly={isReadOnly}
+          onToggleCorrection={handleToggleReviewCorrection}
+        />
+      ) : activeMode === 'auditor' && layout === 'sidebar' ? (
         <VoiceAuditorPanel
           project={project}
           onChangeProject={onChangeProject}
@@ -189,7 +249,7 @@ export const LogicMirrorPanel: React.FC<LogicMirrorPanelProps> = ({
           isReadOnly={isReadOnly}
           compact
         />
-      ) : mapMode === 'burbujas' || layout === 'stage' ? (
+      ) : activeMode === 'burbujas' || layout === 'stage' ? (
         bubbleItems.length === 0 ? (
           <EmptyState
             icon={<Compass size={20} strokeWidth={1.5} />}

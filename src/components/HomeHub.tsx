@@ -5,7 +5,6 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
-  ClipboardList,
   Cloud,
   Compass,
   Copy,
@@ -13,13 +12,11 @@ import {
   Download,
   Eye,
   Feather,
-  FileText,
+  FileUp,
   FolderOpen,
   Globe,
-  GraduationCap,
   Home,
   Layers,
-  Lock,
   LogIn,
   LogOut,
   Moon,
@@ -29,7 +26,6 @@ import {
   Search,
   Settings,
   ShieldAlert,
-  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
@@ -41,7 +37,7 @@ import {
   canAccessDocumentType,
   canUploadRubricFile,
   getDocumentTypeSpec,
-  PRIMARY_DOCUMENT_TYPES,
+  type DocumentTypeSpec,
 } from '../config/documentTypes.ts';
 import type {
   LicensePermissions,
@@ -77,6 +73,8 @@ import {
   saveAiClientConfig,
   type AiClientConfig,
 } from '../services/ai/aiClient.ts';
+import { DocumentTypeSelector } from './DocumentTypeSelector.tsx';
+import { DocumentUploadReviewView } from './DocumentUploadReviewView.tsx';
 import { GuideSectionView } from './GuideSectionView.tsx';
 import { InstitutionalPages } from './InstitutionalPages.tsx';
 import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
@@ -119,6 +117,11 @@ interface HomeHubProps {
     rubricFile?: RubricSourceFile;
     advisorGuidelines?: AdvisorGuidelines;
   }) => void;
+  onImportDocumentProject: (project: EssayProject) => Promise<EssayProject | null>;
+  onUpdateProjectById: (
+    projectId: string,
+    updater: (prev: EssayProject) => EssayProject
+  ) => void;
   onCloneExample: (example: EssayProject) => void;
   onDuplicateProject: (project: EssayProject) => void;
   onDeleteProject: (projectId: string) => void;
@@ -143,6 +146,7 @@ const HUB_NAV_ITEMS: Array<{
   icon: React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>;
 }> = [
   { id: 'inicio', label: 'Mesa de ensayos', icon: Home },
+  { id: 'subir', label: 'Subir documento', icon: FileUp },
   { id: 'explorar', label: 'Explorar', icon: Globe },
   { id: 'curiosidad', label: 'Ideas para tu ensayo', icon: Compass },
   { id: 'ejemplos', label: 'Ejemplos y plantillas', icon: Layers },
@@ -158,19 +162,6 @@ const LICENSE_SIM_PRESETS: Array<{ id: LicensePreset; label: string }> = [
   { id: 'premium', label: 'Premium' },
   { id: 'expired', label: 'Vencida (solo lectura)' },
 ];
-
-const DOC_TYPE_ICONS: Record<
-  DocumentKind,
-  React.FC<{ size?: number; strokeWidth?: number; 'aria-hidden'?: boolean }>
-> = {
-  ensayo: Feather,
-  tesis: GraduationCap,
-  tesina: BookOpen,
-  reporte_apa7: ClipboardList,
-  documento_formato: SlidersHorizontal,
-  investigacion: FileText,
-  trabajo_academico: FileText,
-};
 
 const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string; full: string }> = [
   { id: 1, roman: 'I', short: 'Tema', full: 'Selección del tema' },
@@ -203,6 +194,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onOpenProjectAtStage,
   onOpenCommandPalette,
   onCreateProject,
+  onImportDocumentProject,
+  onUpdateProjectById,
   onCloneExample,
   onDuplicateProject,
   onDeleteProject,
@@ -366,16 +359,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     setShowNewModal(true);
   };
 
-  const handleSelectDocKindInModal = (docId: DocumentKind) => {
-    const spec = getDocumentTypeSpec(docId);
-    if (!canAccessDocumentType(docId, license)) {
-      setPaywallModal({
-        title: `Formato avanzado: ${spec.cardTitle}`,
-        description: `El formato ${spec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${spec.structureSummary}).`,
-      });
-      return;
-    }
-    setSelectedDocKind(docId);
+  const handleLockedDocKindInModal = (spec: DocumentTypeSpec) => {
+    setPaywallModal({
+      title: `Formato avanzado: ${spec.cardTitle}`,
+      description: `El formato ${spec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${spec.structureSummary}).`,
+    });
   };
 
   const handleNewModalRubricParsed = async (parsed: RubricSourceFile) => {
@@ -711,6 +699,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       disabled={!permissions.canCreate}
                     >
                       <Plus size={15} strokeWidth={1.8} aria-hidden="true" /> Nuevo trabajo
+                    </button>
+                    <button
+                      type="button"
+                      className="action-outline"
+                      onClick={() => onChangeSection('subir')}
+                      disabled={!permissions.canCreate}
+                    >
+                      <FileUp size={15} strokeWidth={1.6} aria-hidden="true" /> Subir documento
                     </button>
                     <button
                       type="button"
@@ -1231,6 +1227,21 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
         )}
 
+        {section === 'subir' && (
+          <div className="hub-body">
+            <DocumentUploadReviewView
+              profile={profile}
+              license={license}
+              permissions={permissions}
+              onImportDocumentProject={onImportDocumentProject}
+              onUpdateProjectById={onUpdateProjectById}
+              onOpenProjectAtStage={onOpenProjectAtStage}
+              onGoToPlans={() => onChangeSection('planes')}
+              onNotify={onNotify}
+            />
+          </div>
+        )}
+
         {section === 'explorar' && (
           <div className="hub-body">
             <PublicLibraryView onNotify={onNotify} />
@@ -1605,55 +1616,13 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </button>
           </div>
 
-          <div className="stack-xs">
-            <span className="field-label">Tipo de trabajo</span>
-            <div className="doc-type-grid" role="radiogroup" aria-label="Tipo de documento">
-              {PRIMARY_DOCUMENT_TYPES.map((doc) => {
-                const Icon = DOC_TYPE_ICONS[doc.id];
-                const isSelected = selectedDocKind === doc.id;
-                const isLocked = doc.requiresPaidPlan && !canAccessDocumentType(doc.id, license);
-                return (
-                  <div
-                    key={doc.id}
-                    className={`doc-type-card-shell ${isSelected ? 'is-selected' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      className={`doc-type-card ${isLocked ? 'is-locked' : ''}`}
-                      onClick={() => handleSelectDocKindInModal(doc.id)}
-                    >
-                      <div className="doc-type-card-top">
-                        <span className="doc-type-card-icon" aria-hidden="true">
-                          <Icon size={15} strokeWidth={1.5} />
-                        </span>
-                        {doc.requiresPaidPlan ? (
-                          <span className="doc-pro-badge">
-                            {isLocked && <Lock size={10} strokeWidth={1.8} aria-hidden="true" />}
-                            <span>{doc.accessBadge ?? 'Pro'}</span>
-                          </span>
-                        ) : (
-                          <span className="doc-base-badge">Base</span>
-                        )}
-                      </div>
-                      <div className="stack-xs">
-                        <span className="doc-type-card-title">{doc.cardTitle}</span>
-                        <span className="doc-type-card-desc">{doc.shortDesc}</span>
-                      </div>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="doc-structure-preview">
-              <span className="muted-xs">
-                <strong>Estructura incluida ({selectedDocSpec.cardTitle}):</strong>{' '}
-                {selectedDocSpec.structureSummary}
-              </span>
-            </div>
-          </div>
+          <DocumentTypeSelector
+            value={selectedDocKind}
+            license={license}
+            label="Tipo de trabajo"
+            onChange={setSelectedDocKind}
+            onLockedSelect={handleLockedDocKindInModal}
+          />
 
           <div className="stack-xs">
             <div className="row-between wrap-row">

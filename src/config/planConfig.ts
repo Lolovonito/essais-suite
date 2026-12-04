@@ -29,6 +29,7 @@ export interface LicensePermissions {
   canEdit: boolean;
   canCreate: boolean;
   canUseAi: boolean;
+  canUseProAiReview: boolean;
   canUsePaidDocTypes: boolean;
   canUploadRubric: boolean;
   canPublishPublic: boolean;
@@ -123,12 +124,32 @@ export function hasPaidPlanAccess(
   return state.status === 'active' && (state.tier === 'basic' || state.tier === 'premium');
 }
 
+/**
+ * Control de acceso exclusivo Pro / Premium (o `DEMO_MODE === true`) para funciones de IA avanzada,
+ * como el análisis automático de correcciones por apartado al subir un documento.
+ */
+export function canUseProDocumentReview(
+  state?: LicenseState | null,
+  options?: { demoMode?: boolean }
+): boolean {
+  if (options?.demoMode === true) return true;
+  if (!state) return false;
+  if (state.status === 'expired' || state.status === 'free' || state.tier === 'free') {
+    return false;
+  }
+  if (state.status === 'demo' || state.demoMode) {
+    return options?.demoMode !== false;
+  }
+  return state.status === 'active' && state.tier === 'premium';
+}
+
 export function resolveLicensePermissions(state: LicenseState): LicensePermissions {
   if (state.status === 'expired') {
     return {
       canEdit: false,
       canCreate: false,
       canUseAi: false,
+      canUseProAiReview: false,
       canUsePaidDocTypes: false,
       canUploadRubric: false,
       canPublishPublic: false,
@@ -145,6 +166,7 @@ export function resolveLicensePermissions(state: LicenseState): LicensePermissio
       canEdit: true,
       canCreate: true,
       canUseAi: false,
+      canUseProAiReview: false,
       canUsePaidDocTypes: false,
       canUploadRubric: false,
       canPublishPublic: true,
@@ -161,6 +183,7 @@ export function resolveLicensePermissions(state: LicenseState): LicensePermissio
       canEdit: true,
       canCreate: true,
       canUseAi: true,
+      canUseProAiReview: true,
       canUsePaidDocTypes: true,
       canUploadRubric: true,
       canPublishPublic: true,
@@ -175,6 +198,7 @@ export function resolveLicensePermissions(state: LicenseState): LicensePermissio
       canEdit: true,
       canCreate: true,
       canUseAi: true,
+      canUseProAiReview: true,
       canUsePaidDocTypes: true,
       canUploadRubric: true,
       canPublishPublic: true,
@@ -188,6 +212,7 @@ export function resolveLicensePermissions(state: LicenseState): LicensePermissio
     canEdit: true,
     canCreate: true,
     canUseAi: false,
+    canUseProAiReview: false,
     canUsePaidDocTypes: true,
     canUploadRubric: true,
     canPublishPublic: true,

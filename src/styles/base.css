@@ -605,6 +605,13 @@
     width: 100%;
   }
 
+  .seg-group.compact-tabs .seg-tab {
+    padding: 4px 6px;
+    gap: 4px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+
   .seg-tab {
     display: inline-flex;
     align-items: center;
@@ -1489,6 +1496,138 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+  }
+
+  /* Section-by-Section Document Review Accordions (Atelier Hairlines) */
+  .review-accordions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .review-accordion {
+    border-radius: var(--radius-sm);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-surface);
+    overflow: hidden;
+    transition: border-color var(--dur-micro) var(--ease-out);
+  }
+
+  .review-accordion.status-faltante {
+    border-color: var(--color-error-border);
+  }
+
+  .review-accordion.status-por_mejorar {
+    border-color: var(--color-warning-border);
+  }
+
+  .review-accordion-head {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 14px;
+    border: none;
+    background: var(--surface-inset);
+    color: var(--color-ink);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .review-accordion-head:hover {
+      background: var(--color-elevated);
+    }
+  }
+
+  .review-accordion-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .review-accordion-title {
+    font-family: var(--font-display);
+    font-size: var(--text-md);
+    font-weight: 500;
+    color: var(--color-ink);
+    overflow-wrap: break-word;
+    min-width: 0;
+  }
+
+  .review-accordion-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .review-accordion-body {
+    padding: 12px 14px 14px;
+    border-top: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-surface);
+  }
+
+  .review-corrections-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .review-correction-item {
+    padding: 10px 12px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-paper);
+    transition: opacity var(--dur-micro) var(--ease-out),
+      background-color var(--dur-micro) var(--ease-out);
+  }
+
+  .review-correction-item.is-resolved {
+    opacity: 0.62;
+    background: var(--surface-inset);
+  }
+
+  .review-correction-item.is-resolved .review-correction-issue {
+    text-decoration: line-through;
+  }
+
+  .review-correction-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+  }
+
+  .review-correction-check input[type='checkbox'] {
+    margin-top: 3px;
+    flex-shrink: 0;
+  }
+
+  .review-correction-issue {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--color-ink);
+    line-height: 1.4;
+  }
+
+  .review-correction-excerpt {
+    margin: 2px 0 0;
+    padding: 6px 10px;
+    border-inline-start: 2px solid var(--color-accent-border);
+    background: var(--surface-inset);
+    border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+    font-size: var(--text-xs);
+    font-style: italic;
+    color: var(--color-ink-2);
+    line-height: 1.48;
   }
 
   @media (max-width: 48rem) {

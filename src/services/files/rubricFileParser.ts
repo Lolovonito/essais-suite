@@ -1,12 +1,14 @@
 import type { RubricFileType, RubricSourceFile } from '../../core/types.ts';
 
 export const MAX_RUBRIC_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_DOCUMENT_FILE_BYTES = MAX_RUBRIC_FILE_BYTES;
 export const MAX_EXTRACTED_RUBRIC_CHARS = 40_000;
 
 export const SUPPORTED_RUBRIC_EXTENSIONS = ['.pdf', '.docx', '.txt', '.md'] as const;
 
 export const RUBRIC_FILE_ACCEPT =
   '.pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown';
+export const DOCUMENT_FILE_ACCEPT = RUBRIC_FILE_ACCEPT;
 
 export type RubricFileErrorCode =
   | 'INVALID_FILE'
@@ -399,3 +401,9 @@ export async function parseRubricFile(
     uploadedAt: new Date().toISOString(),
   };
 }
+
+/**
+ * Helper compartido en cliente para extraer texto plano de cualquier documento académico
+ * (.pdf, .docx, .txt, .md, máx. 10 MB) reutilizando el mismo parser de rúbricas.
+ */
+export const extractDocumentFileText = parseRubricFile;

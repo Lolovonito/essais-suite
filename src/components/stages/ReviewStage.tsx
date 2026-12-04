@@ -11,6 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { getDocumentProfile } from '../../config/documentProfiles.ts';
+import { canUseProDocumentReview, type LicenseState } from '../../config/planConfig.ts';
 import type {
   DiagnosticReport,
   DocumentVisibility,
@@ -18,16 +19,23 @@ import type {
   StageId,
 } from '../../core/types.ts';
 import { auditAdvisorComments } from '../../services/ai/academicAi.ts';
+import {
+  analyzeDocumentBySections,
+  buildLocalDocumentReviewFallback,
+} from '../../services/ai/documentReviewService.ts';
 import { runVoiceAudit } from '../../services/auditor/voiceAuditor.ts';
 import { defaultCommunityRepository } from '../../services/repositories/communityRepository.ts';
+import { DocumentReviewPanel } from '../DocumentReviewPanel.tsx';
 import { ManuscriptPreview } from '../ManuscriptPreview.tsx';
 import { VoiceAuditorPanel } from '../VoiceAuditorPanel.tsx';
 
 interface ReviewStageProps {
   project: EssayProject;
   diagnostics: DiagnosticReport;
+  license?: LicenseState;
   canUseAi?: boolean;
   isReadOnly?: boolean;
+  onOpenPlans?: () => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
@@ -36,8 +44,10 @@ interface ReviewStageProps {
 export const ReviewStage: React.FC<ReviewStageProps> = ({
   project,
   diagnostics,
+  license,
   canUseAi = true,
   isReadOnly = false,
+  onOpenPlans,
   onGoToStage,
   onChangeProject,
   onNotify,
@@ -50,9 +60,119 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
   const [advisorNotice, setAdvisorNotice] = useState<string | null>(null);
   const [tagsInput, setTagsInput] = useState((project.tags ?? []).join(', '));
   const [publishing, setPublishing] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const docProfile = getDocumentProfile(project.meta.documentType);
+  const canUseProReview = license ? canUseProDocumentReview(license) : canUseAi;
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  const manuscriptTextForReview = useMemo(() => {
+    const parts = [
+      project.meta.title ? `# ${project.meta.title}` : '',
+      project.intro.content ? `## Introducción\n${project.intro.content}` : '',
+      ...project.facets.map((f) =>
+        f.content.trim() ? `## ${f.title}\n${f.content}` : ''
+      ),
+      project.conclusion.content ? `## Conclusión\n${project.conclusion.content}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+      .trim();
+    return parts || project.importedDocument?.extractedText || '';
+  }, [
+    project.meta.title,
+    project.intro.content,
+    project.facets,
+    project.conclusion.content,
+    project.importedDocument?.extractedText,
+  ]);
+
+  const handleToggleSectionCorrection = (
+    sectionId: string,
+    correctionId: string,
+    resolved: boolean
+  ) => {
+    onChangeProject((prev) => {
+      if (!prev.documentReview) return prev;
+      return {
+        ...prev,
+        documentReview: {
+          ...prev.documentReview,
+          detectedSections: prev.documentReview.detectedSections.map((sec) =>
+            sec.id === sectionId
+              ? {
+                  ...sec,
+                  corrections: sec.corrections.map((corr) =>
+                    corr.id === correctionId ? { ...corr, resolved } : corr
+                  ),
+                }
+              : sec
+          ),
+        },
+      };
+    });
+  };
+
+  const handleRunSectionReview = async () => {
+    if (!manuscriptTextForReview) {
+      onNotify('Redacta o importa texto antes de analizar correcciones por apartado.', {
+        tone: 'error',
+      });
+      return;
+    }
+    setReviewLoading(true);
+    setReviewError(null);
+    try {
+      const report = await analyzeDocumentBySections(
+        {
+          docType: project.meta.documentType ?? 'ensayo',
+          extractedText: manuscriptTextForReview,
+          sourceFileName:
+            project.importedDocument?.sourceFileName ||
+            project.meta.title ||
+            docProfile.untitledLabel,
+          advisorGuidelines: project.advisorGuidelines,
+        },
+        { license }
+      );
+      onChangeProject((prev) => ({
+        ...prev,
+        documentReview: report,
+      }));
+      onNotify('Correcciones por apartado actualizadas.');
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo completar el análisis por apartado.';
+      setReviewError(msg);
+      onNotify(msg, { tone: 'error' });
+    } finally {
+      setReviewLoading(false);
+    }
+  };
+
+  const handleApplyLocalSectionReview = () => {
+    const fallback = buildLocalDocumentReviewFallback(
+      {
+        docType: project.meta.documentType ?? 'ensayo',
+        extractedText: manuscriptTextForReview,
+        sourceFileName:
+          project.importedDocument?.sourceFileName ||
+          project.meta.title ||
+          docProfile.untitledLabel,
+        advisorGuidelines: project.advisorGuidelines,
+      },
+      'Revisión estructural generada en modo local sin conexión al proveedor de IA.'
+    );
+    setReviewError(null);
+    onChangeProject((prev) => ({
+      ...prev,
+      documentReview: fallback,
+    }));
+    onNotify('Revisión estructural local aplicada.');
+  };
 
   const fullText = useMemo(
     () =>
@@ -279,6 +399,43 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
           isReadOnly={isReadOnly}
           defaultOpen={false}
         />
+
+        {(project.documentReview || project.importedDocument) && (
+          project.documentReview || !canUseProReview || reviewLoading || reviewError ? (
+            <DocumentReviewPanel
+              review={project.documentReview ?? null}
+              locked={!canUseProReview && !project.documentReview}
+              loading={reviewLoading}
+              error={reviewError}
+              isReadOnly={isReadOnly}
+              onToggleCorrection={handleToggleSectionCorrection}
+              onReanalyze={canUseProReview && !isReadOnly ? handleRunSectionReview : undefined}
+              onUseLocalFallback={!isReadOnly ? handleApplyLocalSectionReview : undefined}
+              onGoToPlans={onOpenPlans}
+            />
+          ) : (
+            <section className="surface-well stack-sm" aria-label="Correcciones por apartado">
+              <div className="row-between wrap-row">
+                <div className="row-actions-compact">
+                  <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" />
+                  <h2 className="section-heading">Correcciones por apartado</h2>
+                  <span className="doc-pro-badge">Pro</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn-primary sm"
+                  disabled={isReadOnly || reviewLoading}
+                  onClick={handleRunSectionReview}
+                >
+                  Analizar borrador
+                </button>
+              </div>
+              <p className="muted-xs">
+                Genera un dictamen apartado por apartado para este documento importado.
+              </p>
+            </section>
+          )
+        )}
 
         <section className="surface-well stack-md" aria-label="Correcciones y observaciones del asesor">
           <div className="row-between wrap-row">

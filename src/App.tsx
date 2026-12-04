@@ -72,6 +72,7 @@ const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
 
 const HUB_SECTIONS: HubSection[] = [
   'inicio',
+  'subir',
   'explorar',
   'curiosidad',
   'ejemplos',
@@ -619,6 +620,72 @@ export const App: React.FC = () => {
     ]
   );
 
+  const handleUpdateProjectById = useCallback(
+    (projectId: string, updater: (prev: EssayProject) => EssayProject) => {
+      if (!permissions.canEdit) {
+        notify(
+          'Tu licencia está vencida (modo solo lectura). Puedes descargar tus documentos o renovar tu plan.',
+          { tone: 'error' }
+        );
+        return;
+      }
+      setProjects((list) => {
+        const current = list.find((p) => p.id === projectId);
+        if (!current) return list;
+        const next: EssayProject = {
+          ...updater(current),
+          updatedAt: new Date().toISOString(),
+        };
+        void saveProjectToStore(next).then(() => setSavedIndicator(true));
+        const uid = authUserRef.current?.uid;
+        if (uid) {
+          void syncProjectToCloudNow(uid, next);
+        }
+        return list.map((p) => (p.id === next.id ? next : p));
+      });
+    },
+    [notify, permissions.canEdit, syncProjectToCloudNow]
+  );
+
+  const handleImportDocumentProject = useCallback(
+    async (project: EssayProject): Promise<EssayProject | null> => {
+      if (!permissions.canCreate) {
+        notify(
+          'Tu licencia está vencida. Renueva tu plan para importar documentos nuevos.',
+          { tone: 'error' }
+        );
+        return null;
+      }
+      const targetDocType = project.meta.documentType ?? 'ensayo';
+      if (!canAccessDocumentType(targetDocType, license)) {
+        notify(
+          'Este tipo de trabajo requiere un plan de paga activo. Consulta Planes y licencias para desbloquearlo.',
+          { tone: 'error' }
+        );
+        setHubSection('planes');
+        setViewMode('hub');
+        return null;
+      }
+      if (!checkEssayQuota(1)) return null;
+      flushPendingSave();
+      await saveProjectToStore(project);
+      setProjects((list) => [project, ...list]);
+      setActiveId(project.id);
+      setFocusedBlockId(project.facets[0]?.id ?? null);
+      const uid = authUserRef.current?.uid;
+      if (uid) void syncProjectToCloudNow(uid, project);
+      return project;
+    },
+    [
+      checkEssayQuota,
+      flushPendingSave,
+      license,
+      notify,
+      permissions.canCreate,
+      syncProjectToCloudNow,
+    ]
+  );
+
   const handleCloneExample = useCallback(
     async (example: EssayProject) => {
       if (!permissions.canCreate) {
@@ -1040,6 +1107,8 @@ export const App: React.FC = () => {
           onOpenProjectAtStage={handleOpenProjectAtStage}
           onOpenCommandPalette={() => setCmdOpen(true)}
           onCreateProject={handleCreateProject}
+          onImportDocumentProject={handleImportDocumentProject}
+          onUpdateProjectById={handleUpdateProjectById}
           onCloneExample={handleCloneExample}
           onDuplicateProject={handleDuplicateProject}
           onDeleteProject={handleDeleteProject}

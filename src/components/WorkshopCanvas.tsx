@@ -408,8 +408,10 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           <ReviewStage
             project={project}
             diagnostics={diagnostics}
+            license={license}
             canUseAi={permissions.canUseAi}
             isReadOnly={permissions.isReadOnly}
+            onOpenPlans={onOpenPlans}
             onGoToStage={onGoToStage}
             onChangeProject={onChangeProject}
             onNotify={onNotify}

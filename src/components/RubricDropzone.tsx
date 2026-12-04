@@ -21,7 +21,12 @@ interface RubricDropzoneProps {
   locked?: boolean;
   disabled?: boolean;
   compact?: boolean;
+  emptyTitle?: string;
   helperText?: string;
+  lockedText?: string;
+  selectLabel?: string;
+  replaceLabel?: string;
+  ariaLabel?: string;
   onLockedClick?: () => void;
   onParsed: (parsed: RubricSourceFile) => void | Promise<void>;
   onClear?: () => void;
@@ -32,7 +37,12 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
   locked = false,
   disabled = false,
   compact = false,
+  emptyTitle = 'Sube tu rúbrica, guía docente o plantilla',
   helperText,
+  lockedText,
+  selectLabel = 'Elegir archivo',
+  replaceLabel = 'Cambiar',
+  ariaLabel,
   onLockedClick,
   onParsed,
   onClear,
@@ -113,9 +123,10 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
           tabIndex={disabled ? -1 : 0}
           aria-disabled={disabled}
           aria-label={
-            locked
-              ? 'Subida de archivo de rúbrica reservada para planes de paga'
-              : 'Arrastra aquí tu archivo de rúbrica o pulsa para seleccionarlo'
+            ariaLabel ||
+            (locked
+              ? 'Subida de archivo reservada para planes de paga'
+              : 'Arrastra aquí tu archivo o pulsa para seleccionarlo')
           }
           onClick={triggerPicker}
           onKeyDown={(e) => {
@@ -162,7 +173,7 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
                   ? 'Extrayendo texto en tu navegador…'
                   : value
                     ? value.sourceFileName
-                    : 'Sube tu rúbrica, guía docente o plantilla'}
+                    : emptyTitle}
               </strong>
               {locked ? (
                 <span className="doc-pro-badge">Pro</span>
@@ -175,7 +186,8 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
 
             <p className="muted-xs">
               {locked
-                ? 'Disponible en plan de paga. Extrae automáticamente secciones, extensión y reglas APA 7 desde .pdf, .docx, .txt o .md.'
+                ? lockedText ||
+                  'Disponible en plan de paga. Extrae automáticamente secciones, extensión y reglas APA 7 desde .pdf, .docx, .txt o .md.'
                 : value
                   ? `${wordCount} palabras extraídas en local (sin subir archivos pesados). Arrastra otro archivo para reemplazarlo.`
                   : helperText ||
@@ -188,7 +200,7 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
               <button
                 type="button"
                 className="icon-action sm danger"
-                aria-label="Quitar archivo de rúbrica"
+                aria-label="Quitar archivo"
                 title="Quitar archivo"
                 onClick={(e) => {
                   e.stopPropagation();
@@ -206,7 +218,7 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
                 </>
               ) : (
                 <>
-                  <Upload size={13} strokeWidth={1.5} /> {value ? 'Cambiar' : 'Elegir archivo'}
+                  <Upload size={13} strokeWidth={1.5} /> {value ? replaceLabel : selectLabel}
                 </>
               )}
             </span>

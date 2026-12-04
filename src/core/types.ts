@@ -35,6 +35,7 @@ export type MaturityLevel = 'pendiente' | 'en_curso' | 'solido';
 export type AuroraTheme = 'cielo' | 'menta' | 'lavanda' | 'nocturno';
 export type HubSection =
   | 'inicio'
+  | 'subir'
   | 'explorar'
   | 'ejemplos'
   | 'curiosidad'
@@ -66,6 +67,35 @@ export interface AdvisorFeedbackItem {
   observation: string;
   suggestion: string;
   resolved: boolean;
+}
+
+export type DocumentSectionStatus = 'bien' | 'por_mejorar' | 'faltante';
+
+export interface DocumentSectionCorrection {
+  id: string;
+  issue: string;
+  suggestion: string;
+  excerpt?: string;
+  resolved: boolean;
+}
+
+export interface DocumentSectionReview {
+  id: string;
+  sectionTitle: string;
+  status: DocumentSectionStatus;
+  diagnosis: string;
+  corrections: DocumentSectionCorrection[];
+}
+
+export interface DocumentReviewReport {
+  docType: DocumentKind;
+  sourceFileName: string;
+  overallSummary: string;
+  detectedSections: DocumentSectionReview[];
+  usedFallback: boolean;
+  notice?: string;
+  model?: string;
+  analyzedAt: string;
 }
 
 export interface UserProfile {
@@ -193,9 +223,11 @@ export interface EssayProject {
   cards: StudioCard[];
   figures?: EssayFigure[];
   tables?: EssayTable[];
+  importedDocument?: RubricSourceFile;
   rubricFile?: RubricSourceFile;
   advisorGuidelines?: AdvisorGuidelines;
   advisorFeedback?: AdvisorFeedbackItem[];
+  documentReview?: DocumentReviewReport;
   visibility?: DocumentVisibility;
   authorDisplayName?: string;
   tags?: string[];
