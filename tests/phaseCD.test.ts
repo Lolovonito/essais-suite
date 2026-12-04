@@ -19,6 +19,7 @@ import {
   createCommunityRepository,
   formatPublicDocumentApa7,
 } from '../src/services/repositories/communityRepository.ts';
+import { createIndexedDbLicenseRepository } from '../src/services/repositories/licenseRepository.ts';
 
 test('aiClient: rechaza sin API key y maneja timeout y errores HTTP sin red real', async () => {
   await assert.rejects(
@@ -233,4 +234,22 @@ test('communityRepository: carga 3 muestras, filtra por tipo/búsqueda, publica,
   await repo.unpublishDocument(draft.id);
   const afterUnpublish = await repo.getPublicDocument(published.id);
   assert.equal(afterUnpublish, null);
+});
+
+test('licenseRepository: en DEMO_MODE inicia siempre en modo demo con acceso absoluto a funciones', async () => {
+  const repo = createIndexedDbLicenseRepository();
+  const initial = await repo.getLicenseState();
+  assert.equal(initial.demoMode, true);
+  assert.equal(initial.status, 'demo');
+  assert.equal(initial.tier, 'premium');
+
+  const perms = resolveLicensePermissions(initial);
+  assert.equal(perms.canEdit, true);
+  assert.equal(perms.canCreate, true);
+  assert.equal(perms.canUseAi, true);
+  assert.equal(perms.canUsePaidDocTypes, true);
+  assert.equal(perms.canUploadRubric, true);
+  assert.equal(perms.canPublishPublic, true);
+  assert.equal(perms.canExport, true);
+  assert.equal(perms.isReadOnly, false);
 });

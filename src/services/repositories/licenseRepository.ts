@@ -1,6 +1,7 @@
 import {
   createDefaultLicenseState,
   createLicenseStateFromPreset,
+  DEMO_MODE,
   type LicensePreset,
   type LicenseState,
 } from '../../config/planConfig.ts';
@@ -8,7 +9,7 @@ import {
 const DB_NAME = 'essais_repositories_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'kv_state';
-const LICENSE_KEY = 'essais.licenseState.v1';
+const LICENSE_KEY = 'essais.licenseState.v2';
 
 export interface LicenseRepository {
   getLicenseState(): Promise<LicenseState>;
@@ -60,6 +61,13 @@ export function createIndexedDbLicenseRepository(): LicenseRepository {
 
   return {
     async getLicenseState(): Promise<LicenseState> {
+      if (DEMO_MODE) {
+        if (memoryState) return memoryState;
+        const initialDemo = createDefaultLicenseState(true);
+        memoryState = initialDemo;
+        return initialDemo;
+      }
+
       const db = await openRepoDb();
       if (db) {
         const stored = await new Promise<LicenseState | null>((resolve) => {
@@ -90,6 +98,7 @@ export function createIndexedDbLicenseRepository(): LicenseRepository {
 
     async saveLicenseState(state: LicenseState): Promise<void> {
       memoryState = state;
+      if (DEMO_MODE) return;
       writeLocalFallback(state);
       const db = await openRepoDb();
       if (!db) return;
