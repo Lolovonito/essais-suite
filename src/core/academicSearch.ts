@@ -77,12 +77,16 @@ export function buildGoogleDocsPdfViewerUrl(url: string): string {
   return `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(url)}`;
 }
 
+export function buildGoogleDrivePdfViewerUrl(url: string): string {
+  return `https://drive.google.com/viewerng/viewer?embedded=true&url=${encodeURIComponent(url)}`;
+}
+
 /** Detects URLs that typically respond with `Content-Disposition: attachment` (forced download). */
 export function isLikelyDownloadPdfUrl(url?: string): boolean {
   if (!url) return false;
   const lower = url.toLowerCase();
   return (
-    /\/article\/download\/\d+/.test(lower) ||
+    /\/article\/download\/[^/?#]+/.test(lower) ||
     lower.includes('/download/') ||
     lower.includes('/bitstream/') ||
     lower.includes('/bitstreams/') ||
@@ -94,14 +98,36 @@ export function isLikelyDownloadPdfUrl(url?: string): boolean {
 }
 
 /**
- * Rewrites OJS `/article/download/<id>/<galley>` links to `/article/view/<id>/<galley>`
- * so opening in a tab or side window uses OJS's inline web PDF viewer instead of forcing download.
+ * Rewrites OJS `/article/download/<id>/<galley>` links (numeric or slug like `pdf`)
+ * to `/article/view/<id>/<galley>` so opening in a tab or side window uses OJS's inline web PDF viewer.
  */
 export function toWebReadablePdfUrl(url?: string): string | undefined {
   if (!url) return undefined;
-  const ojsDownload = url.match(/^(https?:\/\/[^?#]+)\/article\/download\/(\d+(?:\/\d+){1,2})(.*)$/i);
+  const ojsDownload = url.match(
+    /^(https?:\/\/[^?#]+)\/article\/download\/([^/?#]+\/[^/?#]+(?:\/[^/?#]+)?)(.*)$/i
+  );
   if (ojsDownload) {
     return `${ojsDownload[1]}/article/view/${ojsDownload[2]}${ojsDownload[3]}`;
+  }
+  return url;
+}
+
+/**
+ * Resolves OJS 2/3-segment galley view links (`/article/view/<id>/<galley>`) and arXiv abstract links
+ * (`/abs/<id>`) to raw PDF endpoints (`/article/download/<id>/<galley>`, `/pdf/<id>.pdf`)
+ * so server-side PDF viewers receive `application/pdf` bytes instead of an HTML wrapper.
+ */
+export function toRawPdfBytesUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  const ojsGalleyView = url.match(
+    /^(https?:\/\/[^?#]+)\/article\/view\/([^/?#]+\/[^/?#]+(?:\/[^/?#]+)?)(.*)$/i
+  );
+  if (ojsGalleyView) {
+    return `${ojsGalleyView[1]}/article/download/${ojsGalleyView[2]}${ojsGalleyView[3]}`;
+  }
+  const arxivAbs = url.match(/^https?:\/\/arxiv\.org\/abs\/([^?#]+?)(?:\.pdf)?([?#].*)?$/i);
+  if (arxivAbs) {
+    return `https://arxiv.org/pdf/${arxivAbs[1]}.pdf${arxivAbs[2] ?? ''}`;
   }
   return url;
 }

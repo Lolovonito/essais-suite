@@ -19,9 +19,10 @@ import {
 import {
   analyzeEmbedCapability,
   buildGoogleDocsPdfViewerUrl,
-  buildPdfJsWebViewerUrl,
+  buildGoogleDrivePdfViewerUrl,
   fetchWikipediaFullArticle,
   isLikelyPdfUrl,
+  toRawPdfBytesUrl,
   toWebReadablePdfUrl,
 } from '../core/academicSearch.ts';
 import { countWords, formatApaReference, formatNarrativeCitation, isBlockQuote } from '../core/apa.ts';
@@ -84,11 +85,12 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
   const refParts = formatApaReference(source);
   const embedTarget =
     readerDoc?.unpaywallUrl || readerDoc?.sourceUrl || source.pdfUrl || source.openAccessUrl || source.doi;
-  const pdfViewerSourceUrl =
+  const rawViewerCandidate =
     readerDoc?.unpaywallUrl ||
     source.pdfUrl ||
     (isLikelyPdfUrl(readerDoc?.sourceUrl) ? readerDoc?.sourceUrl : undefined) ||
     embedTarget;
+  const pdfViewerSourceUrl = toRawPdfBytesUrl(rawViewerCandidate) || rawViewerCandidate;
   const webOpenUrl =
     toWebReadablePdfUrl(embedTarget) || source.openAccessUrl || embedTarget;
   const hasPdf = Boolean(readerDoc?.kind === 'pdf' || source.pdfUrl || isLikelyPdfUrl(embedTarget));
@@ -500,7 +502,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
       const targetForViewer = pdfViewerSourceUrl || embedTarget;
       const iframeSrc =
         pdfEngine === 'web_pdfjs'
-          ? buildPdfJsWebViewerUrl(targetForViewer)
+          ? buildGoogleDrivePdfViewerUrl(targetForViewer)
           : buildGoogleDocsPdfViewerUrl(targetForViewer);
       const externalUrl = webOpenUrl || embedTarget;
       return (
@@ -523,7 +525,7 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                 className={pdfEngine === 'web_pdfjs' ? 'seg-tab active' : 'seg-tab'}
                 onClick={() => setPdfEngine('web_pdfjs')}
               >
-                PDF.js web
+                Visor alterno
               </button>
             </div>
             <div className="row-end">

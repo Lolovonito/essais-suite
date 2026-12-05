@@ -86,7 +86,10 @@ function mapOpenAlexWork(work: OpenAlexWork): AcademicSource | null {
     .map((l) => l.pdf_url)
     .filter((u): u is string => Boolean(u && u.trim()));
   const pdfUrl =
-    pdfCandidates.find((u) => u.startsWith('https://')) || pdfCandidates[0] || null;
+    pdfCandidates.find((u) => u.startsWith('https://') && !/\/article\/view\//i.test(u)) ||
+    pdfCandidates.find((u) => u.startsWith('https://')) ||
+    pdfCandidates[0] ||
+    null;
 
   const urlCandidates = [
     work.open_access?.oa_url,

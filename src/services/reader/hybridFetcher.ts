@@ -1,3 +1,4 @@
+import { toRawPdfBytesUrl } from '../../core/academicSearch.ts';
 import type { AcademicSource } from '../../core/types.ts';
 import { normalizeDoi } from '../search/queryRouter.ts';
 import { extractReadableArticle } from './htmlCleaner.ts';
@@ -197,15 +198,17 @@ export async function loadReaderDocument(
 ): Promise<ReaderDocument> {
   const fetchImpl = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? 9000;
-  let targetUrl = source.pdfUrl || source.openAccessUrl || source.doi;
+  const rawSourcePdf = source.pdfUrl ? (toRawPdfBytesUrl(source.pdfUrl) || source.pdfUrl) : undefined;
+  let targetUrl = rawSourcePdf || source.openAccessUrl || source.doi;
   let unpaywallUrl: string | undefined;
 
   // Enrich with Unpaywall legal OA link if no direct PDF is present
   if (source.doi && !source.pdfUrl) {
     const oa = await lookupUnpaywallUrl(source.doi, fetchImpl);
     if (oa?.pdfUrl) {
-      unpaywallUrl = oa.pdfUrl;
-      targetUrl = oa.pdfUrl;
+      const normalizedPdf = toRawPdfBytesUrl(oa.pdfUrl) || oa.pdfUrl;
+      unpaywallUrl = normalizedPdf;
+      targetUrl = normalizedPdf;
     } else if (oa?.landingUrl) {
       unpaywallUrl = oa.landingUrl;
       if (!targetUrl) targetUrl = oa.landingUrl;
