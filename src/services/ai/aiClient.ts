@@ -3,7 +3,7 @@ export const AI_PRIVACY_CONSENT_STORAGE_KEY = 'essais_ai_privacy_consent_v1';
 
 export const DEFAULT_AI_BASE_URL = 'https://openrouter.ai/api/v1';
 export const DEFAULT_AI_MODEL = 'nvidia/nemotron-3-nano-30b-a3b:free';
-export const DEFAULT_AI_TIMEOUT_MS = 20000;
+export const DEFAULT_AI_TIMEOUT_MS = 90000;
 
 export interface AiProviderPreset {
   id: 'openrouter' | 'openai' | 'local';
@@ -508,7 +508,7 @@ export async function chatCompletion(
     ) {
       throw new AiClientError(
         'TIMEOUT',
-        'La solicitud al asistente de IA excedió el tiempo de espera (20 s). Intenta nuevamente.'
+        'La solicitud al asistente de IA excedió el tiempo de espera (90 s). Intenta nuevamente.'
       );
     }
     throw new AiClientError(
