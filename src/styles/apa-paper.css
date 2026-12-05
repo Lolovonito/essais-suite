@@ -89,6 +89,93 @@
     color: var(--paper-apa-muted);
   }
 
+  .apa-cover-sheet-layout.is-institutional {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+    padding: 0.25in 0;
+  }
+
+  .apa-cover-zone-top {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4pt;
+    width: 100%;
+  }
+
+  .apa-cover-institution {
+    margin: 0;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 13pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    line-height: 1.45;
+    color: #000000;
+  }
+
+  .apa-cover-faculty {
+    margin: 0;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 12pt;
+    line-height: 1.5;
+    color: #000000;
+  }
+
+  .apa-cover-zone-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6pt;
+    max-width: 5.8in;
+  }
+
+  .apa-cover-doctype {
+    margin: 0;
+    font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
+    font-size: 11pt;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.4;
+    color: #000000;
+  }
+
+  .apa-cover-sheet-layout.is-institutional .apa-cover-title {
+    margin: 0;
+    font-size: 14pt;
+    font-weight: 700;
+    line-height: 1.55;
+  }
+
+  .apa-cover-zone-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2pt;
+  }
+
+  .apa-cover-meta-row {
+    margin: 0;
+    font-size: 12pt;
+    line-height: 1.75;
+    color: #000000;
+  }
+
+  .apa-cover-zone-date {
+    width: 100%;
+  }
+
+  .apa-cover-date {
+    margin: 0;
+    font-size: 12pt;
+    line-height: 1.5;
+    color: #000000;
+  }
+
   /* Matches docx cover: before=2160 twips (1.5in), after=480 twips (0.333in) */
   .apa-cover-block {
     margin-top: 1.5in;
@@ -105,7 +192,7 @@
     max-height: 1.15in;
     width: auto;
     height: auto;
-    margin: 0 auto 0.35in;
+    margin: 0 auto 0.2in;
     object-fit: contain;
   }
 
@@ -185,6 +272,42 @@
     page-break-inside: avoid;
   }
 
+  .apa-paper-figure.is-layout-center {
+    width: var(--fig-w, 75%);
+    max-width: 100%;
+    margin: 12pt auto;
+  }
+
+  .apa-paper-figure.is-layout-left {
+    width: var(--fig-w, 75%);
+    max-width: 100%;
+    margin: 12pt auto 12pt 0;
+  }
+
+  .apa-paper-figure.is-layout-right {
+    width: var(--fig-w, 75%);
+    max-width: 100%;
+    margin: 12pt 0 12pt auto;
+  }
+
+  .apa-paper-figure.is-layout-float-left {
+    float: left;
+    width: var(--fig-w, 50%);
+    max-width: 58%;
+    margin: 4pt 16pt 12pt 0;
+  }
+
+  .apa-paper-figure.is-layout-float-right {
+    float: right;
+    width: var(--fig-w, 50%);
+    max-width: 58%;
+    margin: 4pt 0 12pt 16pt;
+  }
+
+  .apa-float-clear {
+    clear: both;
+  }
+
   .apa-paper-figure-num {
     margin: 0;
     font-size: 12pt;
@@ -201,13 +324,29 @@
     color: #000000;
   }
 
-  /* Exact 5.625in (540px @ 96dpi) centered max-width — matches .docx & PDF 1:1 */
+  /* Scales faithfully within configurable figure width — matches .docx & PDF 1:1 */
   .apa-paper-figure-media {
     max-width: 5.625in;
-    width: auto;
+    width: 100%;
     height: auto;
     display: block;
     margin: 6pt auto;
+  }
+
+  .apa-paper-figure.is-layout-left .apa-paper-figure-media,
+  .apa-paper-figure.is-layout-float-left .apa-paper-figure-media {
+    margin: 6pt auto 6pt 0;
+  }
+
+  .apa-paper-figure.is-layout-right .apa-paper-figure-media,
+  .apa-paper-figure.is-layout-float-right .apa-paper-figure-media {
+    margin: 6pt 0 6pt auto;
+  }
+
+  .apa-paper-figure.is-framed .apa-paper-figure-media {
+    border: 0.75pt solid #000000;
+    padding: 4pt;
+    box-sizing: border-box;
   }
 
   .apa-paper-figure-media svg {
@@ -299,6 +438,7 @@
 
     .apa-paper-sheet.is-cover {
       height: auto !important;
+      min-height: 9in !important;
       break-after: page;
       page-break-after: always;
     }

@@ -1,7 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Code2, ImagePlus, Network, Plus, RefreshCw, Table2, Trash2 } from 'lucide-react';
+import {
+  FIGURE_LAYOUT_OPTIONS,
+  FIGURE_WIDTH_OPTIONS,
+} from '../core/figureLayout.ts';
 import { compressImageToDataUrl, type CompressedImageResult } from '../core/imageCompression.ts';
-import type { EssayFigure, EssayProject, EssayTable } from '../core/types.ts';
+import type {
+  EssayFigure,
+  EssayProject,
+  EssayTable,
+  FigureLayoutMode,
+  FigureWidthPercent,
+} from '../core/types.ts';
 import {
   generateComparisonTableFromProject,
   generateEssayMermaid,
@@ -14,6 +24,7 @@ interface DiagramTableStudioProps {
   onInsertCallout?: (calloutText: string) => void;
   onNotify?: (message: string) => void;
   defaultOpen?: boolean;
+  defaultAnchorBlockId?: string;
 }
 
 export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
@@ -22,6 +33,7 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
   onInsertCallout,
   onNotify,
   defaultOpen = true,
+  defaultAnchorBlockId = 'end',
 }) => {
   const [expanded, setExpanded] = useState(defaultOpen);
   const [mode, setMode] = useState<'diagrama' | 'imagen' | 'tabla'>('diagrama');
@@ -51,6 +63,8 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
 
   const [figTitle, setFigTitle] = useState('Estructura argumental del ensayo');
   const [figNote, setFigNote] = useState('Elaboración propia a partir de las fuentes organizadas.');
+  const [figLayout, setFigLayout] = useState<FigureLayoutMode>('center');
+  const [figWidthPercent, setFigWidthPercent] = useState<FigureWidthPercent>(75);
 
   const suggestedTable = useMemo(
     () => generateComparisonTableFromProject(project),
@@ -90,6 +104,8 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
     if (!svgMarkup) return;
 
     // Guardamos solo el SVG vectorial en .essai/Firestore (se rasteriza a PNG al vuelo al exportar .docx)
+    const isFloat = figLayout === 'float-left' || figLayout === 'float-right';
+    const safeWidth: FigureWidthPercent = isFloat && figWidthPercent === 100 ? 50 : figWidthPercent;
     const newFigure: EssayFigure = {
       id: `fig-${Date.now()}`,
       number: nextFigureNumber,
@@ -99,6 +115,9 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
       svgMarkup,
       width: 1200,
       height: 720,
+      layout: figLayout,
+      widthPercent: safeWidth,
+      anchorBlockId: defaultAnchorBlockId || 'end',
       createdAt: new Date().toISOString(),
     };
 
@@ -128,6 +147,8 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
 
   const handleInsertImageFigure = () => {
     if (!uploadedImage) return;
+    const isFloat = figLayout === 'float-left' || figLayout === 'float-right';
+    const safeWidth: FigureWidthPercent = isFloat && figWidthPercent === 100 ? 50 : figWidthPercent;
     const newFigure: EssayFigure = {
       id: `fig-${Date.now()}`,
       number: nextFigureNumber,
@@ -137,6 +158,9 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
       pngDataUrl: uploadedImage.dataUrl,
       width: uploadedImage.width,
       height: uploadedImage.height,
+      layout: figLayout,
+      widthPercent: safeWidth,
+      anchorBlockId: defaultAnchorBlockId || 'end',
       createdAt: new Date().toISOString(),
     };
 
@@ -367,6 +391,49 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
                 </label>
               </div>
 
+              <div className="two-col-spacious">
+                <label className="clean-field">
+                  <span className="field-label">Distribución en la hoja</span>
+                  <select
+                    className="app-input"
+                    value={figLayout}
+                    onChange={(e) => {
+                      const next = e.target.value as FigureLayoutMode;
+                      setFigLayout(next);
+                      if ((next === 'float-left' || next === 'float-right') && figWidthPercent === 100) {
+                        setFigWidthPercent(50);
+                      }
+                    }}
+                  >
+                    {FIGURE_LAYOUT_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="clean-field">
+                  <span className="field-label">Tamaño sobre el ancho útil</span>
+                  <select
+                    className="app-input"
+                    value={figWidthPercent}
+                    onChange={(e) => {
+                      const w = Number(e.target.value) as FigureWidthPercent;
+                      setFigWidthPercent(w);
+                      if (w === 100 && (figLayout === 'float-left' || figLayout === 'float-right')) {
+                        setFigLayout('center');
+                      }
+                    }}
+                  >
+                    {FIGURE_WIDTH_OPTIONS.map((w) => (
+                      <option key={w} value={w}>
+                        {w}% del ancho
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
               <div className="row-end">
                 <button
                   type="button"
@@ -424,6 +491,49 @@ export const DiagramTableStudio: React.FC<DiagramTableStudioProps> = ({
                     value={imgNote}
                     onChange={(e) => setImgNote(e.target.value)}
                   />
+                </label>
+              </div>
+
+              <div className="two-col-spacious">
+                <label className="clean-field">
+                  <span className="field-label">Distribución en la hoja</span>
+                  <select
+                    className="app-input"
+                    value={figLayout}
+                    onChange={(e) => {
+                      const next = e.target.value as FigureLayoutMode;
+                      setFigLayout(next);
+                      if ((next === 'float-left' || next === 'float-right') && figWidthPercent === 100) {
+                        setFigWidthPercent(50);
+                      }
+                    }}
+                  >
+                    {FIGURE_LAYOUT_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="clean-field">
+                  <span className="field-label">Tamaño sobre el ancho útil</span>
+                  <select
+                    className="app-input"
+                    value={figWidthPercent}
+                    onChange={(e) => {
+                      const w = Number(e.target.value) as FigureWidthPercent;
+                      setFigWidthPercent(w);
+                      if (w === 100 && (figLayout === 'float-left' || figLayout === 'float-right')) {
+                        setFigLayout('center');
+                      }
+                    }}
+                  >
+                    {FIGURE_WIDTH_OPTIONS.map((w) => (
+                      <option key={w} value={w}>
+                        {w}% del ancho
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
 

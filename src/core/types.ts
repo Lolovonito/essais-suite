@@ -236,6 +236,9 @@ export interface FacetBlock {
   reconnectsToTheme: boolean;
 }
 
+export type FigureWidthPercent = 35 | 50 | 75 | 100;
+export type FigureLayoutMode = 'left' | 'center' | 'right' | 'float-left' | 'float-right';
+
 export interface EssayFigure {
   id: string;
   number: number;
@@ -246,6 +249,10 @@ export interface EssayFigure {
   pngDataUrl?: string;
   width?: number;
   height?: number;
+  layout?: FigureLayoutMode;
+  widthPercent?: FigureWidthPercent;
+  anchorBlockId?: string;
+  framed?: boolean;
   createdAt: string;
 }
 

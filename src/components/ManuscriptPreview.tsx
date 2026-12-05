@@ -18,7 +18,12 @@ import {
   exportProjectToMarkdown,
   exportProjectToPdfFromEssai,
 } from '../core/exportApa.ts';
-import type { EssayProject, StageId, UserProfile } from '../core/types.ts';
+import {
+  groupFiguresByAnchor,
+  isFloatedFigure,
+  normalizeFigureLayout,
+} from '../core/figureLayout.ts';
+import type { EssayFigure, EssayProject, StageId, UserProfile } from '../core/types.ts';
 import { downloadBibliographyFile } from '../services/apa/bibliographyExchange.ts';
 import { checkOrphanCitations } from '../services/apa/orphanCitationChecker.ts';
 
@@ -359,21 +364,63 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             <section className="apa-paper-sheet is-cover" aria-label="Hoja 1: Portada APA 7">
               <div className="apa-page-num">1</div>
               <div
-                className={`apa-cover-block ${model.coverLogoDataUrl ? 'has-logo' : ''}`}
+                className={`apa-cover-sheet-layout ${model.usesInstitutionalCover ? 'is-institutional' : ''}`}
               >
-                {model.coverLogoDataUrl && (
-                  <img
-                    src={model.coverLogoDataUrl}
-                    alt="Escudo institucional"
-                    className="apa-cover-logo"
-                  />
+                {model.usesInstitutionalCover ? (
+                  <>
+                    <div className="apa-cover-zone-top">
+                      {model.coverLogoDataUrl && (
+                        <img
+                          src={model.coverLogoDataUrl}
+                          alt="Escudo institucional"
+                          className="apa-cover-logo"
+                        />
+                      )}
+                      {model.coverHeaderLines[0] && (
+                        <p className="apa-cover-institution">{model.coverHeaderLines[0]}</p>
+                      )}
+                      {model.coverHeaderLines.slice(1).map((line, i) => (
+                        <p key={i} className="apa-cover-faculty">
+                          {line}
+                        </p>
+                      ))}
+                    </div>
+                    <div className="apa-cover-zone-center">
+                      {model.coverDocumentLabel && (
+                        <p className="apa-cover-doctype">{model.coverDocumentLabel}</p>
+                      )}
+                      <p className="apa-cover-title">{model.fullTitle}</p>
+                    </div>
+                    <div className="apa-cover-zone-meta">
+                      {model.coverMetaEntries.map((entry, i) => (
+                        <p key={i} className="apa-cover-meta-row">
+                          <strong>{entry.label}:</strong> {entry.value}
+                        </p>
+                      ))}
+                    </div>
+                    {model.coverDateLine && (
+                      <div className="apa-cover-zone-date">
+                        <p className="apa-cover-date">{model.coverDateLine}</p>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className={`apa-cover-block ${model.coverLogoDataUrl ? 'has-logo' : ''}`}>
+                    {model.coverLogoDataUrl && (
+                      <img
+                        src={model.coverLogoDataUrl}
+                        alt="Escudo institucional"
+                        className="apa-cover-logo"
+                      />
+                    )}
+                    <p className="apa-cover-title">{model.fullTitle}</p>
+                    <div className="apa-cover-meta">
+                      {model.coverLines.map((line, idx) => (
+                        <p key={idx}>{line}</p>
+                      ))}
+                    </div>
+                  </div>
                 )}
-                <p className="apa-cover-title">{model.fullTitle}</p>
-                <div className="apa-cover-meta">
-                  {model.coverLines.map((line, idx) => (
-                    <p key={idx}>{line}</p>
-                  ))}
-                </div>
               </div>
             </section>
 
@@ -409,49 +456,86 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
               ))}
               <div ref={bodyContentRef}>
                 <p className="apa-body-centered-title">{model.fullTitle}</p>
-                {model.paragraphs.map((para) =>
-                  para.isHeading ? (
-                    <p
-                      key={para.key}
-                      className="apa-body-centered-title"
-                      style={{ marginTop: '12pt' }}
-                    >
-                      {para.text}
-                    </p>
-                  ) : para.isBlockQuote ? (
-                    <blockquote key={para.key} className="apa-paper-blockquote">
-                      {para.text}
-                    </blockquote>
-                  ) : (
-                    <p key={para.key} className="apa-paper-paragraph">
-                      {para.text}
-                    </p>
-                  )
-                )}
+                {(() => {
+                  const validBlockIds = new Set(model.blockOrder);
+                  const figuresByAnchor = groupFiguresByAnchor(model.figures, validBlockIds);
 
-                {model.figures.map((fig) => (
-                  <figure key={fig.id} className="apa-paper-figure">
-                    <p className="apa-paper-figure-num">Figura {fig.number}</p>
-                    <p className="apa-paper-figure-title">{fig.title}</p>
-                    {fig.pngDataUrl ? (
-                      <img
-                        src={fig.pngDataUrl}
-                        alt={`Figura ${fig.number}: ${fig.title}`}
-                        className="apa-paper-figure-media"
-                      />
-                    ) : fig.svgMarkup ? (
-                      <div
-                        className="apa-paper-figure-media"
-                        dangerouslySetInnerHTML={{ __html: fig.svgMarkup }}
-                      />
-                    ) : null}
-                    {fig.note && (
-                      <figcaption className="apa-paper-figure-note">
-                        <em>Nota.</em> {fig.note}
-                      </figcaption>
-                    )}
-                  </figure>
-                ))}
+                  const renderPreviewFigure = (fig: EssayFigure) => {
+                    const norm = normalizeFigureLayout(fig);
+                    return (
+                      <figure
+                        key={fig.id}
+                        className={`apa-paper-figure is-layout-${norm.layout} ${
+                          norm.framed ? 'is-framed' : ''
+                        }`}
+                        style={{ '--fig-w': `${norm.widthPercent}%` } as React.CSSProperties}
+                      >
+                        <p className="apa-paper-figure-num">Figura {fig.number}</p>
+                        <p className="apa-paper-figure-title">{fig.title}</p>
+                        {fig.pngDataUrl ? (
+                          <img
+                            src={fig.pngDataUrl}
+                            alt={`Figura ${fig.number}: ${fig.title}`}
+                            className="apa-paper-figure-media"
+                          />
+                        ) : fig.svgMarkup ? (
+                          <div
+                            className="apa-paper-figure-media"
+                            dangerouslySetInnerHTML={{ __html: fig.svgMarkup }}
+                          />
+                        ) : null}
+                        {fig.note && (
+                          <figcaption className="apa-paper-figure-note">
+                            <em>Nota.</em> {fig.note}
+                          </figcaption>
+                        )}
+                      </figure>
+                    );
+                  };
+
+                  return (
+                    <>
+                      {model.blockOrder.map((blockId) => {
+                        const blockParas = model.paragraphs.filter((p) => p.blockId === blockId);
+                        const headings = blockParas.filter((p) => p.isHeading);
+                        const bodyParas = blockParas.filter((p) => !p.isHeading);
+                        const anchored = figuresByAnchor.get(blockId) ?? [];
+                        const floated = anchored.filter((f) => isFloatedFigure(f));
+                        const stacked = anchored.filter((f) => !isFloatedFigure(f));
+
+                        return (
+                          <React.Fragment key={blockId}>
+                            {headings.map((para) => (
+                              <p
+                                key={para.key}
+                                className="apa-body-centered-title"
+                                style={{ marginTop: '12pt' }}
+                              >
+                                {para.text}
+                              </p>
+                            ))}
+                            {floated.map(renderPreviewFigure)}
+                            {bodyParas.map((para) =>
+                              para.isBlockQuote ? (
+                                <blockquote key={para.key} className="apa-paper-blockquote">
+                                  {para.text}
+                                </blockquote>
+                              ) : (
+                                <p key={para.key} className="apa-paper-paragraph">
+                                  {para.text}
+                                </p>
+                              )
+                            )}
+                            {floated.length > 0 && <div className="apa-float-clear" />}
+                            {stacked.map(renderPreviewFigure)}
+                          </React.Fragment>
+                        );
+                      })}
+                      {(figuresByAnchor.get('end') ?? []).map(renderPreviewFigure)}
+                      <div className="apa-float-clear" />
+                    </>
+                  );
+                })()}
 
                 {model.tables.map((tbl) => (
                   <div key={tbl.id} className="apa-paper-table-block">
