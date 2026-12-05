@@ -1,6 +1,8 @@
 <p align="center"><img src="https://raw.githubusercontent.com/AECODE-ConstruThon/correo-assets/main/encabezado-construthon.jpg" alt="ConstruThon: un edificio dibujado con letras y símbolos de código" width="100%"></p>
 
-# Essais Suite
+<p align="center"><strong>ConstruThon 2026 · Código de equipo: <code>CT-039</code> · Equipo: <code>SDLI</code></strong></p>
+
+# Essais Suite — Equipo CT-039 (SDLI)
 
 > **ConstruThon 2026** · Equipo **CT-039** · **SDLI**
 > Estudio interactivo *local-first* de investigación y escritura académica bajo norma APA 7 que combate el uso acrítico de la IA guiando al estudiante desde fuentes abiertas verificadas hasta su defensa ante sinodales sin suplantar su autoría.
@@ -91,8 +93,8 @@ En cumplimiento de los artículos 6.6 y 7.4 de las bases, se declaran los compon
 
 | Nombre | Rol |
 |---|---|
-| Adrian (`@Lolovonito`) | Arquitectura de producto, núcleo editorial APA 7, integración de IA/heurísticas y despliegue |
-| Salf423 (`@Salf423`) | Desarrollo del estudio editorial, flujo de escritura y validación funcional |
+| Adalid Arista (`@Lolovonito`) | Arquitectura de producto, núcleo editorial APA 7, integración de IA/heurísticas y despliegue |
+| Adrián Flores (`@Salf423`) | Desarrollo del estudio editorial, flujo de escritura y validación funcional |
 
 ## 7. Demo (opcional)
 
