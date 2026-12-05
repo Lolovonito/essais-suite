@@ -497,11 +497,47 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
                     <>
                       {model.blockOrder.map((blockId) => {
                         const blockParas = model.paragraphs.filter((p) => p.blockId === blockId);
-                        const headings = blockParas.filter((p) => p.isHeading);
-                        const bodyParas = blockParas.filter((p) => !p.isHeading);
                         const anchored = figuresByAnchor.get(blockId) ?? [];
                         const floated = anchored.filter((f) => isFloatedFigure(f));
                         const stacked = anchored.filter((f) => !isFloatedFigure(f));
+
+                        if (blockId === 'manual') {
+                          const firstBodyIdx = blockParas.findIndex((p) => !p.isHeading);
+                          return (
+                            <React.Fragment key={blockId}>
+                              {firstBodyIdx === -1 && floated.map(renderPreviewFigure)}
+                              {blockParas.map((para, idx) => (
+                                <React.Fragment key={para.key}>
+                                  {idx === firstBodyIdx && floated.map(renderPreviewFigure)}
+                                  {para.isHeading ? (
+                                    <p
+                                      className="apa-body-centered-title"
+                                      style={{
+                                        marginTop: '12pt',
+                                        textAlign: para.headingLevel === 2 ? 'left' : undefined,
+                                      }}
+                                    >
+                                      {para.text}
+                                    </p>
+                                  ) : para.isBlockQuote ? (
+                                    <blockquote className="apa-paper-blockquote">
+                                      {para.text}
+                                    </blockquote>
+                                  ) : (
+                                    <p className="apa-paper-paragraph">
+                                      {para.text}
+                                    </p>
+                                  )}
+                                </React.Fragment>
+                              ))}
+                              {floated.length > 0 && <div className="apa-float-clear" />}
+                              {stacked.map(renderPreviewFigure)}
+                            </React.Fragment>
+                          );
+                        }
+
+                        const headings = blockParas.filter((p) => p.isHeading);
+                        const bodyParas = blockParas.filter((p) => !p.isHeading);
 
                         return (
                           <React.Fragment key={blockId}>

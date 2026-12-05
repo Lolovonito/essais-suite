@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { getDocumentProfile } from '../../config/documentProfiles.ts';
 import { getDocumentTypeSpec } from '../../config/documentTypes.ts';
+import { hasActiveManualDraft } from '../../core/editorTools.ts';
 import { stripUndefinedDeep } from '../../core/essaiFormat.ts';
 import type {
   AdvisorFeedbackItem,
@@ -146,6 +147,58 @@ export function validateReviewCommentInput(input: {
   };
 }
 
+function buildManualDraftReviewSections(manualDraft: string): ReviewLinkSectionSnapshot[] {
+  const normalized = manualDraft.replace(/\r\n/g, '\n').trim();
+  if (!normalized) {
+    return [
+      {
+        id: 'manual',
+        title: 'Editor manual',
+        content: '',
+        kindLabel: 'Escritura libre',
+      },
+    ];
+  }
+
+  const lines = normalized.split('\n');
+  const sections: ReviewLinkSectionSnapshot[] = [];
+  let currentTitle = 'Editor manual';
+  let currentKind = 'Escritura libre';
+  let currentLines: string[] = [];
+
+  const flushCurrent = () => {
+    const content = currentLines.join('\n').trim();
+    if (!content && sections.length > 0) return;
+    const idx = sections.length;
+    sections.push({
+      id: idx === 0 && currentTitle === 'Editor manual' ? 'manual' : `manual-sec-${idx + 1}`,
+      title: currentTitle.slice(0, 120),
+      content,
+      kindLabel: currentKind,
+    });
+  };
+
+  for (const rawLine of lines) {
+    const headingMatch = rawLine.trim().match(/^(#{2,3})\s+(.+)$/);
+    if (headingMatch) {
+      if (currentLines.some((l) => l.trim().length > 0)) {
+        flushCurrent();
+      }
+      currentTitle = headingMatch[2].trim();
+      currentKind = headingMatch[1] === '###' ? 'Subapartado' : 'Apartado';
+      currentLines = [];
+      continue;
+    }
+    currentLines.push(rawLine);
+  }
+
+  if (currentLines.some((l) => l.trim().length > 0) || sections.length === 0) {
+    flushCurrent();
+  }
+
+  return sections.slice(0, 58);
+}
+
 /**
  * Construye una instantánea de solo lectura por apartados a partir del proyecto activo.
  */
@@ -167,29 +220,34 @@ export function buildReviewLinkSnapshot(
   const ttlMs = (options?.ttlDays ?? DEFAULT_REVIEW_LINK_TTL_DAYS) * 24 * 60 * 60 * 1000;
   const expiresAt = new Date(nowDate.getTime() + ttlMs).toISOString();
 
-  const sections: ReviewLinkSectionSnapshot[] = [];
-  sections.push({
-    id: 'intro',
-    title: spec.introLabel,
-    content: project.intro.content.trim(),
-    kindLabel: 'Apertura',
-  });
-
-  project.facets.slice(0, 56).forEach((facet, idx) => {
+  let sections: ReviewLinkSectionSnapshot[];
+  if (hasActiveManualDraft(project)) {
+    sections = buildManualDraftReviewSections(project.manualDraft ?? '');
+  } else {
+    sections = [];
     sections.push({
-      id: facet.id,
-      title: facet.title.trim() || `Apartado ${idx + 1}`,
-      content: facet.content.trim(),
-      kindLabel: profile.roles[facet.kind]?.label,
+      id: 'intro',
+      title: spec.introLabel,
+      content: project.intro.content.trim(),
+      kindLabel: 'Apertura',
     });
-  });
 
-  sections.push({
-    id: 'conclusion',
-    title: spec.conclusionLabel,
-    content: project.conclusion.content.trim(),
-    kindLabel: 'Cierre',
-  });
+    project.facets.slice(0, 56).forEach((facet, idx) => {
+      sections.push({
+        id: facet.id,
+        title: facet.title.trim() || `Apartado ${idx + 1}`,
+        content: facet.content.trim(),
+        kindLabel: profile.roles[facet.kind]?.label,
+      });
+    });
+
+    sections.push({
+      id: 'conclusion',
+      title: spec.conclusionLabel,
+      content: project.conclusion.content.trim(),
+      kindLabel: 'Cierre',
+    });
+  }
 
   const token = options?.token && isValidReviewToken(options.token)
     ? options.token

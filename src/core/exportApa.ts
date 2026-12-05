@@ -164,7 +164,7 @@ export function buildEssaiPrintHtml(
 
   const renderHtmlParagraph = (p: (typeof model.paragraphs)[number]) =>
     p.isHeading
-      ? `<p class="centered-title section-h1">${escapeHtml(p.text)}</p>`
+      ? `<p class="centered-title section-h1"${p.headingLevel === 2 ? ' style="text-align: left;"' : ''}>${escapeHtml(p.text)}</p>`
       : p.isBlockQuote
         ? `<blockquote class="blockquote">${escapeHtml(p.text)}</blockquote>`
         : `<p class="body-p">${escapeHtml(p.text)}</p>`;
@@ -172,11 +172,29 @@ export function buildEssaiPrintHtml(
   const bodyBlocksHtml = model.blockOrder
     .map((blockId) => {
       const blockParas = model.paragraphs.filter((p) => p.blockId === blockId);
-      const headings = blockParas.filter((p) => p.isHeading);
-      const bodyParas = blockParas.filter((p) => !p.isHeading);
       const anchored = figuresByAnchor.get(blockId) ?? [];
       const floated = anchored.filter((f) => isFloatedFigure(f));
       const stacked = anchored.filter((f) => !isFloatedFigure(f));
+
+      if (blockId === 'manual') {
+        const firstBodyIdx = blockParas.findIndex((p) => !p.isHeading);
+        const seqParts: string[] = [];
+        if (firstBodyIdx === -1) {
+          seqParts.push(...floated.map(renderHtmlFigure));
+        }
+        blockParas.forEach((para, idx) => {
+          if (idx === firstBodyIdx) {
+            seqParts.push(...floated.map(renderHtmlFigure));
+          }
+          seqParts.push(renderHtmlParagraph(para));
+        });
+        if (floated.length > 0) seqParts.push('<div class="apa-float-clear"></div>');
+        seqParts.push(...stacked.map(renderHtmlFigure));
+        return seqParts.filter(Boolean).join('\n');
+      }
+
+      const headings = blockParas.filter((p) => p.isHeading);
+      const bodyParas = blockParas.filter((p) => !p.isHeading);
 
       return [
         ...headings.map(renderHtmlParagraph),

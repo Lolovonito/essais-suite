@@ -312,7 +312,7 @@ export async function polishAcademicParagraph(
   if (!isAiConfigured(options.config) && !options.fetchFn) {
     throw new AiClientError(
       'NO_API_KEY',
-      'Configura tu clave API (BYOK en Perfil → Configuración de IA) o VITE_AI_PROXY_URL para usar el pulido asistido por IA.'
+      'Configura tu clave API (BYOK en Ajustes → Proveedor de IA (Opcional)) o VITE_AI_PROXY_URL para usar el pulido asistido por IA.'
     );
   }
 

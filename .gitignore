@@ -24,6 +24,7 @@ src-tauri/target/
 *.tsbuildinfo
 .firebase/
 .playwright-mcp/
+/essais/
 
 # Sistema y editores
 .DS_Store

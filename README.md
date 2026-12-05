@@ -11,7 +11,7 @@
 
 - [x] La solución abre y completa su caso de uso principal **sin errores** (bases, art. 6.5).
 - [x] Hay un enlace para probarla ([essais-estudio.web.app](https://essais-estudio.web.app)) y **seguirá disponible hasta el final del Demo Day** (6.2 y 6.4).
-- [x] Agregué como colaboradora de este repositorio (`ct-039-sdli`) la cuenta de AECODE (`construthon-aecode`) (6.3).
+- [x] Agregué como colaboradora de este repositorio ([https://github.com/Lolovonito/essais-suite](https://github.com/Lolovonito/essais-suite)) la cuenta de AECODE (`construthon-aecode`) (6.3).
 - [x] No hay claves, contraseñas ni datos personales en el repositorio **ni en su historial** (7.5).
 - [x] Usé solo datos de prueba o públicos (2.7).
 - [x] Declaré la IA que usé y los componentes reutilizados (secciones 3 y 5).
@@ -19,7 +19,7 @@
 
 ## 1. Problema e impacto — criterio A (25 puntos)
 
-- **El problema real:** En la educación digital, bachillerato y educación superior (incluidos programas técnicos, de ingeniería y arquitectura del sector AEC), el **uso excesivo y acrítico de inteligencia artificial generativa** (bases, art. 2.2) produce trabajos con citas inventadas, pérdida de voz propia y ausencia de verificación documental. Paralelamente, investigar y redactar con rigor APA 7 suele fragmentarse entre decenas de pestañas, PDFs dispersos y editores que no comprueban si lo citado en el texto coincide con las referencias finales.
+- **El problema real (Eje 5: Uso excesivo de la IA — *"Usar la IA sin perder el criterio profesional"*):** En la educación digital, bachillerato y educación superior (incluidos programas técnicos, de ingeniería y arquitectura del sector AEC), el **uso excesivo y acrítico de inteligencia artificial generativa** (bases, art. 2.2) produce trabajos con citas inventadas, pérdida de voz propia y ausencia de verificación documental. Paralelamente, investigar y redactar con rigor APA 7 suele fragmentarse entre decenas de pestañas, PDFs dispersos y editores que no comprueban si lo citado en el texto coincide con las referencias finales.
 - **Para quién es:** Estudiantes que elaboran ensayos académicos, tesis, tesinas o reportes técnicos bajo rúbricas reales; docentes y asesores que evalúan entregas por apartados; e investigadores que requieren trazabilidad documental.
 - **Qué cambia con ella:** Antes, la persona alternaba entre buscadores desconectados o delegaba la redacción a un chat de IA sin control de fuentes ni originalidad. Ahora, trabaja en una única cabina *local-first* donde busca literatura abierta real con DOI, captura fichas verificadas, redacta en **Modo Guiado** (7 etapas) o **Modo Rápido** (3 vistas), audita voz propia y citas huérfanas, entrena su defensa oral y obtiene un **Registro de Proceso de Autoría**, fortaleciendo su criterio profesional sin sustituirlo (bases, art. 2.3 y alineación con ENIA 2026-2030).
 
@@ -75,7 +75,7 @@ En cumplimiento de los artículos 6.6 y 7.4 de las bases, se declaran los compon
 | Componente | Origen y licencia | ¿Existía antes del 5 de diciembre? |
 |---|---|---|
 | Base previa de `essais-suite` (núcleo React/Vite/TS, 7 etapas, buscador federado, visor, auditor de voz, citas huérfanas, simulador de sinodales, exportador `.docx`/PDF y modo rápido/guiado) | Repositorio propio previo (`Lolovonito/essais-suite`, commits `0601db3`–`cd7ddce`) | Sí |
-| Evolución en ConstruThon: liberación como edición 100% abierta sin paywalls (`1f49e08`), cinta editorial completa tipo Word/Docs con esquema y buscar/reemplazar en Etapa VI (`a4beec1`), eliminación directa de bloques `P1..Pn` y arrastre libre de fichas sobre la hoja (`b9b8673`), más adecuación de seguridad, `.env.example`, reglas de agentes y documentación | Construido durante ConstruThon 2026 (Equipo CT-039 · SDLI) | No |
+| Evolución construida en ConstruThon: liberación como edición 100% abierta sin paywalls (`1f49e08`), cinta editorial completa tipo Word/Docs con esquema y buscar/reemplazar en Etapa VI (`a4beec1`), eliminación directa de bloques `P1..Pn` y arrastre libre de fichas (`b9b8673`), banco de 240 temas + visor OJS inline (`cf4d715`, `d538855`, `21d3d05`), portada institucional estructurada y distribución de figuras sobre hoja (`540dd09`), sincronización única editor manual Etapa VI → VII, historial de 15 versiones con respaldo automático, blindaje proxy IA + BYOK opcional (`8239c7a`) y ajustes finales pre-entrega (orden secuencial de encabezados, enlaces de revisión en modo manual y limpieza del repo) | Construido y adaptado hoy durante ConstruThon 2026 (Equipo CT-039 · SDLI) | No |
 | `react` y `react-dom` (`^19.0.0`) | [react.dev](https://react.dev/) · Licencia **MIT** | Sí |
 | `vite` (`^6.1.0`) y `@vitejs/plugin-react` (`^4.3.4`) | [vite.dev](https://vite.dev/) · Licencia **MIT** | Sí |
 | `typescript` (`~5.7.3`) | [typescriptlang.org](https://www.typescriptlang.org/) · Licencia **Apache-2.0** | Sí |

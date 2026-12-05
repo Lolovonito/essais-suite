@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Timestamp } from 'firebase/firestore';
 
 import { buildApa7DocxFromEssai } from '../src/core/docxBuilder.ts';
 import {
@@ -25,7 +26,10 @@ import {
   RESTORE_BACKUP_LABEL,
   restoreProjectVersion,
 } from '../src/core/versionHistory.ts';
-import { analyzeAdvisorGuidelines } from '../src/services/ai/academicAi.ts';
+import {
+  analyzeAdvisorGuidelines,
+  polishAcademicParagraph,
+} from '../src/services/ai/academicAi.ts';
 import {
   AiClientError,
   chatCompletion,
@@ -38,6 +42,10 @@ import {
 import { checkOrphanCitations } from '../src/services/apa/orphanCitationChecker.ts';
 import { runVoiceAudit } from '../src/services/auditor/voiceAuditor.ts';
 import { extractDocumentFileText } from '../src/services/files/rubricFileParser.ts';
+import {
+  buildFirestoreReviewLinkPayload,
+  buildReviewLinkSnapshot,
+} from '../src/services/review/reviewLinksService.ts';
 
 function createMemoryStorage(): AiConsentStorageLike {
   const map = new Map<string, string>();
@@ -304,4 +312,93 @@ test('aiClient prioridad estricta: BYOK > VITE_AI_PROXY_URL (sin Authorization) 
   );
   assert.equal(localGuidelines.usedFallback, true);
   assert.equal(localGuidelines.guidelines.wordCountTarget, 1200);
+
+  // Mensaje de pulido sin IA apunta a Ajustes → Proveedor de IA (Opcional)
+  await assert.rejects(
+    () =>
+      polishAcademicParagraph('Párrafo de prueba para validar mensaje.', {
+        config: { apiKey: '', proxyUrl: '' },
+      }),
+    (err: unknown) =>
+      err instanceof AiClientError &&
+      err.code === 'NO_API_KEY' &&
+      err.message.includes('Ajustes → Proveedor de IA (Opcional)')
+  );
+});
+
+test('Modo manual con múltiples encabezados ##/### intercalados: paridad secuencial 1:1 en modelo, PDF HTML, .docx y reviewLinks', async () => {
+  const base = createBlankProject(undefined, 'argumentativo', 'IA y criterio', '¿Cómo preservar criterio?', 'tesis');
+  base.meta.title = 'Criterio profesional frente a la IA generativa';
+
+  const interleavedManual = [
+    '## Primera sección: Planteamiento',
+    'Párrafo uno explica el problema central en el aula contemporánea.',
+    '### Subapartado 1.1: Evidencia empírica',
+    'Párrafo dos detalla el contraste metodológico entre fuentes primarias.',
+    '## Segunda sección: Conclusiones',
+    'Párrafo tres sintetiza el criterio profesional del autor.',
+  ].join('\n');
+
+  const edited = applyManualDraftToProject(enterManualDraftMode(base), interleavedManual);
+  const doc = serializeEssaiDocument(edited);
+  const model = buildEssaiRenderModel(doc);
+
+  const expectedSequence = [
+    'Primera sección: Planteamiento',
+    'Párrafo uno explica el problema central en el aula contemporánea.',
+    'Subapartado 1.1: Evidencia empírica',
+    'Párrafo dos detalla el contraste metodológico entre fuentes primarias.',
+    'Segunda sección: Conclusiones',
+    'Párrafo tres sintetiza el criterio profesional del autor.',
+  ];
+
+  // 1. Orden exacto en buildEssaiRenderModel
+  assert.deepEqual(
+    model.paragraphs.map((p) => p.text),
+    expectedSequence
+  );
+  assert.equal(model.paragraphs[0].isHeading, true);
+  assert.equal(model.paragraphs[0].headingLevel, 1);
+  assert.equal(model.paragraphs[2].isHeading, true);
+  assert.equal(model.paragraphs[2].headingLevel, 2);
+  assert.equal(model.paragraphs[4].isHeading, true);
+  assert.equal(model.paragraphs[4].headingLevel, 1);
+
+  // 2. Orden estrictamente creciente en HTML de impresión/PDF (no agrupa encabezados arriba)
+  const printHtml = buildEssaiPrintHtml(doc);
+  let lastHtmlPos = -1;
+  for (const snippet of expectedSequence) {
+    const pos = printHtml.indexOf(snippet);
+    assert.ok(pos > lastHtmlPos, `HTML PDF rompió orden secuencial en: ${snippet}`);
+    lastHtmlPos = pos;
+  }
+
+  // 3. Orden estrictamente creciente en Word (.docx)
+  const docxBytes = await buildApa7DocxFromEssai(doc);
+  const docxFile = new File([docxBytes], 'manual-headings-order.docx', {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  const extracted = await extractDocumentFileText(docxFile);
+  let lastDocxPos = -1;
+  for (const snippet of expectedSequence) {
+    const pos = extracted.extractedText.indexOf(snippet);
+    assert.ok(pos > lastDocxPos, `Word .docx rompió orden secuencial en: ${snippet}`);
+    lastDocxPos = pos;
+  }
+
+  // 4. Enlace de revisión en modo manual genera apartados desde manualDraft y expiresAt como Firestore Timestamp
+  const reviewSnap = buildReviewLinkSnapshot(edited, 'uid-autor-test', {
+    storageMode: 'firestore',
+  });
+  assert.equal(reviewSnap.sections.length, 3);
+  assert.equal(reviewSnap.sections[0].title, 'Primera sección: Planteamiento');
+  assert.ok(reviewSnap.sections[0].content.includes('Párrafo uno'));
+  assert.equal(reviewSnap.sections[1].title, 'Subapartado 1.1: Evidencia empírica');
+  assert.ok(reviewSnap.sections[1].content.includes('Párrafo dos'));
+  assert.equal(reviewSnap.sections[2].title, 'Segunda sección: Conclusiones');
+  assert.ok(reviewSnap.sections[2].content.includes('Párrafo tres'));
+
+  const fsPayload = buildFirestoreReviewLinkPayload(reviewSnap);
+  assert.ok(fsPayload.expiresAt instanceof Timestamp);
+  assert.ok(fsPayload.expiresAt.toMillis() > Date.now());
 });
