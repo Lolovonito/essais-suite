@@ -1,9 +1,14 @@
+import { normalizeInstitutionalCover } from './institutionalCover.ts';
 import { normalizeProject } from './sampleProject.ts';
 import type { AppSettings, EssayProject, UserProfile } from './types.ts';
 
 const DB_NAME = 'essais_studio_db';
 const DB_VERSION = 1;
 const STORE_NAME = 'projects';
+const PROFILE_DB_NAME = 'essais_profile_db';
+const PROFILE_DB_VERSION = 1;
+const PROFILE_STORE = 'profile';
+const PROFILE_RECORD_ID = 'current';
 const LEGACY_KEY = 'essais.activeProject.lyc3.v1';
 const PROFILE_KEY = 'essais.userProfile.v1';
 const SETTINGS_KEY = 'essais.appSettings.v1';
@@ -169,24 +174,108 @@ export function duplicateProject(project: EssayProject): EssayProject {
   };
 }
 
+function openProfileDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(PROFILE_DB_NAME, PROFILE_DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(PROFILE_STORE)) {
+          db.createObjectStore(PROFILE_STORE, { keyPath: 'id' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export function normalizeUserProfile(raw?: Partial<UserProfile> | null): UserProfile {
+  const merged: UserProfile = {
+    ...DEFAULT_PROFILE,
+    ...(raw ?? {}),
+  };
+  const cover = normalizeInstitutionalCover(raw?.institutionalCover, merged);
+  return {
+    name: cover.studentName || merged.name,
+    institution: cover.institution || merged.institution,
+    course: cover.subject || merged.course,
+    instructor: cover.advisorName || merged.instructor,
+    institutionalCover: cover,
+  };
+}
+
 export function loadUserProfile(): UserProfile {
-  if (typeof localStorage === 'undefined') return DEFAULT_PROFILE;
+  if (typeof localStorage === 'undefined') return normalizeUserProfile(DEFAULT_PROFILE);
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return DEFAULT_PROFILE;
-    return { ...DEFAULT_PROFILE, ...(JSON.parse(raw) as Partial<UserProfile>) };
+    if (!raw) return normalizeUserProfile(DEFAULT_PROFILE);
+    return normalizeUserProfile(JSON.parse(raw) as Partial<UserProfile>);
   } catch {
-    return DEFAULT_PROFILE;
+    return normalizeUserProfile(DEFAULT_PROFILE);
   }
 }
 
 export function saveUserProfile(profile: UserProfile): void {
-  if (typeof localStorage === 'undefined') return;
-  try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-  } catch {
-    // Ignorar
+  const normalized = normalizeUserProfile(profile);
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(normalized));
+    } catch {
+      // Si localStorage excede cuota con logo, guardar sin logo en localStorage y completo en IndexedDB
+      try {
+        const withoutLogo: UserProfile = {
+          ...normalized,
+          institutionalCover: normalized.institutionalCover
+            ? { ...normalized.institutionalCover, logoDataUrl: undefined }
+            : undefined,
+        };
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(withoutLogo));
+      } catch {
+        // Ignorar
+      }
+    }
   }
+  void saveUserProfileToStore(normalized);
+}
+
+export async function saveUserProfileToStore(profile: UserProfile): Promise<void> {
+  const normalized = normalizeUserProfile(profile);
+  const db = await openProfileDb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(PROFILE_STORE, 'readwrite');
+      tx.objectStore(PROFILE_STORE).put({ id: PROFILE_RECORD_ID, profile: normalized });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+export async function loadUserProfileFromStore(): Promise<UserProfile> {
+  const fallback = loadUserProfile();
+  const db = await openProfileDb();
+  if (!db) return fallback;
+  const stored = await new Promise<UserProfile | null>((resolve) => {
+    try {
+      const tx = db.transaction(PROFILE_STORE, 'readonly');
+      const req = tx.objectStore(PROFILE_STORE).get(PROFILE_RECORD_ID);
+      req.onsuccess = () => {
+        const rec = req.result as { profile?: Partial<UserProfile> } | undefined;
+        resolve(rec?.profile ? normalizeUserProfile(rec.profile) : null);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return stored ?? fallback;
 }
 
 export function loadAppSettings(): AppSettings {

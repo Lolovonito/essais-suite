@@ -8,6 +8,7 @@ import {
   type EssaiDocument,
 } from '../core/essaiFormat.ts';
 import { optimizeProjectImagesForStorage } from '../core/imageCompression.ts';
+import { normalizeInstitutionalCover } from '../core/institutionalCover.ts';
 import { normalizeProject } from '../core/sampleProject.ts';
 import type { EssayProject, UserProfile } from '../core/types.ts';
 import { db } from './firebase.ts';
@@ -49,6 +50,9 @@ export async function loadUserCloudData(uid: string): Promise<{
           institution: profileData.institution ?? '',
           course: profileData.course ?? 'Lengua y Comunicación III',
           instructor: profileData.instructor ?? '',
+          institutionalCover: profileData.institutionalCover
+            ? normalizeInstitutionalCover(profileData.institutionalCover, profileData)
+            : undefined,
         }
       : null,
   };

@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   BookmarkCheck,
   BookmarkPlus,
   BookOpen,
   Compass,
+  Download,
   Edit3,
   Feather,
   Globe,
@@ -12,6 +13,7 @@ import {
   Plus,
   Search,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   type CatalogMode,
@@ -19,6 +21,11 @@ import {
   lookupSourceByDoi,
   searchCuratedWithMeta,
 } from '../core/academicSearch.ts';
+import {
+  detectAndParseBibliography,
+  downloadBibliographyFile,
+  mergeImportedSources,
+} from '../services/apa/bibliographyExchange.ts';
 import {
   getConfiguredReaderProxyUrl,
   isTauriEnvironment,
@@ -40,11 +47,14 @@ import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
 interface ResearchPanelProps {
   layout: 'stage' | 'drawer';
   documentType?: DocumentKind;
+  projectTitle?: string;
   advisorGuidelines?: AdvisorGuidelines;
   sources: AcademicSource[];
   cards: StudioCard[];
   usedSourceIds: string[];
+  bibImportTrigger?: number;
   onSaveSource: (source: AcademicSource) => void;
+  onImportSources?: (sources: AcademicSource[], summary: { addedCount: number; skippedCount: number; format: 'bib' | 'ris' }) => void;
   onRemoveSource: (sourceId: string) => void;
   onOpenReader: (source: AcademicSource) => void;
   onQuickCite?: (source: AcademicSource, style: 'narrativa' | 'parentetica') => void;
@@ -52,16 +62,20 @@ interface ResearchPanelProps {
   onUpdateCard?: (card: StudioCard) => void;
   onInsertCardIntoActive?: (card: StudioCard) => void;
   onDeleteCard: (cardId: string) => void;
+  onNotify?: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
 }
 
 export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   layout,
   documentType = 'ensayo',
+  projectTitle,
   advisorGuidelines,
   sources,
   cards,
   usedSourceIds,
+  bibImportTrigger,
   onSaveSource,
+  onImportSources,
   onRemoveSource,
   onOpenReader,
   onQuickCite,
@@ -69,6 +83,7 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   onUpdateCard,
   onInsertCardIntoActive,
   onDeleteCard,
+  onNotify,
 }) => {
   const docProfile = getDocumentProfile(documentType);
   const docRoles = resolveDocumentRoles(documentType, advisorGuidelines);
@@ -109,6 +124,59 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
   const [bookGiven, setBookGiven] = useState('');
   const [bookYear, setBookYear] = useState('2024');
   const [bookVenue, setBookVenue] = useState('');
+  const [bibImportSummary, setBibImportSummary] = useState<string | null>(null);
+  const bibFileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastBibTriggerRef = useRef<number>(bibImportTrigger ?? 0);
+
+  useEffect(() => {
+    if (
+      layout === 'stage' &&
+      bibImportTrigger &&
+      bibImportTrigger !== lastBibTriggerRef.current
+    ) {
+      lastBibTriggerRef.current = bibImportTrigger;
+      setSourceMode('indirecta');
+      window.setTimeout(() => bibFileInputRef.current?.click(), 40);
+    }
+  }, [bibImportTrigger, layout]);
+
+  const handleBibRisFileSelected = async (file: File) => {
+    try {
+      const raw = await file.text();
+      const parsed = detectAndParseBibliography(raw, file.name);
+      if (parsed.sources.length === 0) {
+        const msg = `No se encontraron referencias válidas en «${file.name}». Verifica que sea .bib (BibTeX) o .ris (RIS).`;
+        setBibImportSummary(msg);
+        onNotify?.(msg, { tone: 'error' });
+        return;
+      }
+
+      const { added, skippedDuplicates } = mergeImportedSources(sources, parsed.sources);
+      if (onImportSources) {
+        onImportSources(added, {
+          addedCount: added.length,
+          skippedCount: skippedDuplicates,
+          format: parsed.format,
+        });
+      } else {
+        for (const src of added) onSaveSource(src);
+      }
+
+      const fmtLabel = parsed.format === 'bib' ? 'BibTeX (.bib)' : 'RIS (.ris)';
+      const summaryMsg =
+        added.length > 0
+          ? `Importación ${fmtLabel}: ${added.length} fuente(s) agregada(s)${
+              skippedDuplicates > 0 ? ` y ${skippedDuplicates} duplicada(s) omitida(s)` : ''
+            }.`
+          : `Importación ${fmtLabel}: las ${skippedDuplicates} referencia(s) detectadas ya estaban guardadas.`;
+      setBibImportSummary(summaryMsg);
+      onNotify?.(summaryMsg);
+    } catch {
+      const msg = 'No pudimos leer el archivo bibliográfico seleccionado.';
+      setBibImportSummary(msg);
+      onNotify?.(msg, { tone: 'error' });
+    }
+  };
 
   const savedIds = new Set(sources.map((s) => s.id));
   const usedSet = new Set(usedSourceIds);
@@ -418,6 +486,25 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                   <button
                     type="button"
                     className="action-outline sm"
+                    onClick={() => bibFileInputRef.current?.click()}
+                  >
+                    <Upload size={14} strokeWidth={1.5} aria-hidden="true" /> Importar .bib / .ris
+                  </button>
+                  <input
+                    ref={bibFileInputRef}
+                    type="file"
+                    accept=".bib,.bibtex,.ris,text/plain"
+                    className="sr-hidden"
+                    aria-label="Importar archivo BibTeX (.bib) o RIS (.ris)"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleBibRisFileSelected(file);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="action-outline sm"
                     aria-expanded={showDoiBox}
                     onClick={() => setShowDoiBox((v) => !v)}
                   >
@@ -483,6 +570,12 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                     </div>
                   </label>
                 </form>
+              )}
+
+              {bibImportSummary && (
+                <div className="editorial-note tone-success" role="status">
+                  <span>{bibImportSummary}</span>
+                </div>
               )}
 
               <div className="editorial-note">
@@ -630,14 +723,40 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                   <h2 className="section-heading">
                     Lecturas guardadas <span className="mono-num muted-count">({sources.length})</span>
                   </h2>
-                  <button
-                    type="button"
-                    className="action-outline sm"
-                    aria-expanded={showBookForm}
-                    onClick={() => setShowBookForm((v) => !v)}
-                  >
-                    <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Libro de papel
-                  </button>
+                  <div className="row-actions-compact">
+                    {sources.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="action-outline sm"
+                          onClick={() => {
+                            downloadBibliographyFile(sources, 'bib', projectTitle);
+                            onNotify?.(`Referencias exportadas en formato BibTeX (.bib).`);
+                          }}
+                        >
+                          <Download size={13} strokeWidth={1.5} aria-hidden="true" /> Exportar .bib
+                        </button>
+                        <button
+                          type="button"
+                          className="action-outline sm"
+                          onClick={() => {
+                            downloadBibliographyFile(sources, 'ris', projectTitle);
+                            onNotify?.(`Referencias exportadas en formato RIS (.ris).`);
+                          }}
+                        >
+                          <Download size={13} strokeWidth={1.5} aria-hidden="true" /> Exportar .ris
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className="action-outline sm"
+                      aria-expanded={showBookForm}
+                      onClick={() => setShowBookForm((v) => !v)}
+                    >
+                      <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Libro de papel
+                    </button>
+                  </div>
                 </div>
 
                 {showBookForm && (

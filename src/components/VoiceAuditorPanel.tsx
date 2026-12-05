@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -26,6 +26,7 @@ interface VoiceAuditorPanelProps {
   isReadOnly?: boolean;
   compact?: boolean;
   defaultOpen?: boolean;
+  openSignal?: number;
 }
 
 function updateBlockText(
@@ -83,8 +84,21 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
   isReadOnly = false,
   compact = false,
   defaultOpen = true,
+  openSignal,
 }) => {
   const [expanded, setExpanded] = useState(defaultOpen);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const lastOpenSignalRef = useRef<number>(openSignal ?? 0);
+
+  useEffect(() => {
+    if (openSignal && openSignal !== lastOpenSignalRef.current) {
+      lastOpenSignalRef.current = openSignal;
+      setExpanded(true);
+      window.setTimeout(() => {
+        sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    }
+  }, [openSignal]);
   const [activeTab, setActiveTab] = useState<'originalidad' | 'cliches' | 'ritmo' | 'pulido'>('originalidad');
 
   const blocks = useMemo(() => extractAuditBlocks(project), [project]);
@@ -580,7 +594,12 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
   }
 
   return (
-    <section className="surface-well stack-md no-print" aria-label="Auditor de voz, estilo y originalidad">
+    <section
+      ref={sectionRef}
+      id="voice-auditor-panel"
+      className="surface-well stack-md no-print"
+      aria-label="Auditor de voz, estilo y originalidad"
+    >
       <div className="row-between wrap-row">
         <div className="stack-xs">
           <h2 className="section-heading">Voz propia, originalidad (&lt;25%) y co-redactor</h2>

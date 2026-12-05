@@ -95,6 +95,20 @@
     text-align: center;
   }
 
+  .apa-cover-block.has-logo {
+    margin-top: 0.6in;
+  }
+
+  .apa-cover-logo {
+    display: block;
+    max-width: 1.15in;
+    max-height: 1.15in;
+    width: auto;
+    height: auto;
+    margin: 0 auto 0.35in;
+    object-fit: contain;
+  }
+
   .apa-cover-title {
     font-family: 'Times New Roman', Times, 'Liberation Serif', Georgia, serif;
     font-size: 12pt;

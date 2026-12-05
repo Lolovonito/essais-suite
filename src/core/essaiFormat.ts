@@ -5,8 +5,15 @@ import {
   isBlockQuote,
   type FormattedReferenceParts,
 } from './apa.ts';
+import { resolveDocumentCover } from './institutionalCover.ts';
 import { normalizeProject } from './sampleProject.ts';
-import type { DocumentKind, EssayFigure, EssayProject, EssayTable } from './types.ts';
+import type {
+  DocumentKind,
+  EssayFigure,
+  EssayProject,
+  EssayTable,
+  UserProfile,
+} from './types.ts';
 
 export const ESSAI_FILE_EXTENSION = '.essai';
 export const ESSAI_FORMAT_ID = 'essai';
@@ -83,6 +90,10 @@ export interface EssaiRenderModel {
   documentLabel: string;
   fullTitle: string;
   coverLines: string[];
+  coverLogoDataUrl?: string;
+  coverLogoWidth?: number;
+  coverLogoHeight?: number;
+  usesInstitutionalCover?: boolean;
   abstractHeading?: string;
   abstractText?: string;
   paragraphs: RenderedParagraph[];
@@ -167,7 +178,10 @@ export function parseEssaiDocument(rawText: string): EssayProject {
  * Es la única fuente de verdad usada por Vista Previa Web, PDF y Word (.docx) para
  * garantizar paridad exacta en portada, párrafos, citas, figuras, tablas y referencias.
  */
-export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
+export function buildEssaiRenderModel(
+  doc: EssaiDocument,
+  options?: { institutionalProfile?: UserProfile | null }
+): EssaiRenderModel {
   const project = doc.project;
   const docType: DocumentKind = project.meta.documentType ?? 'ensayo';
   const docSpec = getDocumentTypeSpec(docType);
@@ -188,14 +202,8 @@ export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
       : `${baseTitle}: ${sub}`
     : baseTitle;
 
-  const coverLines = [
-    project.meta.author.trim() || 'Estudiante',
-    exportProfile.coverTypeLine ?? '',
-    project.meta.institution.trim(),
-    project.meta.course.trim(),
-    project.meta.instructor.trim(),
-    project.meta.date.trim(),
-  ].filter(Boolean);
+  const resolvedCover = resolveDocumentCover(project, options?.institutionalProfile);
+  const coverLines = resolvedCover.coverLines;
 
   let abstractText: string | undefined;
   if (exportProfile.includeAbstractBlock) {
@@ -266,6 +274,10 @@ export function buildEssaiRenderModel(doc: EssaiDocument): EssaiRenderModel {
     documentLabel: docSpec.cardTitle,
     fullTitle,
     coverLines,
+    coverLogoDataUrl: resolvedCover.logoDataUrl,
+    coverLogoWidth: resolvedCover.logoWidth,
+    coverLogoHeight: resolvedCover.logoHeight,
+    usesInstitutionalCover: resolvedCover.enabled,
     abstractHeading: abstractText ? exportProfile.abstractHeading : undefined,
     abstractText,
     paragraphs,

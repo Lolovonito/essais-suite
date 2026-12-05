@@ -23,7 +23,8 @@ import {
   type EssaiDocument,
   type EssaiLayoutSpec,
 } from './essaiFormat.ts';
-import type { EssayFigure, EssayProject, EssayTable } from './types.ts';
+import { ensureDocxCompatibleImageDataUrl } from './imageCompression.ts';
+import type { EssayFigure, EssayProject, EssayTable, UserProfile } from './types.ts';
 
 const encoder = new TextEncoder();
 
@@ -159,8 +160,11 @@ function wParagraph(
   return `<w:p><w:pPr>${pb}${spacing}${ind}${jc}</w:pPr>${runsXml}</w:p>`;
 }
 
-export function buildApa7DocxBytes(project: EssayProject): Uint8Array {
-  const model = buildEssaiRenderModel(serializeEssaiDocument(project));
+export function buildApa7DocxBytes(
+  project: EssayProject,
+  options?: { institutionalProfile?: UserProfile | null }
+): Uint8Array {
+  const model = buildEssaiRenderModel(serializeEssaiDocument(project), options);
   const { layout } = model;
   const inToTwips = (inches: number) => Math.round(inches * 1440);
   const indentTwips = inToTwips(layout.indentIn);
@@ -467,8 +471,11 @@ function buildApaFigureBlock(figureData: EssayFigure, layout: EssaiLayoutSpec): 
  * compartiendo exactamente la misma geometría, tipografía, colores, imágenes y disposición
  * que la vista previa web y la exportación PDF.
  */
-export async function buildApa7DocxFromEssai(essaiDoc: EssaiDocument): Promise<Uint8Array> {
-  const model = buildEssaiRenderModel(essaiDoc);
+export async function buildApa7DocxFromEssai(
+  essaiDoc: EssaiDocument,
+  options?: { institutionalProfile?: UserProfile | null }
+): Promise<Uint8Array> {
+  const model = buildEssaiRenderModel(essaiDoc, options);
   const { layout } = model;
   const inToTwips = (inches: number) => Math.round(inches * 1440);
   const lineTwips = Math.round(layout.lineHeight * 240);
@@ -479,12 +486,43 @@ export async function buildApa7DocxFromEssai(essaiDoc: EssaiDocument): Promise<U
 
   const children: Array<Paragraph | Table> = [];
 
-  // Página 1: Portada APA 7
+  // Página 1: Portada APA 7 (con escudo institucional opcional centrado)
+  let hasCoverLogo = false;
+  if (model.coverLogoDataUrl) {
+    try {
+      const compat = await ensureDocxCompatibleImageDataUrl(model.coverLogoDataUrl);
+      const logoBytes = dataUrlToUint8Array(compat.dataUrl);
+      const natW = model.coverLogoWidth && model.coverLogoWidth > 0 ? model.coverLogoWidth : 120;
+      const natH = model.coverLogoHeight && model.coverLogoHeight > 0 ? model.coverLogoHeight : 120;
+      const maxLogoPx = 104;
+      const logoScale = Math.min(1, maxLogoPx / Math.max(natW, natH));
+      const targetW = Math.max(32, Math.round(natW * logoScale));
+      const targetH = Math.max(32, Math.round(natH * logoScale));
+
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: inToTwips(0.45), after: inToTwips(0.35) },
+          children: [
+            new ImageRun({
+              type: compat.type,
+              data: logoBytes,
+              transformation: { width: targetW, height: targetH },
+            }),
+          ],
+        })
+      );
+      hasCoverLogo = true;
+    } catch {
+      // Si el logo no se puede decodificar, continúa con portada textual APA 7 limpia
+    }
+  }
+
   children.push(
     new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: {
-        before: inToTwips(layout.coverTopOffsetIn),
+        before: inToTwips(hasCoverLogo ? 0.25 : layout.coverTopOffsetIn),
         after: inToTwips(layout.coverTitleGapIn),
         line: lineTwips,
         lineRule: LineRuleType.AUTO,
@@ -652,6 +690,9 @@ export async function buildApa7DocxFromEssai(essaiDoc: EssaiDocument): Promise<U
 }
 
 /** Alias retrocompatible: construye primero el `.essai` y luego genera el `.docx`. */
-export async function buildApa7DocxWithLibrary(project: EssayProject): Promise<Uint8Array> {
-  return buildApa7DocxFromEssai(serializeEssaiDocument(project));
+export async function buildApa7DocxWithLibrary(
+  project: EssayProject,
+  options?: { institutionalProfile?: UserProfile | null }
+): Promise<Uint8Array> {
+  return buildApa7DocxFromEssai(serializeEssaiDocument(project), options);
 }

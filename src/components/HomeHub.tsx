@@ -46,6 +46,11 @@ import type {
 } from '../config/planConfig.ts';
 import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
 import { exportProjectEssai } from '../core/exportApa.ts';
+import { compressInstitutionalLogo } from '../core/imageCompression.ts';
+import {
+  estimateCoverLogoBytes,
+  normalizeInstitutionalCover,
+} from '../core/institutionalCover.ts';
 import {
   CURIOSITY_REALMS,
   DOCUMENT_TYPE_META,
@@ -63,9 +68,11 @@ import type {
   EssayModality,
   EssayProject,
   HubSection,
+  InstitutionalCoverProfile,
   RubricSourceFile,
   StageId,
   UserProfile,
+  WorkflowMode,
 } from '../core/types.ts';
 import { analyzeAdvisorGuidelines } from '../services/ai/academicAi.ts';
 import {
@@ -111,12 +118,14 @@ interface HomeHubProps {
     title?: string;
     modality: EssayModality;
     documentType?: DocumentKind;
+    workflowMode?: WorkflowMode;
     topic: string;
     question: string;
     initialStage?: StageId;
     rubricFile?: RubricSourceFile;
     advisorGuidelines?: AdvisorGuidelines;
   }) => void;
+  openNewModalSignal?: number;
   onImportDocumentProject: (project: EssayProject) => Promise<EssayProject | null>;
   onUpdateProjectById: (
     projectId: string,
@@ -194,6 +203,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onOpenProjectAtStage,
   onOpenCommandPalette,
   onCreateProject,
+  openNewModalSignal,
   onImportDocumentProject,
   onUpdateProjectById,
   onCloneExample,
@@ -209,7 +219,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [showNewModal, setShowNewModal] = useState(false);
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
   const [selectedDocKind, setSelectedDocKind] = useState<DocumentKind>('ensayo');
+  const [selectedWorkflowMode, setSelectedWorkflowMode] = useState<WorkflowMode>('guided');
   const [newTitle, setNewTitle] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const logoFileRef = useRef<HTMLInputElement | null>(null);
+  const lastNewModalSignalRef = useRef<number>(openNewModalSignal ?? 0);
   const [newRubricFile, setNewRubricFile] = useState<RubricSourceFile | null>(null);
   const [newRubricGuidelines, setNewRubricGuidelines] = useState<AdvisorGuidelines | null>(null);
   const [analyzingNewRubric, setAnalyzingNewRubric] = useState(false);
@@ -326,12 +340,72 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
   const resetNewModalState = () => {
     setSelectedDocKind('ensayo');
+    setSelectedWorkflowMode('guided');
     setSelectedTpl(PROJECT_TEMPLATES[0]);
     setNewTitle('');
     setNewRubricFile(null);
     setNewRubricGuidelines(null);
     setNewRubricNotice(null);
     setAnalyzingNewRubric(false);
+  };
+
+  useEffect(() => {
+    if (openNewModalSignal && openNewModalSignal !== lastNewModalSignalRef.current) {
+      lastNewModalSignalRef.current = openNewModalSignal;
+      if (permissions.canCreate && !atEssayLimit) {
+        setShowNewModal(true);
+      }
+    }
+  }, [openNewModalSignal, permissions.canCreate, atEssayLimit]);
+
+  const institutionalCover = useMemo(
+    () => normalizeInstitutionalCover(profile.institutionalCover, profile),
+    [profile]
+  );
+
+  const updateInstitutionalCoverField = (patch: Partial<InstitutionalCoverProfile>) => {
+    const nextCover: InstitutionalCoverProfile = {
+      ...institutionalCover,
+      ...patch,
+    };
+    onUpdateProfile({
+      ...profile,
+      name: nextCover.studentName,
+      institution: nextCover.institution,
+      course: nextCover.subject,
+      instructor: nextCover.advisorName,
+      institutionalCover: nextCover,
+    });
+  };
+
+  const handleUploadInstitutionalLogo = async (file: File) => {
+    setUploadingLogo(true);
+    try {
+      const compressed = await compressInstitutionalLogo(file, {
+        maxDimension: 300,
+        maxBytes: 145_000,
+      });
+      updateInstitutionalCoverField({
+        logoDataUrl: compressed.dataUrl,
+        logoWidth: compressed.width,
+        logoHeight: compressed.height,
+      });
+      onNotify(
+        `Escudo institucional cargado (${compressed.width}×${compressed.height} px · ${Math.max(
+          1,
+          Math.round(compressed.bytes / 1024)
+        )} KB).`
+      );
+    } catch (err) {
+      onNotify(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos procesar el escudo. Usa PNG, JPG o WebP.',
+        { tone: 'error' }
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
   };
 
   const handleOpenNewModal = () => {
@@ -403,6 +477,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
       title: newTitle.trim(),
       modality: selectedTpl.modality,
       documentType: selectedDocKind,
+      workflowMode: selectedWorkflowMode,
       topic: selectedDocKind === 'ensayo' ? selectedTpl.suggestedTopic : '',
       question: selectedDocKind === 'ensayo' ? selectedTpl.suggestedQuestion : '',
       rubricFile: newRubricFile ?? undefined,
@@ -851,6 +926,9 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                                 ? 'Crítico'
                                 : 'Argumentativo'}
                           </span>
+                          {latestProject.workflowMode === 'fast' && (
+                            <span className="role-tag tag-curiosity">Modo Rápido</span>
+                          )}
                           {latestProject.visibility === 'public' && (
                             <span className="role-tag tag-example">Público</span>
                           )}
@@ -943,7 +1021,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           onClick={() =>
                             onOpenProjectAtStage(
                               latestProject.id,
-                              latestDiag.readinessPercent >= 80 ? 6 : 1
+                              latestProject.workflowMode === 'fast'
+                                ? 6
+                                : latestDiag.readinessPercent >= 80
+                                  ? 6
+                                  : 1
                             )
                           }
                         >
@@ -1331,67 +1413,186 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </div>
 
             <div className="settings-grid">
-              <section className="surface-sheet stack-md" aria-label="Tu perfil escolar">
+              <section
+                className="surface-sheet stack-md"
+                aria-label="Datos institucionales de portada"
+              >
                 <div className="stack-xs">
-                  <h2 className="section-heading">Tu perfil escolar</h2>
+                  <h2 className="section-heading">Datos institucionales de portada</h2>
                   <p className="muted-sm">
-                    Cada ensayo nuevo tomará automáticamente estos datos para tu portada APA 7.
+                    Se inyectan automáticamente en tus portadas APA 7 al exportar a Word (.docx) y PDF. Puedes sobrescribir asignatura o docente puntualmente en cada documento.
                   </p>
                 </div>
 
-                <label className="clean-field">
-                  <span className="field-label">Nombre completo</span>
-                  <input
-                    className="app-input"
-                    type="text"
-                    name="author-name"
-                    autoComplete="name"
-                    placeholder="Ej. Sofía Ramírez"
-                    value={profile.name}
-                    onChange={(e) => onUpdateProfile({ ...profile, name: e.target.value })}
-                  />
-                  <span className="field-helper">Aparece en la portada de tus entregas</span>
-                </label>
+                <div className="institutional-logo-row">
+                  <div className="institutional-logo-frame">
+                    {institutionalCover.logoDataUrl ? (
+                      <img
+                        src={institutionalCover.logoDataUrl}
+                        alt="Escudo institucional configurado"
+                        className="institutional-logo-thumb"
+                      />
+                    ) : (
+                      <span className="muted-xs">Sin escudo</span>
+                    )}
+                  </div>
+                  <div className="stack-xs" style={{ flex: 1, minWidth: 0 }}>
+                    <span className="field-label">Escudo o logotipo institucional (opcional)</span>
+                    <span className="muted-xs">
+                      PNG, JPG o WebP · compresión automática en cliente a máx. 300 px y &lt; 150 KB.
+                      {institutionalCover.logoDataUrl &&
+                        ` Activo (${Math.max(
+                          1,
+                          Math.round(estimateCoverLogoBytes(institutionalCover.logoDataUrl) / 1024)
+                        )} KB).`}
+                    </span>
+                    <div className="row-actions-compact">
+                      <button
+                        type="button"
+                        className="action-outline sm tone-accent"
+                        disabled={uploadingLogo}
+                        onClick={() => logoFileRef.current?.click()}
+                      >
+                        <Upload size={13} strokeWidth={1.6} aria-hidden="true" />{' '}
+                        {uploadingLogo
+                          ? 'Optimizando…'
+                          : institutionalCover.logoDataUrl
+                            ? 'Cambiar escudo'
+                            : 'Subir escudo'}
+                      </button>
+                      {institutionalCover.logoDataUrl && (
+                        <button
+                          type="button"
+                          className="action-outline sm"
+                          onClick={() => {
+                            updateInstitutionalCoverField({
+                              logoDataUrl: undefined,
+                              logoWidth: undefined,
+                              logoHeight: undefined,
+                            });
+                            onNotify('Escudo institucional retirado.');
+                          }}
+                        >
+                          Quitar escudo
+                        </button>
+                      )}
+                      <input
+                        ref={logoFileRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="sr-hidden"
+                        aria-label="Subir escudo institucional en PNG, JPG o WebP"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) void handleUploadInstitutionalLogo(f);
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
 
                 <label className="clean-field">
-                  <span className="field-label">Escuela o preparatoria</span>
+                  <span className="field-label">Institución o escuela</span>
                   <input
                     className="app-input"
                     type="text"
                     name="institution"
                     autoComplete="organization"
-                    placeholder="Ej. Preparatoria Horizonte"
-                    value={profile.institution}
-                    onChange={(e) => onUpdateProfile({ ...profile, institution: e.target.value })}
+                    placeholder="Ej. Universidad Nacional Autónoma / Preparatoria Horizonte"
+                    value={institutionalCover.institution}
+                    onChange={(e) =>
+                      updateInstitutionalCoverField({ institution: e.target.value })
+                    }
                   />
-                  <span className="field-helper" />
+                </label>
+
+                <label className="clean-field">
+                  <span className="field-label">Carrera, facultad o especialidad</span>
+                  <input
+                    className="app-input"
+                    type="text"
+                    name="facultyOrCareer"
+                    placeholder="Ej. Facultad de Filosofía y Letras · Lic. en Pedagogía"
+                    value={institutionalCover.facultyOrCareer}
+                    onChange={(e) =>
+                      updateInstitutionalCoverField({ facultyOrCareer: e.target.value })
+                    }
+                  />
                 </label>
 
                 <div className="two-col-tight">
                   <label className="clean-field">
-                    <span className="field-label">Materia</span>
+                    <span className="field-label">Nombre completo</span>
                     <input
                       className="app-input"
                       type="text"
-                      name="course"
-                      value={profile.course}
-                      onChange={(e) => onUpdateProfile({ ...profile, course: e.target.value })}
+                      name="studentName"
+                      autoComplete="name"
+                      placeholder="Ej. Sofía Ramírez"
+                      value={institutionalCover.studentName}
+                      onChange={(e) =>
+                        updateInstitutionalCoverField({ studentName: e.target.value })
+                      }
                     />
-                    <span className="field-helper" />
                   </label>
                   <label className="clean-field">
-                    <span className="field-label">Docente</span>
+                    <span className="field-label">Matrícula / ID</span>
                     <input
                       className="app-input"
                       type="text"
-                      name="instructor"
-                      placeholder="Ej. Prof. Marco Vega"
-                      value={profile.instructor}
-                      onChange={(e) => onUpdateProfile({ ...profile, instructor: e.target.value })}
+                      name="studentId"
+                      placeholder="Ej. 2026-04189"
+                      value={institutionalCover.studentId}
+                      onChange={(e) =>
+                        updateInstitutionalCoverField({ studentId: e.target.value })
+                      }
                     />
-                    <span className="field-helper" />
                   </label>
                 </div>
+
+                <div className="two-col-tight">
+                  <label className="clean-field">
+                    <span className="field-label">Grupo / Semestre</span>
+                    <input
+                      className="app-input"
+                      type="text"
+                      name="group"
+                      placeholder="Ej. 6.º semestre · Grupo B"
+                      value={institutionalCover.group}
+                      onChange={(e) =>
+                        updateInstitutionalCoverField({ group: e.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="clean-field">
+                    <span className="field-label">Asignatura</span>
+                    <input
+                      className="app-input"
+                      type="text"
+                      name="subject"
+                      placeholder="Ej. Metodología de la Investigación"
+                      value={institutionalCover.subject}
+                      onChange={(e) =>
+                        updateInstitutionalCoverField({ subject: e.target.value })
+                      }
+                    />
+                  </label>
+                </div>
+
+                <label className="clean-field">
+                  <span className="field-label">Docente / Asesor</span>
+                  <input
+                    className="app-input"
+                    type="text"
+                    name="advisorName"
+                    placeholder="Ej. Dra. Elena Morales / Prof. Marco Vega"
+                    value={institutionalCover.advisorName}
+                    onChange={(e) =>
+                      updateInstitutionalCoverField({ advisorName: e.target.value })
+                    }
+                  />
+                </label>
               </section>
 
               <section className="surface-sheet stack-md" aria-label="Personaliza el estudio">
@@ -1625,6 +1826,44 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           />
 
           <div className="stack-xs">
+            <span className="field-label">Flujo de trabajo</span>
+            <div
+              className="choice-grid-2"
+              role="radiogroup"
+              aria-label="Selector de flujo: Modo Guiado o Modo Rápido"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedWorkflowMode === 'guided'}
+                className={`choice-option ${selectedWorkflowMode === 'guided' ? 'selected' : ''}`}
+                onClick={() => setSelectedWorkflowMode('guided')}
+              >
+                <div>
+                  <span className="choice-option-title">Modo Guiado (7 etapas)</span>
+                  <span className="choice-option-desc">
+                    Flujo progresivo completo de I a VII: tema, fuentes, postura, mapa, plan, editor y APA 7.
+                  </span>
+                </div>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedWorkflowMode === 'fast'}
+                className={`choice-option ${selectedWorkflowMode === 'fast' ? 'selected' : ''}`}
+                onClick={() => setSelectedWorkflowMode('fast')}
+              >
+                <div>
+                  <span className="choice-option-title">Modo Rápido (Directo)</span>
+                  <span className="choice-option-desc">
+                    Solo 3 vistas esenciales: Fuentes (II), Editor (VI) y Revisión APA 7 (VII). Cambiable sin perder datos.
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div className="stack-xs">
             <div className="row-between wrap-row">
               <span className="field-label">Archivo de rúbrica o guía docente (opcional)</span>
               {!canUploadRubric && <span className="doc-pro-badge">Plan de paga</span>}
@@ -1747,7 +1986,11 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               Cancelar
             </button>
             <button type="submit" className="btn-primary" disabled={analyzingNewRubric}>
-              {analyzingNewRubric ? 'Preparando criterios…' : 'Comenzar en Etapa I'}
+              {analyzingNewRubric
+                ? 'Preparando criterios…'
+                : selectedWorkflowMode === 'fast'
+                  ? 'Comenzar en Editor (Modo Rápido)'
+                  : 'Comenzar en Etapa I'}
             </button>
           </div>
         </form>

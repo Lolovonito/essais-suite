@@ -7,7 +7,7 @@ import {
   type EssaiDocument,
 } from './essaiFormat.ts';
 import { ensureDocxCompatibleImageDataUrl } from './imageCompression.ts';
-import type { EssayFigure, EssayProject } from './types.ts';
+import type { EssayFigure, EssayProject, UserProfile } from './types.ts';
 import { svgToHighResPng } from '../services/diagrams/mermaidRenderer.ts';
 
 function slugifyTitle(title: string): string {
@@ -83,10 +83,17 @@ async function prepareEssaiFiguresForDocx(doc: EssaiDocument): Promise<EssaiDocu
  * a PDF con paridad física 1:1 respecto al `.docx` (hoja Carta, márgenes 1 in, Times New Roman 12 pt,
  * doble espacio, colores exactos, centrado, imágenes y tablas APA 7).
  */
-export function buildEssaiPrintHtml(doc: EssaiDocument): string {
-  const model = buildEssaiRenderModel(doc);
+export function buildEssaiPrintHtml(
+  doc: EssaiDocument,
+  options?: { institutionalProfile?: UserProfile | null }
+): string {
+  const model = buildEssaiRenderModel(doc, options);
   const { layout } = model;
   const fontStack = `'${layout.fontFamily}', Times, 'Liberation Serif', Georgia, serif`;
+
+  const coverLogoHtml = model.coverLogoDataUrl
+    ? `<img class="cover-logo" src="${escapeHtml(model.coverLogoDataUrl)}" alt="Escudo institucional" />`
+    : '';
 
   const coverMetaHtml = model.coverLines
     .map((line) => `<p class="cover-line">${escapeHtml(line)}</p>`)
@@ -203,9 +210,18 @@ export function buildEssaiPrintHtml(doc: EssaiDocument): string {
     }
     .page-cover {
       text-align: center;
-      padding-top: ${layout.coverTopOffsetIn}in;
+      padding-top: ${model.coverLogoDataUrl ? '0.6in' : `${layout.coverTopOffsetIn}in`};
       break-after: page;
       page-break-after: always;
+    }
+    .cover-logo {
+      display: block;
+      max-width: 1.15in;
+      max-height: 1.15in;
+      width: auto;
+      height: auto;
+      margin: 0 auto 0.35in;
+      object-fit: contain;
     }
     .cover-title {
       margin: 0 0 ${layout.coverTitleGapIn}in;
@@ -313,6 +329,7 @@ export function buildEssaiPrintHtml(doc: EssaiDocument): string {
 </head>
 <body>
   <section class="page-cover">
+    ${coverLogoHtml}
     <p class="cover-title">${escapeHtml(model.fullTitle)}</p>
     ${coverMetaHtml}
   </section>
@@ -332,10 +349,13 @@ export function buildEssaiPrintHtml(doc: EssaiDocument): string {
  * Genera el PDF directamente desde el `.essai` en un documento aislado (inmune al tema oscuro
  * y a la interfaz de la app) para coincidir 1:1 con el archivo Word (.docx).
  */
-export async function exportProjectToPdfFromEssai(project: EssayProject): Promise<void> {
+export async function exportProjectToPdfFromEssai(
+  project: EssayProject,
+  options?: { institutionalProfile?: UserProfile | null }
+): Promise<void> {
   if (typeof document === 'undefined') return;
   const essaiDoc = serializeEssaiDocument(project);
-  const html = buildEssaiPrintHtml(essaiDoc);
+  const html = buildEssaiPrintHtml(essaiDoc, options);
 
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
@@ -387,13 +407,16 @@ export async function exportProjectToPdfFromEssai(project: EssayProject): Promis
   }
 }
 
-export async function exportProjectToDocxApa7(project: EssayProject): Promise<void> {
+export async function exportProjectToDocxApa7(
+  project: EssayProject,
+  options?: { institutionalProfile?: UserProfile | null }
+): Promise<void> {
   const essaiDoc = await prepareEssaiFiguresForDocx(serializeEssaiDocument(project));
   let bytes: Uint8Array;
   try {
-    bytes = await buildApa7DocxFromEssai(essaiDoc);
+    bytes = await buildApa7DocxFromEssai(essaiDoc, options);
   } catch {
-    bytes = buildApa7DocxBytes(essaiDoc.project);
+    bytes = buildApa7DocxBytes(essaiDoc.project, options);
   }
   const docSpec = getDocumentTypeSpec(project.meta.documentType);
   const blob = new Blob([bytes.buffer as ArrayBuffer], {

@@ -9,6 +9,13 @@ import {
   type LicenseState,
   resolveLicensePermissions,
 } from './config/planConfig.ts';
+import {
+  getDefaultStageForWorkflowMode,
+  getVisibleStageIds,
+  getWorkflowStageNavLabel,
+  normalizeWorkflowMode,
+  resolveStageForWorkflowMode,
+} from './config/workflowMode.ts';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
 import {
@@ -17,7 +24,11 @@ import {
   mergeProjectLibraries,
   parseEssaiDocument,
 } from './core/essaiFormat.ts';
-import { exportProjectEssai } from './core/exportApa.ts';
+import {
+  exportProjectEssai,
+  exportProjectToDocxApa7,
+  exportProjectToPdfFromEssai,
+} from './core/exportApa.ts';
 import { optimizeProjectImagesForStorage } from './core/imageCompression.ts';
 import { cloneExampleProject, createBlankProject, DOCUMENT_TYPE_META } from './core/sampleProject.ts';
 import {
@@ -27,6 +38,8 @@ import {
   loadAllProjects,
   loadAppSettings,
   loadUserProfile,
+  loadUserProfileFromStore,
+  normalizeUserProfile,
   saveAppSettings,
   saveProjectToStore,
   saveUserProfile,
@@ -44,6 +57,7 @@ import type {
   StageId,
   StudioCard,
   UserProfile,
+  WorkflowMode,
 } from './core/types.ts';
 import { AuthGate } from './components/AuthGate.tsx';
 import { HomeHub } from './components/HomeHub.tsx';
@@ -160,6 +174,12 @@ export const App: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [notice, setNotice] = useState<ToastNotice | null>(null);
+  const [focusWriteMode, setFocusWriteMode] = useState(false);
+  const [openNewModalSignal, setOpenNewModalSignal] = useState(0);
+  const [citeTriggerSignal, setCiteTriggerSignal] = useState(0);
+  const [bibImportSignal, setBibImportSignal] = useState(0);
+  const [voiceAuditSignal, setVoiceAuditSignal] = useState(0);
+  const [orphanCheckSignal, setOrphanCheckSignal] = useState(0);
 
   const [profile, setProfile] = useState<UserProfile>(() => loadUserProfile());
   const [settings, setSettings] = useState<AppSettings>(() => loadAppSettings());
@@ -182,6 +202,13 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    loadUserProfileFromStore()
+      .then((stored) => {
+        if (active) setProfile(stored);
+      })
+      .catch(() => {
+        // Mantiene perfil cargado desde localStorage
+      });
     defaultLicenseRepository
       .getLicenseState()
       .then((state) => {
@@ -250,12 +277,26 @@ export const App: React.FC = () => {
 
           if (cloud.profile) {
             setProfile((prev) => {
-              const mergedProfile: UserProfile = {
+              const prevCover = prev.institutionalCover;
+              const cloudCover = cloud.profile?.institutionalCover;
+              const mergedProfile = normalizeUserProfile({
                 name: prev.name.trim() || cloud.profile?.name || user.displayName || '',
                 institution: prev.institution.trim() || cloud.profile?.institution || '',
                 course: prev.course.trim() || cloud.profile?.course || 'Lengua y Comunicación III',
                 instructor: prev.instructor.trim() || cloud.profile?.instructor || '',
-              };
+                institutionalCover: {
+                  institution: prevCover?.institution || cloudCover?.institution || prev.institution || cloud.profile?.institution || '',
+                  facultyOrCareer: prevCover?.facultyOrCareer || cloudCover?.facultyOrCareer || '',
+                  studentName: prevCover?.studentName || cloudCover?.studentName || prev.name || cloud.profile?.name || user.displayName || '',
+                  studentId: prevCover?.studentId || cloudCover?.studentId || '',
+                  group: prevCover?.group || cloudCover?.group || '',
+                  advisorName: prevCover?.advisorName || cloudCover?.advisorName || prev.instructor || cloud.profile?.instructor || '',
+                  subject: prevCover?.subject || cloudCover?.subject || prev.course || cloud.profile?.course || '',
+                  logoDataUrl: prevCover?.logoDataUrl || cloudCover?.logoDataUrl,
+                  logoWidth: prevCover?.logoWidth || cloudCover?.logoWidth,
+                  logoHeight: prevCover?.logoHeight || cloudCover?.logoHeight,
+                },
+              });
               saveUserProfile(mergedProfile);
               return mergedProfile;
             });
@@ -592,7 +633,7 @@ export const App: React.FC = () => {
       if (!found) return;
       setActiveId(found.id);
       setFocusedBlockId(found.facets[0]?.id ?? null);
-      setActiveStage(stage);
+      setActiveStage(resolveStageForWorkflowMode(stage, found.workflowMode));
       setViewMode('studio');
       setMobileMenuOpen(false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -601,8 +642,14 @@ export const App: React.FC = () => {
   );
 
   const handleOpenProject = useCallback(
-    (projectId: string) => handleOpenProjectAtStage(projectId, 1),
-    [handleOpenProjectAtStage]
+    (projectId: string) => {
+      const found = projects.find((p) => p.id === projectId);
+      handleOpenProjectAtStage(
+        projectId,
+        getDefaultStageForWorkflowMode(found?.workflowMode)
+      );
+    },
+    [handleOpenProjectAtStage, projects]
   );
 
   const checkEssayQuota = useCallback(
@@ -628,6 +675,7 @@ export const App: React.FC = () => {
       title?: string;
       modality: EssayModality;
       documentType?: DocumentKind;
+      workflowMode?: WorkflowMode;
       topic: string;
       question: string;
       initialStage?: StageId;
@@ -653,6 +701,7 @@ export const App: React.FC = () => {
       }
       if (!checkEssayQuota(1)) return;
       flushPendingSave();
+      const targetWorkflowMode = normalizeWorkflowMode(opts.workflowMode);
       const created = createBlankProject(
         profile,
         opts.modality,
@@ -662,6 +711,7 @@ export const App: React.FC = () => {
         {
           rubricFile: opts.rubricFile,
           advisorGuidelines: opts.advisorGuidelines,
+          workflowMode: targetWorkflowMode,
         }
       );
       if (opts.title) created.meta.title = opts.title;
@@ -669,16 +719,20 @@ export const App: React.FC = () => {
       setProjects((list) => [created, ...list]);
       setActiveId(created.id);
       setFocusedBlockId(created.facets[0]?.id ?? null);
-      setActiveStage(opts.initialStage ?? 1);
+      const targetStage = opts.initialStage
+        ? resolveStageForWorkflowMode(opts.initialStage, targetWorkflowMode)
+        : getDefaultStageForWorkflowMode(targetWorkflowMode);
+      setActiveStage(targetStage);
       setViewMode('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       const uid = authUserRef.current?.uid;
       if (uid) void syncProjectToCloudNow(uid, created);
       const docLabel = DOCUMENT_TYPE_META[created.meta.documentType ?? 'ensayo'].label;
+      const modeTag = targetWorkflowMode === 'fast' ? ' · Modo Rápido' : '';
       notify(
         opts.rubricFile
-          ? `Nuevo trabajo creado (${docLabel}) con rúbrica «${opts.rubricFile.sourceFileName}».`
-          : `Nuevo documento creado (${docLabel}).`
+          ? `Nuevo trabajo creado (${docLabel}${modeTag}) con rúbrica «${opts.rubricFile.sourceFileName}».`
+          : `Nuevo documento creado (${docLabel}${modeTag}).`
       );
     },
     [
@@ -922,6 +976,46 @@ export const App: React.FC = () => {
     });
   };
 
+  const handleImportSources = (
+    addedSources: AcademicSource[],
+    _summary: { addedCount: number; skippedCount: number; format: 'bib' | 'ris' }
+  ) => {
+    if (!permissions.canEdit) {
+      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
+      return;
+    }
+    if (addedSources.length === 0) return;
+    updateActiveProject((prev) => ({
+      ...prev,
+      sources: [...addedSources, ...prev.sources],
+    }));
+  };
+
+  const handleChangeWorkflowMode = useCallback(
+    (nextMode: WorkflowMode) => {
+      if (!activeProject) return;
+      const currentMode = normalizeWorkflowMode(activeProject.workflowMode);
+      if (currentMode === nextMode) return;
+      updateActiveProject((prev) => ({
+        ...prev,
+        workflowMode: nextMode,
+      }));
+      setActiveStage((curr) => resolveStageForWorkflowMode(curr, nextMode));
+      notify(
+        nextMode === 'fast'
+          ? 'Modo Rápido activado (Fuentes, Editor y Revisión APA 7). Tus demás datos se conservan intactos.'
+          : 'Modo Guiado activado (flujo completo de 7 etapas).'
+      );
+    },
+    [activeProject, notify, updateActiveProject]
+  );
+
+  const handleToggleWorkflowMode = useCallback(() => {
+    if (!activeProject) return;
+    const currentMode = normalizeWorkflowMode(activeProject.workflowMode);
+    handleChangeWorkflowMode(currentMode === 'fast' ? 'guided' : 'fast');
+  }, [activeProject, handleChangeWorkflowMode]);
+
   const handleRemoveSource = (sourceId: string) => {
     if (!permissions.canEdit) {
       notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
@@ -1147,14 +1241,14 @@ export const App: React.FC = () => {
     [activeProject?.meta.documentType]
   );
 
-  const stageNavItems = useMemo(
-    () =>
-      SEVEN_STAGES.map((st) => ({
-        ...st,
-        short: activeDocProfile.stepperLabels[st.id] ?? st.short,
-      })),
-    [activeDocProfile]
-  );
+  const activeWorkflowMode = normalizeWorkflowMode(activeProject?.workflowMode);
+  const stageNavItems = useMemo(() => {
+    const visibleIds = new Set(getVisibleStageIds(activeWorkflowMode));
+    return SEVEN_STAGES.filter((st) => visibleIds.has(st.id)).map((st) => ({
+      ...st,
+      short: getWorkflowStageNavLabel(st.id, activeProject?.meta.documentType, activeWorkflowMode),
+    }));
+  }, [activeProject?.meta.documentType, activeWorkflowMode]);
 
   const activeStageMeta = stageNavItems.find((s) => s.id === activeStage) ?? stageNavItems[0];
   const rootClass = `app-root theme-${settings.theme} scale-${settings.fontScale}`;
@@ -1201,6 +1295,7 @@ export const App: React.FC = () => {
           onOpenProjectAtStage={handleOpenProjectAtStage}
           onOpenCommandPalette={() => setCmdOpen(true)}
           onCreateProject={handleCreateProject}
+          openNewModalSignal={openNewModalSignal}
           onImportDocumentProject={handleImportDocumentProject}
           onUpdateProjectById={handleUpdateProjectById}
           onCloneExample={handleCloneExample}
@@ -1293,7 +1388,9 @@ export const App: React.FC = () => {
                 onClick={() => setMobileMenuOpen((v) => !v)}
               >
                 <span className="mono-num">
-                  {activeStageMeta.roman}/VII {activeStageMeta.short}
+                  {activeWorkflowMode === 'fast'
+                    ? `${activeStageMeta.roman} · ${activeStageMeta.short}`
+                    : `${activeStageMeta.roman}/VII ${activeStageMeta.short}`}
                 </span>
                 <ChevronDown size={14} strokeWidth={1.8} aria-hidden="true" />
               </button>
@@ -1401,12 +1498,20 @@ export const App: React.FC = () => {
           <WorkshopCanvas
             stage={activeStage}
             project={activeProject}
+            profile={profile}
             diagnostics={diagnostics}
             license={license}
             permissions={permissions}
             authUserId={authUser?.uid ?? null}
             focusedBlockId={focusedBlockId}
             recentlyInsertedBlockId={recentlyInsertedBlockId}
+            focusWriteMode={focusWriteMode}
+            citeTriggerSignal={citeTriggerSignal}
+            bibImportSignal={bibImportSignal}
+            voiceAuditSignal={voiceAuditSignal}
+            orphanCheckSignal={orphanCheckSignal}
+            onToggleFocusWriteMode={() => setFocusWriteMode((v) => !v)}
+            onChangeWorkflowMode={handleChangeWorkflowMode}
             onOpenAuth={() => openAuthModal()}
             onOpenPlans={() => {
               flushPendingSave();
@@ -1417,6 +1522,7 @@ export const App: React.FC = () => {
             onGoToStage={handleGoToStage}
             onChangeProject={updateActiveProject}
             onSaveSource={handleSaveSource}
+            onImportSources={handleImportSources}
             onRemoveSource={handleRemoveSource}
             onOpenReader={handleOpenReaderSource}
             onCreateCard={handleCreateCard}
@@ -1456,21 +1562,92 @@ export const App: React.FC = () => {
         activeProject={activeProject}
         stageMaturity={diagnostics?.stageMaturity}
         theme={settings.theme}
+        focusWriteMode={focusWriteMode}
         onGoHub={(sec) => {
           flushPendingSave();
           setHubSection(sec);
           setViewMode('hub');
         }}
         onOpenProjectAtStage={handleOpenProjectAtStage}
-        onQuickCreate={() =>
-          void handleCreateProject({
-            modality: 'argumentativo',
-            documentType: 'ensayo',
-            topic: '',
-            question: '',
-          })
-        }
+        onQuickCreate={() => {
+          flushPendingSave();
+          setHubSection('inicio');
+          setViewMode('hub');
+          setOpenNewModalSignal((n) => n + 1);
+        }}
+        onUploadDocument={() => {
+          flushPendingSave();
+          setHubSection('subir');
+          setViewMode('hub');
+        }}
         onSelectTheme={() => handleToggleDarkMode()}
+        onToggleWorkflowMode={handleToggleWorkflowMode}
+        onInsertCitation={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          setActiveId(target.id);
+          setViewMode('studio');
+          setActiveStage(6);
+          setCiteTriggerSignal((n) => n + 1);
+        }}
+        onOpenSourceReader={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          setActiveId(target.id);
+          if (target.sources.length > 0) {
+            handleOpenReaderSource(target.sources[0]);
+          } else {
+            setViewMode('studio');
+            setActiveStage(2);
+            notify('Guarda o importa una fuente en la Etapa II para abrir el visor.');
+          }
+        }}
+        onImportBibRis={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          setActiveId(target.id);
+          setViewMode('studio');
+          setActiveStage(2);
+          setBibImportSignal((n) => n + 1);
+        }}
+        onRunVoiceAudit={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          setActiveId(target.id);
+          setViewMode('studio');
+          setActiveStage(7);
+          setVoiceAuditSignal((n) => n + 1);
+        }}
+        onCheckOrphanCitations={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          setActiveId(target.id);
+          setViewMode('studio');
+          setActiveStage(7);
+          setOrphanCheckSignal((n) => n + 1);
+        }}
+        onToggleFocusMode={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          setActiveId(target.id);
+          setViewMode('studio');
+          setActiveStage(6);
+          setFocusWriteMode((v) => !v);
+        }}
+        onExportDocx={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          void exportProjectToDocxApa7(target, { institutionalProfile: profile })
+            .then(() => notify('Documento Word (.docx APA 7) descargado.'))
+            .catch(() =>
+              notify('No pudimos generar el archivo .docx en este momento.', { tone: 'error' })
+            );
+        }}
+        onExportPdf={() => {
+          const target = activeProject ?? projects[0];
+          if (!target) return;
+          void exportProjectToPdfFromEssai(target, { institutionalProfile: profile });
+        }}
       />
 
       <AuthGate

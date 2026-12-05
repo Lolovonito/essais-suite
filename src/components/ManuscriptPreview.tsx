@@ -18,7 +18,8 @@ import {
   exportProjectToMarkdown,
   exportProjectToPdfFromEssai,
 } from '../core/exportApa.ts';
-import type { EssayProject, StageId } from '../core/types.ts';
+import type { EssayProject, StageId, UserProfile } from '../core/types.ts';
+import { downloadBibliographyFile } from '../services/apa/bibliographyExchange.ts';
 import { checkOrphanCitations } from '../services/apa/orphanCitationChecker.ts';
 
 /** Exact US Letter physical dimensions @ 96 CSS dpi (matches Word 12240x15840 twips & PDF @page letter) */
@@ -28,6 +29,7 @@ const LETTER_CONTENT_HEIGHT_PX = 864; // 9in printable area (11in - 2x1in margin
 
 interface ManuscriptPreviewProps {
   project: EssayProject;
+  profile?: UserProfile;
   isReadOnly?: boolean;
   onGoToStage?: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
@@ -36,6 +38,7 @@ interface ManuscriptPreviewProps {
 
 export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
   project,
+  profile,
   isReadOnly = false,
   onGoToStage,
   onChangeProject,
@@ -56,10 +59,11 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
 
   // Única fuente de verdad: el archivo .essai y su modelo de maquetación compartido con PDF y .docx
   const model = useMemo(
-    () => buildEssaiRenderModel(serializeEssaiDocument(project)),
-    [project]
+    () => buildEssaiRenderModel(serializeEssaiDocument(project), { institutionalProfile: profile }),
+    [project, profile]
   );
 
+  const useInstitutionalCover = project.meta.useInstitutionalCover !== false;
   const orphanReport = useMemo(() => checkOrphanCitations(project), [project]);
 
   useEffect(() => {
@@ -137,6 +141,30 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
           >
             <FileText size={14} strokeWidth={1.5} aria-hidden="true" /> .md
           </button>
+          {project.sources.length > 0 && (
+            <>
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => {
+                  downloadBibliographyFile(project.sources, 'bib', project.meta.title);
+                  onNotify('Referencias exportadas en formato BibTeX (.bib).');
+                }}
+              >
+                <Download size={14} strokeWidth={1.5} aria-hidden="true" /> Exportar .bib
+              </button>
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => {
+                  downloadBibliographyFile(project.sources, 'ris', project.meta.title);
+                  onNotify('Referencias exportadas en formato RIS (.ris).');
+                }}
+              >
+                <Download size={14} strokeWidth={1.5} aria-hidden="true" /> Exportar .ris
+              </button>
+            </>
+          )}
           <button
             type="button"
             className="action-outline sm"
@@ -144,7 +172,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             onClick={async () => {
               setExportingPdf(true);
               try {
-                await exportProjectToPdfFromEssai(project);
+                await exportProjectToPdfFromEssai(project, { institutionalProfile: profile });
               } finally {
                 setExportingPdf(false);
               }
@@ -160,7 +188,7 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             onClick={async () => {
               setExportingDocx(true);
               try {
-                await exportProjectToDocxApa7(project);
+                await exportProjectToDocxApa7(project, { institutionalProfile: profile });
                 onNotify(docProfile.stage7.exportDocxSuccess);
               } catch {
                 onNotify('No pudimos generar el archivo .docx en este momento.', { tone: 'error' });
@@ -173,6 +201,35 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
             <span>{exportingDocx ? 'Generando Word…' : 'Descargar Word (.docx)'}</span>
           </button>
         </div>
+      </div>
+
+      <div className="institutional-cover-bar no-print">
+        <label className="row-actions-compact institutional-cover-toggle">
+          <input
+            type="checkbox"
+            disabled={isReadOnly}
+            checked={useInstitutionalCover}
+            onChange={(e) =>
+              onChangeProject((p) => ({
+                ...p,
+                meta: { ...p.meta, useInstitutionalCover: e.target.checked },
+              }))
+            }
+          />
+          <span>
+            <strong>Usar portada institucional</strong>
+            {model.usesInstitutionalCover
+              ? ' (escudo y datos del perfil inyectados en .docx y PDF)'
+              : ' (configura tu escudo y matrícula en Perfil y ambiente)'}
+          </span>
+        </label>
+        <button
+          type="button"
+          className="action-quiet"
+          onClick={() => setShowCoverEditor((v) => !v)}
+        >
+          {showCoverEditor ? 'Ocultar sobrescritura' : 'Sobrescribir asignatura / docente'}
+        </button>
       </div>
 
       {!orphanReport.isClean && (
@@ -301,7 +358,16 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
           >
             <section className="apa-paper-sheet is-cover" aria-label="Hoja 1: Portada APA 7">
               <div className="apa-page-num">1</div>
-              <div className="apa-cover-block">
+              <div
+                className={`apa-cover-block ${model.coverLogoDataUrl ? 'has-logo' : ''}`}
+              >
+                {model.coverLogoDataUrl && (
+                  <img
+                    src={model.coverLogoDataUrl}
+                    alt="Escudo institucional"
+                    className="apa-cover-logo"
+                  />
+                )}
                 <p className="apa-cover-title">{model.fullTitle}</p>
                 <div className="apa-cover-meta">
                   {model.coverLines.map((line, idx) => (

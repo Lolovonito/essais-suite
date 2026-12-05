@@ -51,6 +51,9 @@ interface ComposeStageProps {
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
   recentlyInsertedBlockId: string | null;
+  focusWriteMode?: boolean;
+  onToggleFocusWriteMode?: () => void;
+  citeTriggerSignal?: number;
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
@@ -75,6 +78,9 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   diagnostics,
   focusedBlockId,
   recentlyInsertedBlockId,
+  focusWriteMode: controlledFocusMode,
+  onToggleFocusWriteMode,
+  citeTriggerSignal,
   onFocusBlock,
   onGoToStage,
   onChangeProject,
@@ -95,12 +101,18 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 }) => {
   const [openCiteMenu, setOpenCiteMenu] = useState<string | null>(null);
   const [openConnectorMenu, setOpenConnectorMenu] = useState<string | null>(null);
-  const [focusWriteMode, setFocusWriteMode] = useState(false);
+  const [internalFocusMode, setInternalFocusMode] = useState(false);
+  const focusWriteMode = controlledFocusMode ?? internalFocusMode;
+  const toggleFocusMode = () => {
+    if (onToggleFocusWriteMode) onToggleFocusWriteMode();
+    else setInternalFocusMode((v) => !v);
+  };
   const [activeBlockKey, setActiveBlockKey] = useState<string>(focusedBlockId || 'intro');
   const [showDiagramModal, setShowDiagramModal] = useState(false);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [cursorMap, setCursorMap] = useState<Record<string, { start: number; end: number }>>({});
   const [atTriggerMap, setAtTriggerMap] = useState<Record<string, number | null>>({});
+  const lastCiteSignalRef = useRef<number>(citeTriggerSignal ?? 0);
 
   const docSpec =
     DOCUMENT_TYPE_META[project.meta.documentType ?? 'ensayo'] ?? DOCUMENT_TYPE_META.ensayo;
@@ -112,6 +124,28 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   }, [focusedBlockId]);
 
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+
+  useEffect(() => {
+    if (citeTriggerSignal && citeTriggerSignal !== lastCiteSignalRef.current) {
+      lastCiteSignalRef.current = citeTriggerSignal;
+      const targetKey =
+        activeBlockKey === 'intro' ||
+        activeBlockKey === 'conclusion' ||
+        project.facets.some((f) => f.id === activeBlockKey)
+          ? activeBlockKey
+          : project.facets[0]?.id ?? 'intro';
+      setActiveBlockKey(targetKey);
+      setOpenConnectorMenu(null);
+      setOpenCiteMenu(targetKey);
+      window.setTimeout(() => {
+        const el = textareaRefs.current[targetKey];
+        if (el) {
+          el.focus();
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }, 60);
+    }
+  }, [citeTriggerSignal, activeBlockKey, project.facets]);
 
   const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
   const cardMap = new Map(project.cards.map((c) => [c.id, c]));
@@ -493,7 +527,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               type="button"
               className={`docs-tool-btn ${focusWriteMode ? 'active' : ''}`}
               aria-pressed={focusWriteMode}
-              onClick={() => setFocusWriteMode((v) => !v)}
+              onClick={toggleFocusMode}
               title="Ocultar paneles laterales para concentrarte al escribir"
             >
               {focusWriteMode ? (

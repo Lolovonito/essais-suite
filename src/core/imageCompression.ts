@@ -175,6 +175,96 @@ export async function optimizeProjectImagesForStorage(
 }
 
 /**
+ * Comprime un escudo/logo institucional (PNG, JPG o WebP) en cliente a un máximo de
+ * 300px en su lado mayor y < 150 KB, preservando nitidez para portadas APA 7 (.docx y PDF).
+ */
+export async function compressInstitutionalLogo(
+  input: File | Blob | string,
+  opts?: { maxDimension?: number; maxBytes?: number }
+): Promise<CompressedImageResult> {
+  const maxDim = opts?.maxDimension ?? 300;
+  const maxBytes = opts?.maxBytes ?? 145_000;
+
+  if (typeof input !== 'string' && 'type' in input && input.type) {
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (!allowed.includes(input.type.toLowerCase())) {
+      throw new Error('Formato no admitido. Usa una imagen PNG, JPG o WebP para el escudo.');
+    }
+  }
+
+  const sourceUrl = typeof input === 'string' ? input : await readBlobAsDataUrl(input);
+  const originalBytes = typeof input === 'string' ? estimateDataUrlBytes(input) : input.size;
+
+  if (typeof document === 'undefined') {
+    return {
+      dataUrl: sourceUrl,
+      width: Math.min(maxDim, 200),
+      height: Math.min(maxDim, 200),
+      bytes: originalBytes,
+      originalBytes,
+      mimeType: sourceUrl.startsWith('data:image/png') ? 'image/png' : 'image/jpeg',
+    };
+  }
+
+  const img = await loadImageElement(sourceUrl);
+  const natW = img.naturalWidth || img.width || maxDim;
+  const natH = img.naturalHeight || img.height || maxDim;
+  const longest = Math.max(natW, natH, 1);
+  let scale = longest > maxDim ? maxDim / longest : 1;
+
+  for (let pass = 0; pass < 3; pass++) {
+    const targetW = Math.max(1, Math.min(maxDim, Math.round(natW * scale)));
+    const targetH = Math.max(1, Math.min(maxDim, Math.round(natH * scale)));
+    const canvas = document.createElement('canvas');
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) break;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    // Preferir PNG con fondo transparente si cabe holgadamente en < 150 KB
+    ctx.clearRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    const pngUrl = canvas.toDataURL('image/png');
+    const pngBytes = estimateDataUrlBytes(pngUrl);
+    if (pngBytes <= maxBytes) {
+      return {
+        dataUrl: pngUrl,
+        width: targetW,
+        height: targetH,
+        bytes: pngBytes,
+        originalBytes,
+        mimeType: 'image/png',
+      };
+    }
+
+    // Fallback a WebP/JPEG sobre papel blanco limpio para garantizar < 150 KB
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, targetW, targetH);
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    for (const q of QUALITY_STEPS) {
+      const encoded = encodeCanvasBestFormat(canvas, q);
+      const bytes = estimateDataUrlBytes(encoded.dataUrl);
+      if (bytes <= maxBytes) {
+        return {
+          dataUrl: encoded.dataUrl,
+          width: targetW,
+          height: targetH,
+          bytes,
+          originalBytes,
+          mimeType: encoded.mimeType,
+        };
+      }
+    }
+    scale *= 0.8;
+  }
+
+  return compressImageToDataUrl(sourceUrl, { maxWidth: maxDim, maxBytes });
+}
+
+/**
  * Convierte un dataURL WebP a JPEG compatible con Word OOXML (.docx) al vuelo.
  * Si ya es PNG o JPEG, lo devuelve intacto sin re-codificar.
  */

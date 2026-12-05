@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookPlus,
@@ -18,6 +18,7 @@ import {
 interface OrphanCitationPanelProps {
   project: EssayProject;
   isReadOnly?: boolean;
+  openSignal?: number;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
@@ -26,12 +27,27 @@ interface OrphanCitationPanelProps {
 export const OrphanCitationPanel: React.FC<OrphanCitationPanelProps> = ({
   project,
   isReadOnly = false,
+  openSignal,
   onGoToStage,
   onChangeProject,
   onNotify,
 }) => {
   const report = useMemo(() => checkOrphanCitations(project), [project]);
   const [expanded, setExpanded] = useState(!report.isClean);
+  const lastOpenSignalRef = useRef<number>(openSignal ?? 0);
+
+  useEffect(() => {
+    if (openSignal && openSignal !== lastOpenSignalRef.current) {
+      lastOpenSignalRef.current = openSignal;
+      setExpanded(true);
+      window.setTimeout(() => {
+        document.getElementById('orphan-citation-panel')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 60);
+    }
+  }, [openSignal]);
   const [addingFor, setAddingFor] = useState<MissingBibliographyCitation | null>(null);
   const [titleInput, setTitleInput] = useState('');
   const [givenInput, setGivenInput] = useState('');

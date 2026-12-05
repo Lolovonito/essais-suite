@@ -17,6 +17,7 @@ import type {
   DocumentVisibility,
   EssayProject,
   StageId,
+  UserProfile,
 } from '../../core/types.ts';
 import { auditAdvisorComments } from '../../services/ai/academicAi.ts';
 import {
@@ -37,11 +38,14 @@ import { VoiceAuditorPanel } from '../VoiceAuditorPanel.tsx';
 
 interface ReviewStageProps {
   project: EssayProject;
+  profile?: UserProfile;
   diagnostics: DiagnosticReport;
   license?: LicenseState;
   authUserId?: string | null;
   canUseAi?: boolean;
   isReadOnly?: boolean;
+  voiceAuditSignal?: number;
+  orphanCheckSignal?: number;
   onOpenAuth?: () => void;
   onOpenPlans?: () => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
@@ -51,11 +55,14 @@ interface ReviewStageProps {
 
 export const ReviewStage: React.FC<ReviewStageProps> = ({
   project,
+  profile,
   diagnostics,
   license,
   authUserId = null,
   canUseAi = true,
   isReadOnly = false,
+  voiceAuditSignal,
+  orphanCheckSignal,
   onOpenAuth,
   onOpenPlans,
   onGoToStage,
@@ -419,6 +426,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
         <OrphanCitationPanel
           project={project}
           isReadOnly={isReadOnly}
+          openSignal={orphanCheckSignal}
           onGoToStage={onGoToStage}
           onChangeProject={onChangeProject}
           onNotify={onNotify}
@@ -457,6 +465,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
           canUseAi={canUseAi}
           isReadOnly={isReadOnly}
           defaultOpen={false}
+          openSignal={voiceAuditSignal}
         />
 
         {(project.documentReview || project.importedDocument) && (
@@ -758,6 +767,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
       <div className="review-manuscript">
         <ManuscriptPreview
           project={project}
+          profile={profile}
           isReadOnly={isReadOnly}
           onGoToStage={onGoToStage}
           onChangeProject={onChangeProject}

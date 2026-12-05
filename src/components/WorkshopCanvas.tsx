@@ -20,6 +20,11 @@ import {
   PRIMARY_DOCUMENT_TYPES,
 } from '../config/documentTypes.ts';
 import type { LicensePermissions, LicenseState } from '../config/planConfig.ts';
+import {
+  getAdjacentStage,
+  getWorkflowStageNavLabel,
+  normalizeWorkflowMode,
+} from '../config/workflowMode.ts';
 import type {
   AcademicSource,
   DiagnosticReport,
@@ -29,6 +34,8 @@ import type {
   FacetKind,
   StageId,
   StudioCard,
+  UserProfile,
+  WorkflowMode,
 } from '../core/types.ts';
 import { defaultCommunityRepository } from '../services/repositories/communityRepository.ts';
 import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
@@ -40,18 +47,30 @@ import { ReviewStage } from './stages/ReviewStage.tsx';
 interface WorkshopCanvasProps {
   stage: StageId;
   project: EssayProject;
+  profile: UserProfile;
   diagnostics: DiagnosticReport;
   license: LicenseState;
   permissions: LicensePermissions;
   authUserId?: string | null;
   focusedBlockId: string | null;
   recentlyInsertedBlockId: string | null;
+  focusWriteMode: boolean;
+  citeTriggerSignal: number;
+  bibImportSignal: number;
+  voiceAuditSignal: number;
+  orphanCheckSignal: number;
+  onToggleFocusWriteMode: () => void;
+  onChangeWorkflowMode: (mode: WorkflowMode) => void;
   onOpenAuth?: () => void;
   onOpenPlans?: () => void;
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onSaveSource: (src: AcademicSource) => void;
+  onImportSources: (
+    sources: AcademicSource[],
+    summary: { addedCount: number; skippedCount: number; format: 'bib' | 'ris' }
+  ) => void;
   onRemoveSource: (id: string) => void;
   onOpenReader: (src: AcademicSource) => void;
   onCreateCard: (card: Omit<StudioCard, 'id'>) => void;
@@ -66,18 +85,27 @@ interface WorkshopCanvasProps {
 export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   stage,
   project,
+  profile,
   diagnostics,
   license,
   permissions,
   authUserId = null,
   focusedBlockId,
   recentlyInsertedBlockId,
+  focusWriteMode,
+  citeTriggerSignal,
+  bibImportSignal,
+  voiceAuditSignal,
+  orphanCheckSignal,
+  onToggleFocusWriteMode,
+  onChangeWorkflowMode,
   onOpenAuth,
   onOpenPlans,
   onFocusBlock,
   onGoToStage,
   onChangeProject,
   onSaveSource,
+  onImportSources,
   onRemoveSource,
   onOpenReader,
   onCreateCard,
@@ -158,26 +186,37 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
     });
   };
 
+  const workflowMode = normalizeWorkflowMode(project.workflowMode);
+  const prevStageId = getAdjacentStage(stage, -1, workflowMode);
+  const nextStageId = getAdjacentStage(stage, 1, workflowMode);
+
   const stageFooter = (
     <footer className="stage-nav-footer no-print">
-      {stage > 1 ? (
+      {prevStageId !== null ? (
         <button
           type="button"
           className="action-outline"
-          onClick={() => onGoToStage((stage - 1) as StageId)}
+          onClick={() => onGoToStage(prevStageId)}
         >
-          <ArrowLeft size={15} strokeWidth={1.5} aria-hidden="true" /> Etapa anterior
+          <ArrowLeft size={15} strokeWidth={1.5} aria-hidden="true" />{' '}
+          {workflowMode === 'fast'
+            ? getWorkflowStageNavLabel(prevStageId, docKind, workflowMode)
+            : 'Etapa anterior'}
         </button>
       ) : (
         <span />
       )}
-      {stage < 7 && (
+      {nextStageId !== null && (
         <button
           type="button"
           className="btn-primary"
-          onClick={() => onGoToStage((stage + 1) as StageId)}
+          onClick={() => onGoToStage(nextStageId)}
         >
-          <span>Pasar a Etapa {stage + 1}</span>
+          <span>
+            {workflowMode === 'fast'
+              ? `Ir a ${getWorkflowStageNavLabel(nextStageId, docKind, workflowMode)}`
+              : `Pasar a Etapa ${nextStageId}`}
+          </span>
           <ChevronRight size={15} strokeWidth={1.6} aria-hidden="true" />
         </button>
       )}
@@ -207,6 +246,34 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           </div>
 
           <div className="row-actions-compact">
+            <div
+              className="seg-group workflow-mode-toggle"
+              role="tablist"
+              aria-label="Flujo del proyecto: Guiado o Rápido"
+              title="Alterna entre 7 etapas guiadas y 3 vistas directas sin perder contenido"
+            >
+              <button
+                type="button"
+                role="tab"
+                disabled={permissions.isReadOnly}
+                aria-selected={workflowMode === 'guided'}
+                className={workflowMode === 'guided' ? 'seg-tab active' : 'seg-tab'}
+                onClick={() => onChangeWorkflowMode('guided')}
+              >
+                Guiado (7)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                disabled={permissions.isReadOnly}
+                aria-selected={workflowMode === 'fast'}
+                className={workflowMode === 'fast' ? 'seg-tab active' : 'seg-tab'}
+                onClick={() => onChangeWorkflowMode('fast')}
+              >
+                Rápido (3)
+              </button>
+            </div>
+
             <select
               className="studio-doctype-select"
               aria-label="Tipo de documento"
@@ -364,16 +431,20 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           <ResearchPanel
             layout="stage"
             documentType={docKind}
+            projectTitle={project.meta.title}
             advisorGuidelines={project.advisorGuidelines}
             sources={project.sources}
             cards={project.cards}
             usedSourceIds={diagnostics.usedSourceIds}
+            bibImportTrigger={bibImportSignal}
             onSaveSource={onSaveSource}
+            onImportSources={onImportSources}
             onRemoveSource={onRemoveSource}
             onOpenReader={onOpenReader}
             onCreateCard={onCreateCard}
             onUpdateCard={onUpdateCard}
             onDeleteCard={onDeleteCard}
+            onNotify={onNotify}
           />
           {stageFooter}
         </section>
@@ -386,6 +457,9 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             diagnostics={diagnostics}
             focusedBlockId={focusedBlockId}
             recentlyInsertedBlockId={recentlyInsertedBlockId}
+            focusWriteMode={focusWriteMode}
+            onToggleFocusWriteMode={onToggleFocusWriteMode}
+            citeTriggerSignal={citeTriggerSignal}
             onFocusBlock={onFocusBlock}
             onGoToStage={onGoToStage}
             onChangeProject={onChangeProject}
@@ -411,11 +485,14 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
         <section className="stack-lg">
           <ReviewStage
             project={project}
+            profile={profile}
             diagnostics={diagnostics}
             license={license}
             authUserId={authUserId}
             canUseAi={permissions.canUseAi}
             isReadOnly={permissions.isReadOnly}
+            voiceAuditSignal={voiceAuditSignal}
+            orphanCheckSignal={orphanCheckSignal}
             onOpenAuth={onOpenAuth}
             onOpenPlans={onOpenPlans}
             onGoToStage={onGoToStage}

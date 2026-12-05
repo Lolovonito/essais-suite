@@ -30,6 +30,7 @@ export type SourceStance = 'respaldo' | 'contraste' | 'contexto';
 export type SourceOrigin = 'indirecta' | 'directa';
 
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type WorkflowMode = 'guided' | 'fast';
 export type MaturityLevel = 'pendiente' | 'en_curso' | 'solido';
 
 export type AuroraTheme = 'cielo' | 'menta' | 'lavanda' | 'nocturno';
@@ -146,11 +147,25 @@ export interface DocumentReviewReport {
   analyzedAt: string;
 }
 
+export interface InstitutionalCoverProfile {
+  institution: string;
+  facultyOrCareer: string;
+  studentName: string;
+  studentId: string;
+  group: string;
+  advisorName: string;
+  subject: string;
+  logoDataUrl?: string;
+  logoWidth?: number;
+  logoHeight?: number;
+}
+
 export interface UserProfile {
   name: string;
   institution: string;
   course: string;
   instructor: string;
+  institutionalCover?: InstitutionalCoverProfile;
 }
 
 export interface AppSettings {
@@ -244,7 +259,9 @@ export interface EssayProject {
     modality?: EssayModality;
     documentType?: DocumentKind;
     useApaBibliography: boolean;
+    useInstitutionalCover?: boolean;
   };
+  workflowMode?: WorkflowMode;
   etapa1: {
     generalTopic: string;
     initialProblem: string;

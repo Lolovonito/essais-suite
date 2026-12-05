@@ -4,6 +4,7 @@ import {
   DOCUMENT_TYPE_META,
   type DocumentTypeSpec,
 } from '../config/documentTypes.ts';
+import { normalizeWorkflowMode } from '../config/workflowMode.ts';
 import type {
   AdvisorGuidelines,
   DocumentKind,
@@ -11,6 +12,7 @@ import type {
   EssayProject,
   RubricSourceFile,
   UserProfile,
+  WorkflowMode,
 } from './types.ts';
 
 export { DOCUMENT_TYPE_LIST, DOCUMENT_TYPE_META, type DocumentTypeSpec };
@@ -673,6 +675,7 @@ export function createBlankProject(
   extras?: {
     rubricFile?: RubricSourceFile;
     advisorGuidelines?: AdvisorGuidelines;
+    workflowMode?: WorkflowMode;
   }
 ): EssayProject {
   const today = new Date().toLocaleDateString('es-MX', {
@@ -688,16 +691,23 @@ export function createBlankProject(
     meta: {
       title: '',
       subtitle: '',
-      author: profile?.name?.trim() || '',
-      institution: profile?.institution?.trim() || '',
-      course: profile?.course?.trim() || 'Lengua y Comunicación III',
-      instructor: profile?.instructor?.trim() || '',
+      author: profile?.institutionalCover?.studentName?.trim() || profile?.name?.trim() || '',
+      institution:
+        profile?.institutionalCover?.institution?.trim() || profile?.institution?.trim() || '',
+      course:
+        profile?.institutionalCover?.subject?.trim() ||
+        profile?.course?.trim() ||
+        'Lengua y Comunicación III',
+      instructor:
+        profile?.institutionalCover?.advisorName?.trim() || profile?.instructor?.trim() || '',
       date: today,
       logic: 'deductivo',
       modality,
       documentType,
       useApaBibliography: true,
+      useInstitutionalCover: true,
     },
+    workflowMode: normalizeWorkflowMode(extras?.workflowMode),
     etapa1: {
       generalTopic: seedTopic,
       initialProblem: seedQuestion,
@@ -849,7 +859,12 @@ export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
     ...raw,
     id: raw.id || base.id,
     updatedAt: raw.updatedAt || base.updatedAt,
-    meta: { ...base.meta, ...(raw.meta ?? {}) },
+    meta: {
+      ...base.meta,
+      ...(raw.meta ?? {}),
+      useInstitutionalCover: raw.meta?.useInstitutionalCover !== false,
+    },
+    workflowMode: normalizeWorkflowMode(raw.workflowMode),
     etapa1: { ...base.etapa1, ...(raw.etapa1 ?? {}) },
     etapa3: { ...base.etapa3, ...(raw.etapa3 ?? {}) },
     intro: { ...base.intro, ...(raw.intro ?? {}) },
