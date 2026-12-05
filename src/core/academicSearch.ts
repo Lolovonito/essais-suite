@@ -77,6 +77,39 @@ export function buildGoogleDocsPdfViewerUrl(url: string): string {
   return `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(url)}`;
 }
 
+/** Detects URLs that typically respond with `Content-Disposition: attachment` (forced download). */
+export function isLikelyDownloadPdfUrl(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    /\/article\/download\/\d+/.test(lower) ||
+    lower.includes('/download/') ||
+    lower.includes('/bitstream/') ||
+    lower.includes('/bitstreams/') ||
+    /[?&]download=/.test(lower) ||
+    lower.includes('attachment') ||
+    lower.includes('action=download') ||
+    lower.includes('pdf.php')
+  );
+}
+
+/**
+ * Rewrites OJS `/article/download/<id>/<galley>` links to `/article/view/<id>/<galley>`
+ * so opening in a tab or side window uses OJS's inline web PDF viewer instead of forcing download.
+ */
+export function toWebReadablePdfUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  const ojsDownload = url.match(/^(https?:\/\/[^?#]+)\/article\/download\/(\d+(?:\/\d+){1,2})(.*)$/i);
+  if (ojsDownload) {
+    return `${ojsDownload[1]}/article/view/${ojsDownload[2]}${ojsDownload[3]}`;
+  }
+  return url;
+}
+
+export function buildPdfJsWebViewerUrl(url: string): string {
+  return `https://mozilla.github.io/pdf.js/web/viewer.html?file=${encodeURIComponent(url)}`;
+}
+
 export async function fetchWikipediaFullArticle(
   title: string,
   lang = 'es'

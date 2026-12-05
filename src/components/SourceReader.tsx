@@ -9,6 +9,7 @@ import {
   Highlighter,
   PanelRight,
   Plus,
+  RefreshCw,
   ShieldAlert,
   Sparkles,
   X,
@@ -18,8 +19,10 @@ import {
 import {
   analyzeEmbedCapability,
   buildGoogleDocsPdfViewerUrl,
+  buildPdfJsWebViewerUrl,
   fetchWikipediaFullArticle,
   isLikelyPdfUrl,
+  toWebReadablePdfUrl,
 } from '../core/academicSearch.ts';
 import { countWords, formatApaReference, formatNarrativeCitation, isBlockQuote } from '../core/apa.ts';
 import type { AcademicSource, FacetKind, SourceStance, StudioCard } from '../core/types.ts';
@@ -47,7 +50,8 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
   onNotify,
 }) => {
   const [viewTab, setViewTab] = useState<'lectura' | 'visor_web'>('lectura');
-  const [pdfEngine, setPdfEngine] = useState<'directo' | 'google'>('directo');
+  const [pdfEngine, setPdfEngine] = useState<'web_google' | 'web_pdfjs'>('web_google');
+  const [iframeNonce, setIframeNonce] = useState(0);
   const [forceEmbed, setForceEmbed] = useState(false);
 
   const [fullWikiText, setFullWikiText] = useState<string | null>(null);
@@ -80,12 +84,20 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
   const refParts = formatApaReference(source);
   const embedTarget =
     readerDoc?.unpaywallUrl || readerDoc?.sourceUrl || source.pdfUrl || source.openAccessUrl || source.doi;
+  const pdfViewerSourceUrl =
+    readerDoc?.unpaywallUrl ||
+    source.pdfUrl ||
+    (isLikelyPdfUrl(readerDoc?.sourceUrl) ? readerDoc?.sourceUrl : undefined) ||
+    embedTarget;
+  const webOpenUrl =
+    toWebReadablePdfUrl(embedTarget) || source.openAccessUrl || embedTarget;
   const hasPdf = Boolean(readerDoc?.kind === 'pdf' || source.pdfUrl || isLikelyPdfUrl(embedTarget));
   const embedCapability = analyzeEmbedCapability(embedTarget, hasPdf);
 
   useEffect(() => {
     setForceEmbed(false);
-    setPdfEngine('directo');
+    setPdfEngine('web_google');
+    setIframeNonce(0);
     setFullWikiText(null);
     setReaderDoc(null);
     setViewTab('lectura');
@@ -443,9 +455,9 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
               >
                 <ZoomIn size={14} strokeWidth={1.5} aria-hidden="true" />
               </button>
-              {embedTarget && (
+              {(webOpenUrl || embedTarget) && (
                 <a
-                  href={embedTarget}
+                  href={webOpenUrl || embedTarget}
                   target="_blank"
                   rel="noreferrer"
                   className="action-outline sm"
@@ -484,42 +496,54 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
 
     if (!embedTarget) return null;
 
-    if (embedCapability === 'pdf_direct' || (hasPdf && pdfEngine === 'google')) {
+    if (embedCapability === 'pdf_direct' || hasPdf) {
+      const targetForViewer = pdfViewerSourceUrl || embedTarget;
       const iframeSrc =
-        pdfEngine === 'google' ? buildGoogleDocsPdfViewerUrl(embedTarget) : embedTarget;
+        pdfEngine === 'web_pdfjs'
+          ? buildPdfJsWebViewerUrl(targetForViewer)
+          : buildGoogleDocsPdfViewerUrl(targetForViewer);
+      const externalUrl = webOpenUrl || embedTarget;
       return (
         <div className="reader-embed-wrapper">
           <div className="reader-embed-toolbar">
-            <div className="seg-group" role="tablist" aria-label="Motor de visor PDF">
+            <div className="seg-group" role="tablist" aria-label="Motor de visor web PDF">
               <button
                 type="button"
                 role="tab"
-                aria-selected={pdfEngine === 'directo'}
-                className={pdfEngine === 'directo' ? 'seg-tab active' : 'seg-tab'}
-                onClick={() => setPdfEngine('directo')}
+                aria-selected={pdfEngine === 'web_google'}
+                className={pdfEngine === 'web_google' ? 'seg-tab active' : 'seg-tab'}
+                onClick={() => setPdfEngine('web_google')}
               >
-                PDF directo
+                Visor web PDF
               </button>
               <button
                 type="button"
                 role="tab"
-                aria-selected={pdfEngine === 'google'}
-                className={pdfEngine === 'google' ? 'seg-tab active' : 'seg-tab'}
-                onClick={() => setPdfEngine('google')}
+                aria-selected={pdfEngine === 'web_pdfjs'}
+                className={pdfEngine === 'web_pdfjs' ? 'seg-tab active' : 'seg-tab'}
+                onClick={() => setPdfEngine('web_pdfjs')}
               >
-                Visor alterno
+                PDF.js web
               </button>
             </div>
             <div className="row-end">
               <button
                 type="button"
                 className="action-outline sm"
-                onClick={() => openParallelWindow(embedTarget)}
+                onClick={() => setIframeNonce((n) => n + 1)}
+                title="Recargar visor web"
+              >
+                <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" /> Recargar
+              </button>
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => openParallelWindow(externalUrl)}
               >
                 <PanelRight size={14} strokeWidth={1.5} aria-hidden="true" /> Abrir al lado
               </button>
               <a
-                href={embedTarget}
+                href={externalUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="action-outline sm"
@@ -528,8 +552,11 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
               </a>
             </div>
           </div>
+          <div className="reader-embed-hint">
+            Vista web sin descarga. Si la revista bloquea visores externos (código HTML o en blanco), pulsa «Abrir al lado» para leer el PDF en su visor oficial.
+          </div>
           <iframe
-            key={iframeSrc}
+            key={`${iframeSrc}-${iframeNonce}`}
             src={iframeSrc}
             title={source.title}
             className="reader-iframe-full"
@@ -569,12 +596,12 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() => openParallelWindow(embedTarget)}
+                onClick={() => openParallelWindow(webOpenUrl || embedTarget)}
               >
                 <PanelRight size={15} strokeWidth={1.5} aria-hidden="true" /> Ventana paralela
               </button>
               <a
-                href={embedTarget}
+                href={webOpenUrl || embedTarget}
                 target="_blank"
                 rel="noreferrer"
                 className="action-outline"
@@ -583,22 +610,13 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
               </a>
               {readerDoc?.unpaywallUrl && readerDoc.unpaywallUrl !== embedTarget && (
                 <a
-                  href={readerDoc.unpaywallUrl}
+                  href={toWebReadablePdfUrl(readerDoc.unpaywallUrl) || readerDoc.unpaywallUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="action-outline"
                 >
                   <ExternalLink size={15} strokeWidth={1.5} aria-hidden="true" /> Enlace abierto Unpaywall
                 </a>
-              )}
-              {hasPdf && (
-                <button
-                  type="button"
-                  className="action-outline"
-                  onClick={() => setPdfEngine('google')}
-                >
-                  <FileText size={15} strokeWidth={1.5} aria-hidden="true" /> Visor alterno PDF
-                </button>
               )}
             </div>
 
@@ -622,17 +640,22 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
             <button
               type="button"
               className="action-outline sm"
-              onClick={() => openParallelWindow(embedTarget)}
+              onClick={() => openParallelWindow(webOpenUrl || embedTarget)}
             >
               <PanelRight size={14} strokeWidth={1.5} aria-hidden="true" /> Ventana al lado
             </button>
-            <a href={embedTarget} target="_blank" rel="noreferrer" className="action-outline sm">
+            <a
+              href={webOpenUrl || embedTarget}
+              target="_blank"
+              rel="noreferrer"
+              className="action-outline sm"
+            >
               <ExternalLink size={14} strokeWidth={1.5} aria-hidden="true" /> Nueva pestaña
             </a>
           </div>
         </div>
         <iframe
-          src={embedTarget}
+          src={webOpenUrl || embedTarget}
           title={source.title}
           className="reader-iframe-full"
           referrerPolicy="no-referrer"
@@ -697,11 +720,11 @@ export const SourceReader: React.FC<SourceReaderProps> = ({
                   {hasPdf ? 'Visor PDF' : 'Fuente original'}
                 </button>
               )}
-              {embedTarget && (
+              {(webOpenUrl || embedTarget) && (
                 <button
                   type="button"
                   className="action-quiet reader-parallel-btn"
-                  onClick={() => openParallelWindow(embedTarget)}
+                  onClick={() => openParallelWindow(webOpenUrl || embedTarget!)}
                   title="Abre el artículo en una ventana al lado de Essais"
                 >
                   <PanelRight size={14} strokeWidth={1.5} aria-hidden="true" /> Abrir al lado

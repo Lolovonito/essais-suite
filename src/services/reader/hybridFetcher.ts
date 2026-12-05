@@ -62,12 +62,32 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
 }
 
 function looksLikePdf(contentType: string, url: string, bytes?: Uint8Array): boolean {
-  if (contentType.toLowerCase().includes('application/pdf')) return true;
-  if (/\.pdf(\?|#|$)/i.test(url)) return true;
-  if (bytes && bytes.length >= 4) {
-    return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+  if (bytes) {
+    return (
+      bytes.length >= 4 &&
+      bytes[0] === 0x25 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x44 &&
+      bytes[3] === 0x46
+    );
   }
+  const lowerCt = contentType.toLowerCase();
+  if (lowerCt.includes('text/html') || lowerCt.includes('application/xhtml+xml')) {
+    return false;
+  }
+  if (lowerCt.includes('application/pdf')) return true;
+  if (/\.pdf(\?|#|$)/i.test(url)) return true;
   return false;
+}
+
+export function isBotChallengeHtml(html: string): boolean {
+  if (!html) return false;
+  return (
+    html.includes('window["bobcmn"]') ||
+    html.includes('TSPD_101') ||
+    html.includes('cf-browser-verification') ||
+    html.includes('/TSPD/')
+  );
 }
 
 export async function lookupUnpaywallUrl(
@@ -141,11 +161,22 @@ async function fetchViaHttp(
 
   if (looksLikePdf(contentType, finalUrl)) {
     const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (looksLikePdf(contentType, finalUrl, bytes)) {
+      return {
+        status: res.status,
+        contentType: contentType || 'application/pdf',
+        finalUrl,
+        bytes,
+        mode: proxyUrl ? 'proxy' : 'direct',
+      };
+    }
+    const text = new TextDecoder().decode(bytes);
     return {
       status: res.status,
-      contentType: contentType || 'application/pdf',
+      contentType: contentType || 'text/html',
       finalUrl,
-      bytes: new Uint8Array(buf),
+      text,
       mode: proxyUrl ? 'proxy' : 'direct',
     };
   }
@@ -208,7 +239,7 @@ export async function loadReaderDocument(
             mode: 'tauri',
           };
         }
-        if (resp.bodyText) {
+        if (resp.bodyText && !isBotChallengeHtml(resp.bodyText)) {
           const cleaned = extractReadableArticle(resp.bodyText, resp.finalUrl || targetUrl);
           if (cleaned.textContent.length > 60) {
             return {
@@ -243,6 +274,18 @@ export async function loadReaderDocument(
           sourceUrl: httpRes.finalUrl,
           unpaywallUrl,
           mode: httpRes.mode,
+        };
+      }
+      if (httpRes.text && isBotChallengeHtml(httpRes.text)) {
+        return {
+          kind: 'fallback',
+          title: source.title,
+          textContent: source.abstract,
+          sourceUrl: httpRes.finalUrl,
+          unpaywallUrl,
+          mode: 'fallback',
+          warning:
+            'La revista protege la descarga automática; ábrela con «Abrir al lado» o «Nueva pestaña» en su visor web oficial.',
         };
       }
       if (httpRes.text && httpRes.contentType.toLowerCase().includes('html')) {
