@@ -5,6 +5,7 @@ import {
   type DocumentTypeSpec,
 } from '../config/documentTypes.ts';
 import { normalizeWorkflowMode } from '../config/workflowMode.ts';
+import { CURIOSITY_REALMS, TOTAL_CURIOSITY_TOPICS } from './ideaBank.ts';
 import type {
   AdvisorGuidelines,
   DocumentKind,
@@ -16,6 +17,7 @@ import type {
 } from './types.ts';
 
 export { DOCUMENT_TYPE_LIST, DOCUMENT_TYPE_META, type DocumentTypeSpec };
+export { CURIOSITY_REALMS, TOTAL_CURIOSITY_TOPICS };
 
 export type StudioIconKey =
   | 'sprout'
@@ -98,329 +100,6 @@ export const PROJECT_TEMPLATES: ProjectTemplate[] = [
   },
 ];
 
-export const CURIOSITY_REALMS: CuriosityRealm[] = [
-  {
-    id: 'planeta',
-    iconKey: 'leaf',
-    name: 'Planeta Vivo',
-    tagline: 'Naturaleza, agua, clima y los secretos de los seres vivos.',
-    articles: [
-      {
-        title: '¿Cómo se comunican los árboles bajo la tierra?',
-        wonderFact:
-          'A través de redes de hongos microscópicos en sus raíces, muchos árboles comparten nutrientes y envían señales de alerta cuando hay plagas.',
-        starterTopic: 'La cooperación en los bosques',
-        starterQuestion: '¿Qué podemos aprender los humanos de cómo cooperan los árboles en un bosque?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'El viaje invisible del agua en tu ciudad',
-        wonderFact:
-          'Cada gota que llega a la llave recorrió kilómetros de ríos, mantos subterráneos o plantas potabilizadoras antes de tocar tu vaso.',
-        starterTopic: 'Cuidado del agua en mi comunidad',
-        starterQuestion: '¿Qué cambios pequeños en casa y en la escuela realmente ayudan a cuidar el agua?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Polinizadores urbanos: abejas entre edificios',
-        wonderFact:
-          'Pequeños jardines en azoteas y camellones pueden sostener decenas de especies de abejas nativas y mariposas esenciales para los alimentos.',
-        starterTopic: 'Biodiversidad en las ciudades',
-        starterQuestion: '¿Deben las ciudades diseñar espacios pensados también para insectos y aves, y no solo para autos?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Escuelas con energía solar: aprender del techo hacia abajo',
-        wonderFact:
-          'Generar electricidad limpia en planteles escolares reduce costos y convierte el consumo energético en un laboratorio cotidiano.',
-        starterTopic: 'Transición energética en comunidades locales',
-        starterQuestion: '¿Cómo cambia la relación con la energía cuando una comunidad produce parte de la que consume?',
-        modality: 'expositivo',
-      },
-    ],
-  },
-  {
-    id: 'futuro',
-    iconKey: 'cpu',
-    name: 'Futuro y Tecnología',
-    tagline: 'Inteligencia artificial, inventos y cómo cambian nuestra vida.',
-    articles: [
-      {
-        title: '¿Ayuda o atajo? La IA en las tareas escolares',
-        wonderFact:
-          'Las inteligencias artificiales predicen palabras usando millones de textos, pero no sienten curiosidad ni viven experiencias reales como tú.',
-        starterTopic: 'Inteligencia artificial y aprendizaje',
-        starterQuestion: '¿Usar inteligencia artificial en la escuela nos hace más capaces o nos quita el hábito de pensar?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Robots que exploran donde no llegamos',
-        wonderFact:
-          'Desde el fondo del océano hasta la superficie de Marte, sondas robóticas envían fotos y datos sin arriesgar vidas humanas.',
-        starterTopic: 'Exploración espacial con robots',
-        starterQuestion: '¿Por qué sigue siendo importante invertir en explorar el espacio si tenemos problemas en la Tierra?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Tu rostro como contraseña: ¿comodidad o vigilancia?',
-        wonderFact:
-          'A diferencia de una clave escrita, tus datos biométricos (rostro, huella o voz) no se pueden cambiar si alguna vez se filtran.',
-        starterTopic: 'Privacidad digital y biometría',
-        starterQuestion: '¿Dónde debería estar el límite entre seguridad biométrica y privacidad personal?',
-        modality: 'argumentativo',
-      },
-      {
-        title: '¿Qué oficios permanecerán cuando todo se automatice?',
-        wonderFact:
-          'Cada revolución tecnológica eliminó tareas repetitivas, pero aumentó el valor del juicio ético, el cuidado humano y la creatividad situada.',
-        starterTopic: 'Automatización y futuro del trabajo',
-        starterQuestion: '¿Qué habilidades humanas se vuelven más valiosas en un mundo con software cada vez más autónomo?',
-        modality: 'expositivo',
-      },
-    ],
-  },
-  {
-    id: 'cultura',
-    iconKey: 'gamepad',
-    name: 'Cultura, Juegos y Redes',
-    tagline: 'Videojuegos, redes sociales, música y amistad digital.',
-    articles: [
-      {
-        title: 'Mundos virtuales como nuevos patios de recreo',
-        wonderFact:
-          'Millones de jóvenes conversan, negocian y resuelven retos en equipo dentro de juegos cooperativos después de clases.',
-        starterTopic: 'Videojuegos cooperativos y amistad',
-        starterQuestion: '¿Los videojuegos nos encierran en una burbuja o pueden fortalecer amistades reales?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'El algoritmo detrás de lo que ves en pantalla',
-        wonderFact:
-          'Las plataformas eligen qué video mostrarte midiendo cuántos segundos te detienes a mirar, no necesariamente si te hace bien.',
-        starterTopic: 'Atención y redes sociales',
-        starterQuestion: '¿Elegimos libremente lo que vemos en redes sociales o los algoritmos deciden por nosotros?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Videos de 15 segundos frente a la lectura paciente',
-        wonderFact:
-          'Saltar entre estímulos breves entrena la búsqueda rápida, pero leer textos largos fortalece la comprensión profunda y la argumentación.',
-        starterTopic: 'Hábitos de lectura en la era del video corto',
-        starterQuestion: '¿Los formatos ultracortos están cambiando nuestra capacidad para concentrarnos en ideas complejas?',
-        modality: 'critico',
-      },
-      {
-        title: 'Listas de reproducción y memoria emocional',
-        wonderFact:
-          'Las canciones que escuchamos en la adolescencia quedan asociadas de forma duradera con recuerdos y grupos de pertenencia.',
-        starterTopic: 'Música, identidad y plataformas de streaming',
-        starterQuestion: '¿El streaming amplió nuestro gusto musical o nos encerró en recomendaciones cada vez más parecidas?',
-        modality: 'critico',
-      },
-    ],
-  },
-  {
-    id: 'mente',
-    iconKey: 'brain',
-    name: 'Mente y Convivencia',
-    tagline: 'Emociones, descanso, respeto y cómo pensamos juntos.',
-    articles: [
-      {
-        title: 'El superpoder oculto de aburrirse un rato',
-        wonderFact:
-          'Cuando dejas el teléfono y te aburres unos minutos, el cerebro activa su «red por defecto», clave para imaginar ideas originales.',
-        starterTopic: 'Descanso mental y creatividad',
-        starterQuestion: '¿Por qué necesitamos momentos sin pantallas para que se nos ocurran mejores ideas?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Dormir tarde y estudiar cansado: el costo oculto',
-        wonderFact:
-          'Durante el sueño profundo el cerebro consolida lo aprendido en el día y limpia desechos metabólicos acumulados en vigilia.',
-        starterTopic: 'Sueño y rendimiento académico en jóvenes',
-        starterQuestion: '¿Deberían ajustarse los horarios escolares a los ritmos biológicos de sueño de los adolescentes?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Hablar en persona frente a chatear todo el día',
-        wonderFact:
-          'El tono de voz, los silencios y las expresiones faciales comunican matices que los mensajes escritos suelen volver ambiguos.',
-        starterTopic: 'Comunicación digital y empatía',
-        starterQuestion: '¿Qué ganamos y qué perdemos cuando la mayoría de nuestras conversaciones ocurren por texto?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Filtros, comparación y presión por parecer perfecto',
-        wonderFact:
-          'Comparar nuestra vida cotidiana con momentos editados de desconocidos distorsiona la percepción del esfuerzo real.',
-        starterTopic: 'Autoestima y cultura de la imagen digital',
-        starterQuestion: '¿Cómo influyen los filtros y métricas de aprobación en la forma en que los jóvenes se valoran a sí mismos?',
-        modality: 'critico',
-      },
-    ],
-  },
-  {
-    id: 'historias',
-    iconKey: 'book',
-    name: 'Historias y Arte',
-    tagline: 'Libros, cine, pintura y por qué nos emocionan las historias.',
-    articles: [
-      {
-        title: '¿Por qué lloramos o reímos con personajes inventados?',
-        wonderFact:
-          'Leer ficción activa áreas del cerebro ligadas a la empatía: practicar ponerse en los zapatos de un personaje entrena entender a personas reales.',
-        starterTopic: 'El valor de leer historias y ver cine',
-        starterQuestion: '¿Para qué sirve leer novelas o ver películas si cuentan historias que no ocurrieron en la vida real?',
-        modality: 'critico',
-      },
-      {
-        title: 'Manga, novela gráfica y cómic: ¿literatura menor o arte propio?',
-        wonderFact:
-          'La narrativa secuencial combina ritmo visual, elipsis y guion literario para abordar temas históricos y filosóficos complejos.',
-        starterTopic: 'Novela gráfica y formación lectora',
-        starterQuestion: '¿Deberían incluirse novelas gráficas y cómics en los programas escolares de lectura?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Cómo la arquitectura de un lugar cambia tu estado de ánimo',
-        wonderFact:
-          'La luz natural, la proporción de los salones y el contacto con vegetación influyen directamente en la concentración y la calma.',
-        starterTopic: 'Diseño de espacios públicos y escuelas',
-        starterQuestion: '¿Hasta qué punto el diseño físico de una escuela favorece o frena las ganas de aprender?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'El cine como máquina del tiempo cultural',
-        wonderFact:
-          'Incluso una película ambientada en el futuro retrata las preocupaciones, miedos y esperanzas de la década en que se filmó.',
-        starterTopic: 'Cine contemporáneo y sociedad',
-        starterQuestion: '¿Qué nos dice el cine de ciencia ficción sobre las inquietudes reales de nuestra época?',
-        modality: 'critico',
-      },
-    ],
-  },
-  {
-    id: 'ciudadania',
-    iconKey: 'scale',
-    name: 'Ciudadanía y Ética',
-    tagline: 'Convivencia pública, consumo, derechos y vida en comunidad.',
-    articles: [
-      {
-        title: 'Transporte público digno frente a ciudades para automóviles',
-        wonderFact:
-          'Un autobús lleno ocupa una fracción del espacio vial que 40 autos particulares y reduce drásticamente el ruido y las emisiones urbanas.',
-        starterTopic: 'Movilidad urbana sostenible',
-        starterQuestion: '¿Por qué invertir en transporte público y banquetas seguras transforma la igualdad en una ciudad?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Moda ultrarrápida: el precio oculto de una camiseta barata',
-        wonderFact:
-          'Producir una sola prenda de algodón puede requerir miles de litros de agua y generar residuos textiles difíciles de reciclar.',
-        starterTopic: 'Consumo responsable e industria textil',
-        starterQuestion: '¿Quién tiene mayor responsabilidad frente al impacto de la moda rápida: las empresas o quienes compramos?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Noticias falsas y el arte de verificar antes de compartir',
-        wonderFact:
-          'Los titulares diseñados para provocar indignación se comparten mucho más rápido que las aclaraciones basadas en evidencia.',
-        starterTopic: 'Desinformación y pensamiento crítico',
-        starterQuestion: '¿Cómo podemos distinguir información confiable en redes sin caer en la desconfianza total?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Participación juvenil más allá del voto',
-        wonderFact:
-          'Colectivos barriales, clubes escolares y proyectos comunitarios demuestran que la ciudadanía se ejerce desde decisiones cotidianas.',
-        starterTopic: 'Participación ciudadana de los jóvenes',
-        starterQuestion: '¿Qué formas concretas tienen los estudiantes para incidir en los problemas de su entorno inmediato?',
-        modality: 'argumentativo',
-      },
-    ],
-  },
-  {
-    id: 'ciencia',
-    iconKey: 'microscope',
-    name: 'Ciencia y Salud',
-    tagline: 'Cuerpo humano, medicina, deporte y método científico.',
-    articles: [
-      {
-        title: 'Microbiota: el ecosistema vivo que habita en tu cuerpo',
-        wonderFact:
-          'En nuestro intestino viven billones de microorganismos que participan en la digestión, las defensas y hasta la regulación del ánimo.',
-        starterTopic: 'Microbiota intestinal y bienestar',
-        starterQuestion: '¿Cómo cambia nuestra idea de salud saber que dependemos de millones de microorganismos beneficiosos?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Resistencia a antibióticos: un reto silencioso',
-        wonderFact:
-          'Tomar antibióticos sin receta o suspender tratamientos a la mitad acelera la evolución de bacterias resistentes difíciles de tratar.',
-        starterTopic: 'Uso responsable de medicamentos',
-        starterQuestion: '¿Por qué la automedicación dejó de ser un asunto individual para convertirse en un problema de salud pública?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Bebidas energizantes en época de exámenes',
-        wonderFact:
-          'Altas dosis de cafeína y azúcar ocultan temporalmente la fatiga, pero deterioran el sueño y aumentan la ansiedad al día siguiente.',
-        starterTopic: 'Hábitos de estudio y consumo de estimulantes',
-        starterQuestion: '¿Normalizar bebidas energizantes para estudiar refleja un problema de hábitos o de sobrecarga escolar?',
-        modality: 'critico',
-      },
-      {
-        title: 'Movimiento físico como regulador del estrés académico',
-        wonderFact:
-          'Caminar o practicar deporte con regularidad libera endorfinas y mejora la atención ejecutiva incluso sin buscar alto rendimiento.',
-        starterTopic: 'Actividad física y salud mental estudiantil',
-        starterQuestion: '¿Por qué la educación física suele tratarse como materia secundaria pese a su impacto en el aprendizaje?',
-        modality: 'argumentativo',
-      },
-    ],
-  },
-  {
-    id: 'cosmos',
-    iconKey: 'rocket',
-    name: 'Historia y Cosmos',
-    tagline: 'Invenciones históricas, lenguas, mapas y fronteras del universo.',
-    articles: [
-      {
-        title: 'De la imprenta de 1580 a internet: cómo cambian las ideas',
-        wonderFact:
-          'Cuando Michel de Montaigne publicó sus Ensayos en 1580, la imprenta llevaba apenas un siglo democratizando la lectura personal.',
-        starterTopic: 'Historia del libro y circulación del conocimiento',
-        starterQuestion: '¿Qué similitudes y diferencias existen entre la revolución de la imprenta y la llegada de internet?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Cada lengua que desaparece se lleva una forma de mirar el mundo',
-        wonderFact:
-          'Las lenguas originarias guardan clasificaciones botánicas, memoria oral y conceptos comunitarios imposibles de traducir literalmente.',
-        starterTopic: 'Preservación de lenguas indígenas',
-        starterQuestion: '¿Por qué proteger la diversidad lingüística es tan importante como conservar la biodiversidad biológica?',
-        modality: 'argumentativo',
-      },
-      {
-        title: 'Mirar el pasado a través de la luz de las estrellas',
-        wonderFact:
-          'Como la luz viaja a velocidad finita, telescopios como el James Webb observan galaxias tal como eran hace miles de millones de años.',
-        starterTopic: 'Astronomía moderna y origen del universo',
-        starterQuestion: '¿Qué efecto tiene en nuestra perspectiva cotidiana comprender las escalas del tiempo cósmico?',
-        modality: 'expositivo',
-      },
-      {
-        title: 'Ningún mapa es completamente neutral',
-        wonderFact:
-          'Proyectar una esfera sobre papel plano siempre deforma áreas o distancias: decidir qué va al centro también refleja una época.',
-        starterTopic: 'Cartografía, historia y mirada cultural',
-        starterQuestion: '¿De qué manera los mapas influyen en cómo imaginamos la importancia de distintos países y culturas?',
-        modality: 'critico',
-      },
-    ],
-  },
-];
-
 export interface CuriosityRecommendation {
   realmId: string;
   realmName: string;
@@ -440,23 +119,12 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-/**
- * Selecciona `count` recomendaciones aleatorias de salas distintas usando una semilla
- * determinista que rota automáticamente cada 12 horas exactas.
- */
-export function getTwelveHourRecommendations(
-  nowMs: number = Date.now(),
-  count = 4
-): {
-  slot: number;
-  msUntilNextRefresh: number;
-  items: CuriosityRecommendation[];
-} {
-  const slot = Math.floor(nowMs / TWELVE_HOURS_MS);
-  const nextSlotMs = (slot + 1) * TWELVE_HOURS_MS;
-  const msUntilNextRefresh = Math.max(0, nextSlotMs - nowMs);
-
-  const pool: CuriosityRecommendation[] = CURIOSITY_REALMS.flatMap((realm) =>
+function shuffleDiversePool(
+  sourceRealms: CuriosityRealm[],
+  seed: number,
+  count: number
+): CuriosityRecommendation[] {
+  const pool: CuriosityRecommendation[] = sourceRealms.flatMap((realm) =>
     realm.articles.map((article) => ({
       realmId: realm.id,
       realmName: realm.name,
@@ -465,14 +133,12 @@ export function getTwelveHourRecommendations(
     }))
   );
 
-  // Mezcla determinista por bloque de 12 h (Fisher-Yates con Mulberry32)
-  const rng = mulberry32((slot + 1) * 2654435761);
+  const rng = mulberry32(seed);
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
 
-  // Priorizar diversidad de salas en las recomendaciones visibles
   const picked: CuriosityRecommendation[] = [];
   const usedRealms = new Set<string>();
   for (const item of pool) {
@@ -486,8 +152,53 @@ export function getTwelveHourRecommendations(
     if (picked.length >= count) break;
     if (!picked.includes(item)) picked.push(item);
   }
+  return picked;
+}
 
-  return { slot, msUntilNextRefresh, items: picked };
+/**
+ * Selecciona `count` recomendaciones aleatorias de salas distintas usando una semilla
+ * determinista que rota cada 12 horas y permite refrescar al instante con `refreshOffset`.
+ */
+export function getTwelveHourRecommendations(
+  nowMs: number = Date.now(),
+  count = 4,
+  refreshOffset = 0
+): {
+  slot: number;
+  msUntilNextRefresh: number;
+  items: CuriosityRecommendation[];
+} {
+  const slot = Math.floor(nowMs / TWELVE_HOURS_MS);
+  const nextSlotMs = (slot + 1) * TWELVE_HOURS_MS;
+  const msUntilNextRefresh = Math.max(0, nextSlotMs - nowMs);
+  const baseSeed = ((slot + 1) * 2654435761) >>> 0;
+  const seed =
+    refreshOffset > 0 ? (baseSeed + refreshOffset * 1013904223) >>> 0 : baseSeed;
+
+  return {
+    slot,
+    msUntilNextRefresh,
+    items: shuffleDiversePool(CURIOSITY_REALMS, seed, count),
+  };
+}
+
+/**
+ * Devuelve un lote fresco de sugerencias del banco de ideas (opcionalmente filtrado por sala)
+ * para botones de actualización instantánea en el banco, modales y Etapa I.
+ */
+export function getStarterTopicBatch(
+  count = 6,
+  refreshOffset = 0,
+  realmId?: string
+): CuriosityRecommendation[] {
+  const realms =
+    realmId && realmId !== 'all'
+      ? CURIOSITY_REALMS.filter((r) => r.id === realmId)
+      : CURIOSITY_REALMS;
+  const targetRealms = realms.length > 0 ? realms : CURIOSITY_REALMS;
+  const daySlot = Math.floor(Date.now() / TWELVE_HOURS_MS);
+  const seed = ((daySlot + 17) * 2246822519 + (refreshOffset + 1) * 3266489917) >>> 0;
+  return shuffleDiversePool(targetRealms, seed, count);
 }
 
 export function createSampleProject(): EssayProject {

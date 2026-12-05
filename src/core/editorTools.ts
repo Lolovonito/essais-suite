@@ -369,3 +369,72 @@ export function analyzeActiveBlockStyle(
     cliches,
   };
 }
+
+/** Joins guided blocks (`intro`, `facets`, `conclusion`) into a single free-writing draft. */
+export function joinGuidedBlocksToFreeText(
+  intro: string,
+  facets: ReadonlyArray<{ content: string }>,
+  conclusion: string
+): string {
+  return [intro, ...facets.map((f) => f.content), conclusion]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * Syncs a continuous free-writing text back into structured guided blocks (`intro`, `facets`, `conclusion`)
+ * while preserving every facet's metadata (id, title, kind, linked cards, and cited sources).
+ */
+export function syncFreeTextToBlocks<T extends { content: string }>(
+  freeText: string,
+  facets: readonly T[]
+): { introContent: string; facets: T[]; conclusionContent: string } {
+  const normalized = freeText.replace(/\r\n/g, '\n').trim();
+  if (!normalized) {
+    return {
+      introContent: '',
+      facets: facets.map((f) => ({ ...f, content: '' })),
+      conclusionContent: '',
+    };
+  }
+
+  const paragraphs = normalized
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  if (facets.length === 0 || paragraphs.length <= 1) {
+    return {
+      introContent: normalized,
+      facets: facets.map((f) => ({ ...f, content: '' })),
+      conclusionContent: '',
+    };
+  }
+
+  if (paragraphs.length === 2) {
+    return {
+      introContent: paragraphs[0],
+      facets: facets.map((f, idx) => ({ ...f, content: idx === 0 ? paragraphs[1] : '' })),
+      conclusionContent: '',
+    };
+  }
+
+  const introContent = paragraphs[0];
+  const conclusionContent = paragraphs[paragraphs.length - 1];
+  const middle = paragraphs.slice(1, -1);
+
+  const nextFacets = facets.map((f, idx) => {
+    if (idx < facets.length - 1) {
+      return { ...f, content: middle[idx] ?? '' };
+    }
+    const rest = middle.slice(idx);
+    return { ...f, content: rest.join('\n\n') };
+  });
+
+  return {
+    introContent,
+    facets: nextFacets,
+    conclusionContent,
+  };
+}

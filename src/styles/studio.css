@@ -899,6 +899,70 @@
     outline-offset: -4px;
   }
 
+  .ribbon-mode-seg {
+    height: 28px;
+  }
+
+  .ribbon-mode-seg .seg-tab {
+    min-height: 24px;
+    padding: 0 9px;
+    font-size: var(--text-xs);
+  }
+
+  .compose-cover-card {
+    margin-bottom: 22px;
+    padding: 16px 20px 24px;
+    border: var(--rule-hair) solid var(--color-rule-strong);
+    border-radius: var(--radius-xs);
+    background: var(--color-paper);
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .compose-cover-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .compose-cover-preview-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+    padding: 10px 12px 6px;
+  }
+
+  .compose-cover-logo {
+    max-width: 92px;
+    max-height: 92px;
+    object-fit: contain;
+    margin-bottom: 4px;
+  }
+
+  .compose-cover-title {
+    font-family: var(--editor-font, var(--font-display));
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--color-ink);
+    max-width: 44ch;
+  }
+
+  .compose-cover-lines {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-sm);
+    color: var(--color-ink-2);
+  }
+
   .compose-sheet-header {
     display: flex;
     flex-direction: column;
@@ -1085,6 +1149,10 @@
     outline-offset: -2px;
     border-color: var(--color-focus);
     background: var(--color-paper);
+  }
+
+  .compose-free-prose {
+    min-height: 460px;
   }
 
   .drop-tray {

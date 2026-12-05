@@ -29,6 +29,7 @@ import {
   Square,
   Strikethrough,
   Undo2,
+  UserCheck,
   Volume2,
 } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from '../../core/apa.ts';
@@ -41,6 +42,7 @@ export type ComposeFontKey = 'garamond' | 'times' | 'georgia' | 'sans';
 export type ComposeLineHeight = 1.45 | 1.7 | 2.0;
 export type ComposeAlign = 'left' | 'justify' | 'center';
 export type ComposePageMode = 'page' | 'pageless';
+export type ComposeWritingMode = 'guided' | 'free';
 
 export interface ComposeViewPrefs {
   font: ComposeFontKey;
@@ -88,6 +90,10 @@ interface ComposeRibbonProps {
   onToggleRightPane: () => void;
   focusWriteMode: boolean;
   onToggleFocusMode: () => void;
+  composeMode: ComposeWritingMode;
+  onChangeComposeMode: (mode: ComposeWritingMode) => void;
+  showCoverPreview: boolean;
+  onFillCoverFromProfile: () => void;
   isReadOnly?: boolean;
 }
 
@@ -117,6 +123,10 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
   onToggleRightPane,
   focusWriteMode,
   onToggleFocusMode,
+  composeMode,
+  onChangeComposeMode,
+  showCoverPreview,
+  onFillCoverFromProfile,
   isReadOnly = false,
 }) => {
   const [openMenu, setOpenMenu] = useState<'connectors' | 'cite' | 'style' | null>(null);
@@ -468,6 +478,17 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
 
         <button
           type="button"
+          className={`ribbon-btn with-label ${showCoverPreview ? 'active' : ''}`}
+          disabled={isReadOnly}
+          onClick={onFillCoverFromProfile}
+          title="Rellenar portada APA con los datos de tu perfil y el título del ensayo"
+        >
+          <UserCheck size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>Portada</span>
+        </button>
+
+        <button
+          type="button"
           className="ribbon-btn with-label"
           onClick={onOpenDiagrams}
           title="Insertar figuras Mermaid y tablas APA 7"
@@ -606,6 +627,32 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
 
       {/* 6. Paneles y Vista de Página */}
       <div className="ribbon-group ribbon-group-end" role="group" aria-label="Paneles y vista">
+        <div
+          className="seg-group ribbon-mode-seg"
+          role="tablist"
+          aria-label="Modo de escritura"
+          title="Alterna entre composición guiada por apartados y escritura libre continua"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={composeMode === 'guided'}
+            className={composeMode === 'guided' ? 'seg-tab active' : 'seg-tab'}
+            onClick={() => onChangeComposeMode('guided')}
+          >
+            Guiada
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={composeMode === 'free'}
+            className={composeMode === 'free' ? 'seg-tab active' : 'seg-tab'}
+            onClick={() => onChangeComposeMode('free')}
+          >
+            Escritura libre
+          </button>
+        </div>
+
         <button
           type="button"
           className={`ribbon-btn with-label ${showLeftPane && !focusWriteMode ? 'active' : ''}`}

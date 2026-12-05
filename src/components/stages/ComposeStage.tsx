@@ -27,11 +27,17 @@ import {
   applyEditorFormatAction,
   computeDocumentStats,
   findTextMatches,
+  joinGuidedBlocksToFreeText,
   replaceAllInText,
   replaceMatchInText,
+  syncFreeTextToBlocks,
   type ComposeBlockSlice,
   type EditorFormatAction,
 } from '../../core/editorTools.ts';
+import {
+  normalizeInstitutionalCover,
+  resolveDocumentCover,
+} from '../../core/institutionalCover.ts';
 import { DOCUMENT_TYPE_META } from '../../core/sampleProject.ts';
 import type {
   AcademicSource,
@@ -40,6 +46,7 @@ import type {
   FacetKind,
   StageId,
   StudioCard,
+  UserProfile,
 } from '../../core/types.ts';
 import {
   CONNECTOR_GROUPS,
@@ -57,6 +64,7 @@ import {
   DEFAULT_COMPOSE_PREFS,
   type ComposeFontKey,
   type ComposeViewPrefs,
+  type ComposeWritingMode,
 } from './ComposeRibbon.tsx';
 
 const PREFS_STORAGE_KEY = 'essais.composePrefs.v1';
@@ -120,6 +128,7 @@ function applySnapshot(prev: EssayProject, snap: ProseSnapshot): EssayProject {
 
 interface ComposeStageProps {
   project: EssayProject;
+  profile?: UserProfile;
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
   recentlyInsertedBlockId: string | null;
@@ -143,11 +152,13 @@ interface ComposeStageProps {
   onDeleteFacet?: (facetId: string) => void;
   canUseAi?: boolean;
   isReadOnly?: boolean;
+  onNotify?: (msg: string) => void;
   footer: React.ReactNode;
 }
 
 export const ComposeStage: React.FC<ComposeStageProps> = ({
   project,
+  profile,
   diagnostics,
   focusedBlockId,
   recentlyInsertedBlockId,
@@ -171,9 +182,16 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   onDeleteFacet,
   canUseAi = true,
   isReadOnly = false,
+  onNotify,
   footer,
 }) => {
   const [prefs, setPrefs] = useState<ComposeViewPrefs>(loadComposePrefs);
+  const [composeMode, setComposeMode] = useState<ComposeWritingMode>('guided');
+  const [freeDraft, setFreeDraft] = useState<string>(() =>
+    joinGuidedBlocksToFreeText(project.intro.content, project.facets, project.conclusion.content)
+  );
+  const lastFreeSyncRef = useRef<string | null>(null);
+  const [showCoverPreview, setShowCoverPreview] = useState(false);
   const [showLeftPane, setShowLeftPane] = useState(true);
   const [showRightPane, setShowRightPane] = useState(true);
   const [leftPaneTab, setLeftPaneTab] = useState<'outline' | 'research'>('research');
@@ -262,6 +280,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   }, [focusedBlockId]);
 
   const resolvedActiveKey = useMemo(() => {
+    if (composeMode === 'free') return 'free';
     if (
       activeBlockKey === 'intro' ||
       activeBlockKey === 'conclusion' ||
@@ -270,10 +289,26 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
       return activeBlockKey;
     }
     return 'intro';
-  }, [activeBlockKey, project.facets]);
+  }, [composeMode, activeBlockKey, project.facets]);
 
-  const blockSlices: ComposeBlockSlice[] = useMemo(
-    () => [
+  const guidedJoinedText = useMemo(
+    () =>
+      joinGuidedBlocksToFreeText(project.intro.content, project.facets, project.conclusion.content),
+    [project.intro.content, project.facets, project.conclusion.content]
+  );
+
+  useEffect(() => {
+    if (composeMode !== 'free') return;
+    if (lastFreeSyncRef.current === guidedJoinedText) return;
+    lastFreeSyncRef.current = guidedJoinedText;
+    setFreeDraft(guidedJoinedText);
+  }, [composeMode, guidedJoinedText]);
+
+  const blockSlices: ComposeBlockSlice[] = useMemo(() => {
+    if (composeMode === 'free') {
+      return [{ key: 'free', label: 'Escritura libre', text: freeDraft }];
+    }
+    return [
       { key: 'intro', label: docSpec.introLabel, text: project.intro.content },
       ...project.facets.map((f, idx) => ({
         key: f.id,
@@ -281,9 +316,16 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         text: f.content,
       })),
       { key: 'conclusion', label: docSpec.conclusionLabel, text: project.conclusion.content },
-    ],
-    [project.intro.content, project.facets, project.conclusion.content, docSpec, docRoles]
-  );
+    ];
+  }, [
+    composeMode,
+    freeDraft,
+    project.intro.content,
+    project.facets,
+    project.conclusion.content,
+    docSpec,
+    docRoles,
+  ]);
 
   const activeSlice =
     blockSlices.find((b) => b.key === resolvedActiveKey) ?? blockSlices[0];
@@ -410,6 +452,98 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     });
   };
 
+  const syncFreeDraftToProject = useCallback(
+    (nextFreeText: string, citedSourceId?: string) => {
+      setFreeDraft(nextFreeText);
+      const synced = syncFreeTextToBlocks(nextFreeText, project.facets);
+      lastFreeSyncRef.current = joinGuidedBlocksToFreeText(
+        synced.introContent,
+        synced.facets,
+        synced.conclusionContent
+      );
+      onChangeProject((prev) => {
+        const nextSynced = syncFreeTextToBlocks(nextFreeText, prev.facets);
+        return {
+          ...prev,
+          intro: {
+            ...prev.intro,
+            content: nextSynced.introContent,
+            citedSourceIds: citedSourceId
+              ? Array.from(new Set([...prev.intro.citedSourceIds, citedSourceId]))
+              : prev.intro.citedSourceIds,
+          },
+          facets: nextSynced.facets,
+          conclusion: {
+            ...prev.conclusion,
+            content: nextSynced.conclusionContent,
+          },
+        };
+      });
+    },
+    [onChangeProject, project.facets]
+  );
+
+  const handleChangeComposeMode = (mode: ComposeWritingMode) => {
+    if (mode === composeMode) return;
+    if (mode === 'free') {
+      const joined = joinGuidedBlocksToFreeText(
+        project.intro.content,
+        project.facets,
+        project.conclusion.content
+      );
+      lastFreeSyncRef.current = joined;
+      setFreeDraft(joined);
+      setComposeMode('free');
+      window.requestAnimationFrame(() => textareaRefs.current.free?.focus());
+    } else {
+      setComposeMode('guided');
+      setActiveBlockKey(focusedBlockId || 'intro');
+    }
+  };
+
+  const handleFillCoverFromProfile = () => {
+    if (isReadOnly) return;
+    const cover = normalizeInstitutionalCover(profile?.institutionalCover, profile);
+    const today = new Date().toLocaleDateString('es-MX', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+    const hasAnyCoverInfo = Boolean(
+      cover.studentName ||
+        cover.institution ||
+        cover.facultyOrCareer ||
+        cover.subject ||
+        cover.advisorName ||
+        cover.studentId ||
+        cover.group ||
+        cover.logoDataUrl
+    );
+    onChangeProject((prev) => ({
+      ...prev,
+      meta: {
+        ...prev.meta,
+        author: cover.studentName || prev.meta.author,
+        institution: cover.institution || prev.meta.institution,
+        course: cover.subject || prev.meta.course,
+        instructor: cover.advisorName || prev.meta.instructor,
+        date: prev.meta.date.trim() || today,
+        useInstitutionalCover: true,
+      },
+    }));
+    setShowCoverPreview(true);
+    onNotify?.(
+      hasAnyCoverInfo
+        ? 'Portada rellenada con los datos de tu perfil y el título del ensayo.'
+        : 'Portada activada. Completa tus datos en Perfil y ambiente para rellenarla automáticamente.'
+    );
+  };
+
+  const resolvedCover = useMemo(
+    () => resolveDocumentCover(project, profile),
+    [project, profile]
+  );
+
   const targetFromKey = (key: string): 'intro' | 'conclusion' | { facetId: string } => {
     if (key === 'intro') return 'intro';
     if (key === 'conclusion') return 'conclusion';
@@ -427,6 +561,18 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     const pos = cursorMap[key];
     const atIndex = replaceAtTrigger ? atTriggerMap[key] : null;
     let nextCursorPos = 0;
+
+    if (composeMode === 'free' || key === 'free') {
+      const res = replaceAtTrigger
+        ? insertCitationReplacingTrigger(freeDraft, snippet, pos?.start, pos?.end, atIndex)
+        : insertAtCursor(freeDraft, snippet, pos?.start, pos?.end);
+      nextCursorPos = res.nextCursor;
+      syncFreeDraftToProject(res.nextText, sourceId);
+      if (replaceAtTrigger) setAtTriggerMap((m) => ({ ...m, free: null }));
+      setCursorMap((m) => ({ ...m, free: { start: nextCursorPos, end: nextCursorPos } }));
+      restoreCursor('free', nextCursorPos);
+      return;
+    }
 
     onChangeProject((prev) => {
       const apply = (current: string) =>
@@ -533,28 +679,34 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
       const key = resolvedActiveKey;
       const el = textareaRefs.current[key];
       const currentText =
-        key === 'intro'
-          ? project.intro.content
-          : key === 'conclusion'
-            ? project.conclusion.content
-            : (project.facets.find((f) => f.id === key)?.content ?? '');
+        key === 'free'
+          ? freeDraft
+          : key === 'intro'
+            ? project.intro.content
+            : key === 'conclusion'
+              ? project.conclusion.content
+              : (project.facets.find((f) => f.id === key)?.content ?? '');
 
       const selStart = el?.selectionStart ?? cursorMap[key]?.start ?? currentText.length;
       const selEnd = el?.selectionEnd ?? cursorMap[key]?.end ?? selStart;
       const res = applyEditorFormatAction(currentText, selStart, selEnd, action);
 
-      onChangeProject((prev) => {
-        if (key === 'intro') {
-          return { ...prev, intro: { ...prev.intro, content: res.nextText } };
-        }
-        if (key === 'conclusion') {
-          return { ...prev, conclusion: { ...prev.conclusion, content: res.nextText } };
-        }
-        return {
-          ...prev,
-          facets: prev.facets.map((f) => (f.id === key ? { ...f, content: res.nextText } : f)),
-        };
-      });
+      if (key === 'free') {
+        syncFreeDraftToProject(res.nextText);
+      } else {
+        onChangeProject((prev) => {
+          if (key === 'intro') {
+            return { ...prev, intro: { ...prev.intro, content: res.nextText } };
+          }
+          if (key === 'conclusion') {
+            return { ...prev, conclusion: { ...prev.conclusion, content: res.nextText } };
+          }
+          return {
+            ...prev,
+            facets: prev.facets.map((f) => (f.id === key ? { ...f, content: res.nextText } : f)),
+          };
+        });
+      }
 
       setCursorMap((m) => ({
         ...m,
@@ -562,24 +714,37 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
       }));
       restoreCursor(key, res.nextCursorStart, res.nextCursorEnd);
     },
-    [isReadOnly, commitInstantHistory, resolvedActiveKey, project, cursorMap, onChangeProject]
+    [
+      isReadOnly,
+      commitInstantHistory,
+      resolvedActiveKey,
+      freeDraft,
+      syncFreeDraftToProject,
+      project,
+      cursorMap,
+      onChangeProject,
+    ]
   );
 
   const handleApplyClicheFix = (matchedText: string, replacement: string) => {
     if (isReadOnly) return;
     commitInstantHistory();
     const key = resolvedActiveKey;
+    const replaceOnce = (txt: string) => {
+      const idx = txt.toLowerCase().indexOf(matchedText.toLowerCase());
+      if (idx === -1) return txt;
+      const after = txt.slice(idx + matchedText.length);
+      const before = txt.slice(0, idx);
+      const joined = replacement
+        ? `${before}${replacement}${after}`
+        : `${before}${after.replace(/^\s+/, '')}`;
+      return joined.replace(/ {2,}/g, ' ');
+    };
+    if (key === 'free') {
+      syncFreeDraftToProject(replaceOnce(freeDraft));
+      return;
+    }
     onChangeProject((prev) => {
-      const replaceOnce = (txt: string) => {
-        const idx = txt.toLowerCase().indexOf(matchedText.toLowerCase());
-        if (idx === -1) return txt;
-        const after = txt.slice(idx + matchedText.length);
-        const before = txt.slice(0, idx);
-        const joined = replacement
-          ? `${before}${replacement}${after}`
-          : `${before}${after.replace(/^\s+/, '')}`;
-        return joined.replace(/ {2,}/g, ' ');
-      };
       if (key === 'intro') return { ...prev, intro: { ...prev.intro, content: replaceOnce(prev.intro.content) } };
       if (key === 'conclusion') {
         return { ...prev, conclusion: { ...prev.conclusion, content: replaceOnce(prev.conclusion.content) } };
@@ -623,6 +788,12 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     if (isReadOnly || findMatches.length === 0) return;
     const match = findMatches[Math.min(activeMatchIndex, findMatches.length - 1)];
     commitInstantHistory();
+    if (match.blockKey === 'free') {
+      syncFreeDraftToProject(
+        replaceMatchInText(freeDraft, match.start, match.end, replaceText)
+      );
+      return;
+    }
     onChangeProject((prev) => {
       if (match.blockKey === 'intro') {
         return {
@@ -661,6 +832,12 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   const handleReplaceAll = () => {
     if (isReadOnly || !findQuery) return;
     commitInstantHistory();
+    if (composeMode === 'free') {
+      syncFreeDraftToProject(
+        replaceAllInText(freeDraft, findQuery, replaceText, caseSensitive).nextText
+      );
+      return;
+    }
     onChangeProject((prev) => ({
       ...prev,
       intro: {
@@ -889,6 +1066,10 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         }}
         focusWriteMode={focusWriteMode}
         onToggleFocusMode={toggleFocusMode}
+        composeMode={composeMode}
+        onChangeComposeMode={handleChangeComposeMode}
+        showCoverPreview={showCoverPreview}
+        onFillCoverFromProfile={handleFillCoverFromProfile}
         isReadOnly={isReadOnly}
       />
 
@@ -1051,9 +1232,52 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               setDragOverId(null);
               if (!cardId) return;
               e.preventDefault();
-              onDropCardOnFacet(resolvedActiveKey, cardId);
+              const dropTarget =
+                composeMode === 'free' ? (project.facets[0]?.id ?? 'intro') : resolvedActiveKey;
+              onDropCardOnFacet(dropTarget, cardId);
             }}
           >
+            {showCoverPreview && (
+              <section className="compose-cover-card" aria-label="Vista de portada institucional">
+                <div className="compose-cover-bar no-print">
+                  <span className="part-badge">Portada institucional APA 7</span>
+                  <div className="row-actions-compact">
+                    <button
+                      type="button"
+                      className="action-outline sm"
+                      onClick={handleFillCoverFromProfile}
+                    >
+                      Actualizar con mi perfil
+                    </button>
+                    <button
+                      type="button"
+                      className="action-quiet sm"
+                      onClick={() => setShowCoverPreview(false)}
+                    >
+                      Ocultar
+                    </button>
+                  </div>
+                </div>
+                <div className="compose-cover-preview-body">
+                  {resolvedCover.logoDataUrl && (
+                    <img
+                      src={resolvedCover.logoDataUrl}
+                      alt="Escudo institucional"
+                      className="compose-cover-logo"
+                    />
+                  )}
+                  <h2 className="compose-cover-title">
+                    {project.meta.title.trim() || `Título de tu ${docSpec.label.toLowerCase()}`}
+                  </h2>
+                  <div className="compose-cover-lines">
+                    {resolvedCover.coverLines.map((line, i) => (
+                      <p key={i}>{line}</p>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+
             <header className="compose-sheet-header">
               <div className="compose-running-head">
                 <span className="muted-xs mono-num">
@@ -1100,6 +1324,43 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               )}
             </header>
 
+            {composeMode === 'free' ? (
+              <article id="block-free" className="compose-doc-section is-active">
+                <div className="doc-section-bar no-print">
+                  <span className="part-badge">Escritura libre continua</span>
+                  <div className="row-end wrap-row">
+                    <span className="muted-xs mono-num">{countWords(freeDraft)} pal.</span>
+                    {renderConnectorMenu('free', 'intro')}
+                    {renderCiteMenu('free', 'intro')}
+                  </div>
+                </div>
+                <textarea
+                  ref={(el) => {
+                    textareaRefs.current.free = el;
+                  }}
+                  spellCheck
+                  lang="es"
+                  className="compose-prose compose-free-prose"
+                  aria-label="Redacción en escritura libre continua"
+                  rows={16}
+                  placeholder="Escribe de corrido como en un documento en blanco. Separa tus párrafos con una línea en blanco si luego quieres verlos organizados en modo Guiada…"
+                  value={freeDraft}
+                  onFocus={() => setActiveBlockKey('free')}
+                  onSelect={(e) => {
+                    const start = e.currentTarget.selectionStart;
+                    const end = e.currentTarget.selectionEnd;
+                    setActiveBlockKey('free');
+                    setCursorMap((m) => ({ ...m, free: { start, end } }));
+                  }}
+                  onChange={(e) =>
+                    handleProseChange('free', e.target.value, e.target.selectionStart, (nextVal) =>
+                      syncFreeDraftToProject(nextVal)
+                    )
+                  }
+                />
+              </article>
+            ) : (
+              <>
             <article
               id="block-intro"
               className={`compose-doc-section ${resolvedActiveKey === 'intro' ? 'is-active' : ''} ${
@@ -1450,6 +1711,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                 }
               />
             </article>
+              </>
+            )}
 
             <div className="compose-footer-wrap">{footer}</div>
           </div>

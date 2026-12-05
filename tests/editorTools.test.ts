@@ -5,8 +5,10 @@ import {
   applyEditorFormatAction,
   computeDocumentStats,
   findTextMatches,
+  joinGuidedBlocksToFreeText,
   replaceAllInText,
   replaceMatchInText,
+  syncFreeTextToBlocks,
 } from '../src/core/editorTools.ts';
 
 test('applyEditorFormatAction toggles bold, italic, and strike cleanly', () => {
@@ -93,4 +95,27 @@ test('analyzeActiveBlockStyle detects cliches, repeated words, and long sentence
   assert.ok(docStats.wordCount >= 50);
   assert.equal(docStats.estimatedPages, 1);
   assert.equal(docStats.readingMinutes, 1);
+});
+
+test('joinGuidedBlocksToFreeText and syncFreeTextToBlocks preserve metadata across modes', () => {
+  const facets = [
+    { id: 'f1', title: 'Razón 1', content: 'Primer argumento', linkedCardIds: ['c1'] },
+    { id: 'f2', title: 'Razón 2', content: 'Segundo argumento', linkedCardIds: [] as string[] },
+  ];
+  const joined = joinGuidedBlocksToFreeText('Introducción', facets, 'Conclusión');
+  assert.equal(
+    joined,
+    'Introducción\n\nPrimer argumento\n\nSegundo argumento\n\nConclusión'
+  );
+
+  const synced = syncFreeTextToBlocks(
+    'Inicio nuevo\n\nDesarrollo A\n\nDesarrollo B\n\nDesarrollo extra\n\nCierre nuevo',
+    facets
+  );
+  assert.equal(synced.introContent, 'Inicio nuevo');
+  assert.equal(synced.facets[0].id, 'f1');
+  assert.deepEqual(synced.facets[0].linkedCardIds, ['c1']);
+  assert.equal(synced.facets[0].content, 'Desarrollo A');
+  assert.equal(synced.facets[1].content, 'Desarrollo B\n\nDesarrollo extra');
+  assert.equal(synced.conclusionContent, 'Cierre nuevo');
 });

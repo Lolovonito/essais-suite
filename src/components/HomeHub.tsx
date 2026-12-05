@@ -22,6 +22,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  RefreshCw,
+  Save,
   Search,
   Settings,
   Sparkles,
@@ -44,8 +46,11 @@ import {
   CURIOSITY_REALMS,
   DOCUMENT_TYPE_META,
   getExampleCatalog,
+  getStarterTopicBatch,
   getTwelveHourRecommendations,
   PROJECT_TEMPLATES,
+  TOTAL_CURIOSITY_TOPICS,
+  type CuriosityRecommendation,
   type ProjectTemplate,
 } from '../core/sampleProject.ts';
 import { exportFullBackupJson } from '../core/storage.ts';
@@ -80,7 +85,7 @@ import { RubricDropzone } from './RubricDropzone.tsx';
 import { SiteFooter } from './SiteFooter.tsx';
 import { STAGE_HEADERS } from './stages/stageMeta.ts';
 import { ModalDialog } from './ui/ModalDialog.tsx';
-import { ErrorState, SkeletonList } from './ui/StateViews.tsx';
+import { EmptyState, ErrorState, SkeletonList } from './ui/StateViews.tsx';
 import { StudioIcon } from './ui/StudioIcon.tsx';
 
 interface HomeHubProps {
@@ -206,7 +211,14 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [newRubricGuidelines, setNewRubricGuidelines] = useState<AdvisorGuidelines | null>(null);
   const [analyzingNewRubric, setAnalyzingNewRubric] = useState(false);
   const [newRubricNotice, setNewRubricNotice] = useState<string | null>(null);
-  const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
+  const [selectedRealmId, setSelectedRealmId] = useState<string>('all');
+  const [recRefreshOffset, setRecRefreshOffset] = useState(0);
+  const [bankRefreshOffset, setBankRefreshOffset] = useState(0);
+  const [bankQuery, setBankQuery] = useState('');
+  const [bankModality, setBankModality] = useState<'all' | EssayModality>('all');
+  const [bankVisibleCount, setBankVisibleCount] = useState(18);
+  const [modalSuggestionOffset, setModalSuggestionOffset] = useState(0);
+  const [modalSuggestedRec, setModalSuggestedRec] = useState<CuriosityRecommendation | null>(null);
   const [inspectExample, setInspectExample] = useState<EssayProject | null>(null);
   const [showAiConfig, setShowAiConfig] = useState(false);
   const [aiConfig, setAiConfig] = useState<AiClientConfig>(() => getAiClientConfig());
@@ -275,8 +287,37 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     [latestProject]
   );
 
-  const activeRealm =
-    CURIOSITY_REALMS.find((r) => r.id === selectedRealmId) ?? CURIOSITY_REALMS[0];
+  const bankSpotlights = useMemo(
+    () => getStarterTopicBatch(4, bankRefreshOffset, selectedRealmId),
+    [bankRefreshOffset, selectedRealmId]
+  );
+
+  const filteredBankItems = useMemo(() => {
+    const q = bankQuery.trim().toLowerCase();
+    const realms =
+      selectedRealmId === 'all'
+        ? CURIOSITY_REALMS
+        : CURIOSITY_REALMS.filter((r) => r.id === selectedRealmId);
+    const all: CuriosityRecommendation[] = realms.flatMap((realm) =>
+      realm.articles.map((article) => ({
+        realmId: realm.id,
+        realmName: realm.name,
+        iconKey: realm.iconKey,
+        article,
+      }))
+    );
+    return all.filter((item) => {
+      if (bankModality !== 'all' && item.article.modality !== bankModality) return false;
+      if (!q) return true;
+      return (
+        item.article.title.toLowerCase().includes(q) ||
+        item.article.wonderFact.toLowerCase().includes(q) ||
+        item.article.starterTopic.toLowerCase().includes(q) ||
+        item.article.starterQuestion.toLowerCase().includes(q) ||
+        item.realmName.toLowerCase().includes(q)
+      );
+    });
+  }, [selectedRealmId, bankQuery, bankModality]);
 
   const [clockMs, setClockMs] = useState<number>(() => Date.now());
 
@@ -286,8 +327,8 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   }, []);
 
   const recommendations = useMemo(
-    () => getTwelveHourRecommendations(clockMs, 4),
-    [clockMs]
+    () => getTwelveHourRecommendations(clockMs, 4, recRefreshOffset),
+    [clockMs, recRefreshOffset]
   );
 
   const nextRefreshText = useMemo(() => {
@@ -307,6 +348,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     setSelectedWorkflowMode('guided');
     setSelectedTpl(PROJECT_TEMPLATES[0]);
     setNewTitle('');
+    setModalSuggestedRec(null);
     setNewRubricFile(null);
     setNewRubricGuidelines(null);
     setNewRubricNotice(null);
@@ -327,19 +369,38 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     [profile]
   );
 
+  const [coverDraft, setCoverDraft] = useState<InstitutionalCoverProfile>(institutionalCover);
+  const [coverDirty, setCoverDirty] = useState(false);
+  const [coverSavedAt, setCoverSavedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCoverDraft(institutionalCover);
+    setCoverDirty(false);
+  }, [institutionalCover]);
+
   const updateInstitutionalCoverField = (patch: Partial<InstitutionalCoverProfile>) => {
-    const nextCover: InstitutionalCoverProfile = {
-      ...institutionalCover,
-      ...patch,
-    };
+    setCoverDraft((prev) => ({ ...prev, ...patch }));
+    setCoverDirty(true);
+    setCoverSavedAt(null);
+  };
+
+  const handleSaveProfileLocal = (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const cleanCover = normalizeInstitutionalCover(coverDraft, profile);
     onUpdateProfile({
       ...profile,
-      name: nextCover.studentName,
-      institution: nextCover.institution,
-      course: nextCover.subject,
-      instructor: nextCover.advisorName,
-      institutionalCover: nextCover,
+      name: cleanCover.studentName,
+      institution: cleanCover.institution,
+      course: cleanCover.subject,
+      instructor: cleanCover.advisorName,
+      institutionalCover: cleanCover,
     });
+    setCoverDraft(cleanCover);
+    setCoverDirty(false);
+    setCoverSavedAt(
+      new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+    );
+    onNotify('Datos de tu perfil guardados localmente en este dispositivo.');
   };
 
   const handleUploadInstitutionalLogo = async (file: File) => {
@@ -349,11 +410,25 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         maxDimension: 300,
         maxBytes: 145_000,
       });
-      updateInstitutionalCoverField({
+      const nextCover: InstitutionalCoverProfile = {
+        ...coverDraft,
         logoDataUrl: compressed.dataUrl,
         logoWidth: compressed.width,
         logoHeight: compressed.height,
+      };
+      setCoverDraft(nextCover);
+      onUpdateProfile({
+        ...profile,
+        name: nextCover.studentName,
+        institution: nextCover.institution,
+        course: nextCover.subject,
+        instructor: nextCover.advisorName,
+        institutionalCover: nextCover,
       });
+      setCoverDirty(false);
+      setCoverSavedAt(
+        new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })
+      );
       onNotify(
         `Escudo institucional cargado (${compressed.width}×${compressed.height} px · ${Math.max(
           1,
@@ -411,13 +486,24 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedTitle = newTitle.trim();
+    const usePickedTopic =
+      modalSuggestedRec && trimmedTitle === modalSuggestedRec.article.starterTopic;
     onCreateProject({
-      title: newTitle.trim(),
-      modality: selectedTpl.modality,
+      title: trimmedTitle,
+      modality: usePickedTopic ? modalSuggestedRec.article.modality : selectedTpl.modality,
       documentType: selectedDocKind,
       workflowMode: selectedWorkflowMode,
-      topic: selectedDocKind === 'ensayo' ? selectedTpl.suggestedTopic : '',
-      question: selectedDocKind === 'ensayo' ? selectedTpl.suggestedQuestion : '',
+      topic: usePickedTopic
+        ? modalSuggestedRec.article.starterTopic
+        : selectedDocKind === 'ensayo'
+          ? selectedTpl.suggestedTopic
+          : '',
+      question: usePickedTopic
+        ? modalSuggestedRec.article.starterQuestion
+        : selectedDocKind === 'ensayo'
+          ? selectedTpl.suggestedQuestion
+          : '',
       rubricFile: newRubricFile ?? undefined,
       advisorGuidelines: newRubricGuidelines ?? undefined,
     });
@@ -1081,9 +1167,18 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               <section className="stack-md" aria-label="Recomendaciones rotativas cada 12 horas">
                 <div className="hub-section-head">
                   <h2 className="section-heading">Recomendaciones del momento</h2>
-                  <span className="muted-xs mono-num">
-                    Nuevas ideas cada 12 h · próximo relevo en {nextRefreshText}
-                  </span>
+                  <div className="row-actions-compact wrap-row">
+                    <span className="muted-xs mono-num">
+                      Nuevas ideas cada 12 h · próximo relevo en {nextRefreshText}
+                    </span>
+                    <button
+                      type="button"
+                      className="action-outline sm"
+                      onClick={() => setRecRefreshOffset((n) => n + 1)}
+                    >
+                      <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" /> Actualizar recomendaciones
+                    </button>
+                  </div>
                 </div>
 
                 <div className="recommendations-grid">
@@ -1122,15 +1217,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                   <h2 className="section-heading">
                     Ideas para tu ensayo{' '}
                     <span className="mono-num muted-count">
-                      ({CURIOSITY_REALMS.reduce((acc, r) => acc + r.articles.length, 0)} temas)
+                      ({TOTAL_CURIOSITY_TOPICS} temas)
                     </span>
                   </h2>
                   <button
                     type="button"
                     className="action-quiet"
-                    onClick={() => onChangeSection('curiosidad')}
+                    onClick={() => {
+                      setSelectedRealmId('all');
+                      setBankVisibleCount(18);
+                      onChangeSection('curiosidad');
+                    }}
                   >
-                    Ver todos los artículos
+                    Ver todos los temas
                   </button>
                 </div>
 
@@ -1169,12 +1268,69 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         {section === 'curiosidad' && (
           <div className="hub-body">
             <div className="section-intro">
-              <h1 className="display-sub">Ideas para tu ensayo</h1>
-              <p className="muted-sm">
-                Selecciona una sala temática y convierte cualquiera de estas preguntas en el punto de partida de tu próximo ensayo.
-              </p>
+              <div className="hub-section-head">
+                <div className="stack-xs">
+                  <h1 className="display-sub">
+                    Banco de ideas para tu ensayo{' '}
+                    <span className="mono-num muted-count">({TOTAL_CURIOSITY_TOPICS} temas)</span>
+                  </h1>
+                  <p className="muted-sm">
+                    Explora {TOTAL_CURIOSITY_TOPICS} temas reales en 8 salas temáticas, busca por palabra clave o actualiza sugerencias al instante.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="action-outline sm tone-accent"
+                  onClick={() => setBankRefreshOffset((n) => n + 1)}
+                >
+                  <RefreshCw size={14} strokeWidth={1.6} aria-hidden="true" /> Actualizar recomendaciones
+                </button>
+              </div>
+
+              <div className="recommendations-grid" aria-label="Sugerencias instantáneas del banco">
+                {bankSpotlights.map((rec) => (
+                  <button
+                    key={`spot-${rec.realmId}-${rec.article.title}`}
+                    type="button"
+                    className="realm-card realm-spotlight"
+                    disabled={!permissions.canCreate}
+                    onClick={() =>
+                      onCreateProject({
+                        title: '',
+                        modality: rec.article.modality,
+                        documentType: 'ensayo',
+                        topic: rec.article.starterTopic,
+                        question: rec.article.starterQuestion,
+                      })
+                    }
+                  >
+                    <div className="stack-xs">
+                      <div className="realm-icon-row">
+                        <StudioIcon name={rec.iconKey} size={17} />
+                        <span className="muted-xs">{rec.realmName}</span>
+                      </div>
+                      <span className="realm-title">{rec.article.title}</span>
+                      <span className="realm-tagline">{rec.article.starterQuestion}</span>
+                    </div>
+                    <span className="realm-cta">Ensayar este tema</span>
+                  </button>
+                ))}
+              </div>
 
               <div className="chip-row" role="tablist" aria-label="Temáticas de ideas para tu ensayo">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selectedRealmId === 'all'}
+                  className={`chip-option ${selectedRealmId === 'all' ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedRealmId('all');
+                    setBankVisibleCount(18);
+                  }}
+                >
+                  <Compass size={15} strokeWidth={1.5} />
+                  <span>Todas ({TOTAL_CURIOSITY_TOPICS})</span>
+                </button>
                 {CURIOSITY_REALMS.map((realm) => (
                   <button
                     key={realm.id}
@@ -1182,50 +1338,121 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     role="tab"
                     aria-selected={selectedRealmId === realm.id}
                     className={`chip-option ${selectedRealmId === realm.id ? 'active' : ''}`}
-                    onClick={() => setSelectedRealmId(realm.id)}
+                    onClick={() => {
+                      setSelectedRealmId(realm.id);
+                      setBankVisibleCount(18);
+                    }}
                   >
                     <StudioIcon name={realm.iconKey} size={15} />
-                    <span>{realm.name}</span>
+                    <span>
+                      {realm.name} ({realm.articles.length})
+                    </span>
                   </button>
                 ))}
               </div>
+
+              <div className="idea-bank-controls">
+                <div className="search-bar idea-bank-search">
+                  <Search size={15} strokeWidth={1.5} className="search-ico" aria-hidden="true" />
+                  <input
+                    type="search"
+                    className="search-field"
+                    aria-label="Buscar tema en el banco de ideas"
+                    placeholder={`Buscar entre ${TOTAL_CURIOSITY_TOPICS} temas (ej. agua, IA, cine, sueño, ética)…`}
+                    value={bankQuery}
+                    onChange={(e) => {
+                      setBankQuery(e.target.value);
+                      setBankVisibleCount(18);
+                    }}
+                  />
+                </div>
+                <select
+                  className="app-input idea-bank-modality"
+                  aria-label="Filtrar por modalidad"
+                  value={bankModality}
+                  onChange={(e) => {
+                    setBankModality(e.target.value as 'all' | EssayModality);
+                    setBankVisibleCount(18);
+                  }}
+                >
+                  <option value="all">Todas las modalidades</option>
+                  <option value="argumentativo">Argumentativo</option>
+                  <option value="expositivo">Expositivo</option>
+                  <option value="critico">Crítico</option>
+                </select>
+                <span className="muted-xs mono-num">
+                  Mostrando {Math.min(bankVisibleCount, filteredBankItems.length)} de{' '}
+                  {filteredBankItems.length} temas
+                </span>
+              </div>
             </div>
 
-            <div className="two-col-spacious">
-              {activeRealm.articles.map((art) => (
-                <article key={art.title} className="editorial-article">
-                  <div className="stack-xs">
-                    <span className="role-tag tag-example">{activeRealm.name}</span>
-                    <h2 className="section-heading">{art.title}</h2>
-                  </div>
-                  <p className="article-body">{art.wonderFact}</p>
-                  <div className="editorial-note">
-                    <Compass size={15} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
-                    <span>
-                      <strong>Pregunta detonadora:</strong> {art.starterQuestion}
-                    </span>
-                  </div>
-                  <div>
+            {filteredBankItems.length === 0 ? (
+              <EmptyState
+                icon={<Compass size={22} strokeWidth={1.5} />}
+                title="No encontramos temas con ese filtro"
+                description="Prueba otra palabra clave o limpia los filtros para ver los 240 temas."
+                actionLabel="Limpiar filtros"
+                onAction={() => {
+                  setBankQuery('');
+                  setBankModality('all');
+                  setSelectedRealmId('all');
+                  setBankVisibleCount(18);
+                }}
+              />
+            ) : (
+              <>
+                <div className="two-col-spacious">
+                  {filteredBankItems.slice(0, bankVisibleCount).map((item) => (
+                    <article key={`${item.realmId}-${item.article.title}`} className="editorial-article">
+                      <div className="row-between wrap-row">
+                        <span className="role-tag tag-example">{item.realmName}</span>
+                        <span className="muted-xs">{item.article.modality}</span>
+                      </div>
+                      <h2 className="section-heading">{item.article.title}</h2>
+                      <p className="article-body">{item.article.wonderFact}</p>
+                      <div className="editorial-note">
+                        <Compass size={15} strokeWidth={1.5} className="editorial-note-icon" aria-hidden="true" />
+                        <span>
+                          <strong>Pregunta detonadora:</strong> {item.article.starterQuestion}
+                        </span>
+                      </div>
+                      <div>
+                        <button
+                          type="button"
+                          className="action-outline tone-accent"
+                          disabled={!permissions.canCreate}
+                          onClick={() =>
+                            onCreateProject({
+                              title: '',
+                              modality: item.article.modality,
+                              documentType: 'ensayo',
+                              topic: item.article.starterTopic,
+                              question: item.article.starterQuestion,
+                            })
+                          }
+                        >
+                          Investigar este tema
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {filteredBankItems.length > bankVisibleCount && (
+                  <div className="row-start">
                     <button
                       type="button"
-                      className="action-outline tone-accent"
-                      disabled={!permissions.canCreate}
-                      onClick={() =>
-                        onCreateProject({
-                          title: '',
-                          modality: art.modality,
-                          documentType: 'ensayo',
-                          topic: art.starterTopic,
-                          question: art.starterQuestion,
-                        })
-                      }
+                      className="action-outline"
+                      onClick={() => setBankVisibleCount((c) => c + 18)}
                     >
-                      Investigar este tema
+                      <Plus size={14} strokeWidth={1.6} aria-hidden="true" /> Mostrar más temas (
+                      {filteredBankItems.length - bankVisibleCount} restantes)
                     </button>
                   </div>
-                </article>
-              ))}
-            </div>
+                )}
+              </>
+            )}
           </div>
         )}
 
@@ -1322,22 +1549,23 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </div>
 
             <div className="settings-grid">
-              <section
+              <form
                 className="surface-sheet stack-md"
                 aria-label="Datos institucionales de portada"
+                onSubmit={handleSaveProfileLocal}
               >
                 <div className="stack-xs">
                   <h2 className="section-heading">Datos institucionales de portada</h2>
                   <p className="muted-sm">
-                    Se inyectan automáticamente en tus portadas APA 7 al exportar a Word (.docx) y PDF. Puedes sobrescribir asignatura o docente puntualmente en cada documento.
+                    Se inyectan automáticamente en tus portadas APA 7 y al usar el botón «Portada» en la Etapa VI. Puedes sobrescribir asignatura o docente puntualmente en cada documento.
                   </p>
                 </div>
 
                 <div className="institutional-logo-row">
                   <div className="institutional-logo-frame">
-                    {institutionalCover.logoDataUrl ? (
+                    {coverDraft.logoDataUrl ? (
                       <img
-                        src={institutionalCover.logoDataUrl}
+                        src={coverDraft.logoDataUrl}
                         alt="Escudo institucional configurado"
                         className="institutional-logo-thumb"
                       />
@@ -1349,10 +1577,10 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     <span className="field-label">Escudo o logotipo institucional (opcional)</span>
                     <span className="muted-xs">
                       PNG, JPG o WebP · compresión automática en cliente a máx. 300 px y &lt; 150 KB.
-                      {institutionalCover.logoDataUrl &&
+                      {coverDraft.logoDataUrl &&
                         ` Activo (${Math.max(
                           1,
-                          Math.round(estimateCoverLogoBytes(institutionalCover.logoDataUrl) / 1024)
+                          Math.round(estimateCoverLogoBytes(coverDraft.logoDataUrl) / 1024)
                         )} KB).`}
                     </span>
                     <div className="row-actions-compact">
@@ -1365,19 +1593,25 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                         <Upload size={13} strokeWidth={1.6} aria-hidden="true" />{' '}
                         {uploadingLogo
                           ? 'Optimizando…'
-                          : institutionalCover.logoDataUrl
+                          : coverDraft.logoDataUrl
                             ? 'Cambiar escudo'
                             : 'Subir escudo'}
                       </button>
-                      {institutionalCover.logoDataUrl && (
+                      {coverDraft.logoDataUrl && (
                         <button
                           type="button"
                           className="action-outline sm"
                           onClick={() => {
-                            updateInstitutionalCoverField({
+                            const nextCover: InstitutionalCoverProfile = {
+                              ...coverDraft,
                               logoDataUrl: undefined,
                               logoWidth: undefined,
                               logoHeight: undefined,
+                            };
+                            setCoverDraft(nextCover);
+                            onUpdateProfile({
+                              ...profile,
+                              institutionalCover: nextCover,
                             });
                             onNotify('Escudo institucional retirado.');
                           }}
@@ -1409,7 +1643,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     name="institution"
                     autoComplete="organization"
                     placeholder="Ej. Universidad Nacional Autónoma / Preparatoria Horizonte"
-                    value={institutionalCover.institution}
+                    value={coverDraft.institution}
                     onChange={(e) =>
                       updateInstitutionalCoverField({ institution: e.target.value })
                     }
@@ -1423,7 +1657,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     type="text"
                     name="facultyOrCareer"
                     placeholder="Ej. Facultad de Filosofía y Letras · Lic. en Pedagogía"
-                    value={institutionalCover.facultyOrCareer}
+                    value={coverDraft.facultyOrCareer}
                     onChange={(e) =>
                       updateInstitutionalCoverField({ facultyOrCareer: e.target.value })
                     }
@@ -1439,7 +1673,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       name="studentName"
                       autoComplete="name"
                       placeholder="Ej. Sofía Ramírez"
-                      value={institutionalCover.studentName}
+                      value={coverDraft.studentName}
                       onChange={(e) =>
                         updateInstitutionalCoverField({ studentName: e.target.value })
                       }
@@ -1452,7 +1686,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       type="text"
                       name="studentId"
                       placeholder="Ej. 2026-04189"
-                      value={institutionalCover.studentId}
+                      value={coverDraft.studentId}
                       onChange={(e) =>
                         updateInstitutionalCoverField({ studentId: e.target.value })
                       }
@@ -1468,7 +1702,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       type="text"
                       name="group"
                       placeholder="Ej. 6.º semestre · Grupo B"
-                      value={institutionalCover.group}
+                      value={coverDraft.group}
                       onChange={(e) =>
                         updateInstitutionalCoverField({ group: e.target.value })
                       }
@@ -1481,7 +1715,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       type="text"
                       name="subject"
                       placeholder="Ej. Metodología de la Investigación"
-                      value={institutionalCover.subject}
+                      value={coverDraft.subject}
                       onChange={(e) =>
                         updateInstitutionalCoverField({ subject: e.target.value })
                       }
@@ -1496,13 +1730,31 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     type="text"
                     name="advisorName"
                     placeholder="Ej. Dra. Elena Morales / Prof. Marco Vega"
-                    value={institutionalCover.advisorName}
+                    value={coverDraft.advisorName}
                     onChange={(e) =>
                       updateInstitutionalCoverField({ advisorName: e.target.value })
                     }
                   />
                 </label>
-              </section>
+
+                <div className="row-between wrap-row project-footer">
+                  <span className="muted-xs row-actions-compact" role="status">
+                    {coverDirty ? (
+                      'Tienes cambios sin guardar en este dispositivo.'
+                    ) : (
+                      <>
+                        <Check size={13} strokeWidth={1.8} aria-hidden="true" />
+                        {coverSavedAt
+                          ? `Guardado localmente (${coverSavedAt})`
+                          : 'Guardado localmente en este dispositivo'}
+                      </>
+                    )}
+                  </span>
+                  <button type="submit" className="btn-primary sm">
+                    <Save size={14} strokeWidth={1.6} aria-hidden="true" /> Guardar perfil localmente
+                  </button>
+                </div>
+              </form>
 
               <section className="surface-sheet stack-md" aria-label="Personaliza el estudio">
                 <h2 className="section-heading">Personaliza el estudio</h2>
@@ -1861,7 +2113,23 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           )}
 
           <label className="clean-field">
-            <span className="field-label">Título provisional (opcional)</span>
+            <div className="row-between wrap-row">
+              <span className="field-label">Título provisional (opcional)</span>
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => {
+                  const pick = getStarterTopicBatch(1, modalSuggestionOffset)[0];
+                  setModalSuggestionOffset((n) => n + 1);
+                  if (pick) {
+                    setModalSuggestedRec(pick);
+                    setNewTitle(pick.article.starterTopic);
+                  }
+                }}
+              >
+                <RefreshCw size={12} strokeWidth={1.6} aria-hidden="true" /> Sugerir tema al azar
+              </button>
+            </div>
             <input
               className="app-input"
               type="text"

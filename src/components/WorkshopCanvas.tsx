@@ -421,6 +421,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
         <fieldset className="readonly-fieldset" disabled={permissions.isReadOnly}>
           <ComposeStage
             project={project}
+            profile={profile}
             diagnostics={diagnostics}
             focusedBlockId={focusedBlockId}
             recentlyInsertedBlockId={recentlyInsertedBlockId}
@@ -444,6 +445,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             onDeleteFacet={deleteFacet}
             canUseAi={permissions.canUseAi}
             isReadOnly={permissions.isReadOnly}
+            onNotify={onNotify}
             footer={stageFooter}
           />
         </fieldset>

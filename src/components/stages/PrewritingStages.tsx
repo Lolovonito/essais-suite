@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   Layers,
   Plus,
+  RefreshCw,
   Sparkles,
   Trash2,
   Wand2,
@@ -20,6 +21,7 @@ import {
   getDocumentTypeSpec,
   getSuggestedSectionsForDocument,
 } from '../../config/documentTypes.ts';
+import { getStarterTopicBatch } from '../../core/sampleProject.ts';
 import type {
   DiagnosticReport,
   DocumentKind,
@@ -250,14 +252,38 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
     onGoToStage(5);
   };
 
+  const [starterOffset, setStarterOffset] = useState(0);
+
   if (stage === 1) {
+    const dynamicStarters =
+      starterOffset > 0
+        ? getStarterTopicBatch(6, starterOffset).map((rec) => ({
+            topic: rec.article.starterTopic,
+            problem: rec.article.starterQuestion,
+            modality: rec.article.modality,
+          }))
+        : docProfile.stage1.starterTopics.map((st) => ({
+            topic: st.topic,
+            problem: st.problem,
+            modality: project.meta.modality,
+          }));
+
     return (
       <>
       <div className="surface-sheet stack-md">
         <div className="stack-xs">
-          <span className="meta-label">Sugerencias de partida (haz clic para probar una):</span>
+          <div className="row-between wrap-row">
+            <span className="meta-label">Sugerencias de partida (haz clic para probar una):</span>
+            <button
+              type="button"
+              className="action-outline sm"
+              onClick={() => setStarterOffset((n) => n + 1)}
+            >
+              <RefreshCw size={13} strokeWidth={1.6} aria-hidden="true" /> Nuevas sugerencias
+            </button>
+          </div>
           <div className="chip-row">
-            {docProfile.stage1.starterTopics.map((st) => (
+            {dynamicStarters.map((st) => (
               <button
                 key={st.topic}
                 type="button"
@@ -265,6 +291,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
                 onClick={() =>
                   onChangeProject((p) => ({
                     ...p,
+                    meta: { ...p.meta, modality: st.modality },
                     etapa1: {
                       ...p.etapa1,
                       generalTopic: st.topic,

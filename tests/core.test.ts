@@ -29,8 +29,10 @@ import {
   createSampleProject,
   CURIOSITY_REALMS,
   getExampleCatalog,
+  getStarterTopicBatch,
   getTwelveHourRecommendations,
   normalizeProject,
+  TOTAL_CURIOSITY_TOPICS,
 } from '../src/core/sampleProject.ts';
 import { insertAtCursor } from '../src/core/writingToolkit.ts';
 
@@ -239,10 +241,14 @@ test('Paridad 1:1 .essai → PDF HTML y Word (.docx): misma página Carta, fuent
   assert.ok(docxBytes.length > 4000);
 });
 
-test('Recomendaciones cada 12 h: ofrece 32 temas en 8 salas y rota al azar cada bloque de 12 horas', () => {
+test('Recomendaciones cada 12 h: ofrece 240 temas únicos en 8 salas y permite refrescar al instante', () => {
   const totalTopics = CURIOSITY_REALMS.reduce((acc, r) => acc + r.articles.length, 0);
   assert.equal(CURIOSITY_REALMS.length, 8);
-  assert.equal(totalTopics, 32);
+  assert.equal(totalTopics, 240);
+  assert.equal(TOTAL_CURIOSITY_TOPICS, 240);
+
+  const uniqueTitles = new Set(CURIOSITY_REALMS.flatMap((r) => r.articles.map((a) => a.title)));
+  assert.equal(uniqueTitles.size, 240);
 
   const t0 = Date.UTC(2026, 11, 2, 2, 0, 0);
   const tSameSlot = Date.UTC(2026, 11, 2, 10, 30, 0);
@@ -251,6 +257,7 @@ test('Recomendaciones cada 12 h: ofrece 32 temas en 8 salas y rota al azar cada 
   const r1 = getTwelveHourRecommendations(t0, 4);
   const r2 = getTwelveHourRecommendations(tSameSlot, 4);
   const r3 = getTwelveHourRecommendations(tNextSlot, 4);
+  const rInstant = getTwelveHourRecommendations(t0, 4, 1);
 
   assert.equal(r1.items.length, 4);
   assert.equal(new Set(r1.items.map((i) => i.realmId)).size, 4);
@@ -262,6 +269,23 @@ test('Recomendaciones cada 12 h: ofrece 32 temas en 8 salas y rota al azar cada 
     r1.items.map((i) => i.article.title),
     r3.items.map((i) => i.article.title)
   );
+  assert.notDeepEqual(
+    r1.items.map((i) => i.article.title),
+    rInstant.items.map((i) => i.article.title)
+  );
+
+  const batchA = getStarterTopicBatch(6, 0);
+  const batchB = getStarterTopicBatch(6, 1);
+  assert.equal(batchA.length, 6);
+  assert.equal(batchB.length, 6);
+  assert.notDeepEqual(
+    batchA.map((i) => i.article.title),
+    batchB.map((i) => i.article.title)
+  );
+
+  const scoped = getStarterTopicBatch(4, 2, 'ciencia');
+  assert.equal(scoped.length, 4);
+  assert.ok(scoped.every((i) => i.realmId === 'ciencia'));
 });
 
 test('DocumentKind, ejemplos clonables y persistencia .essai de campos académicos (rúbrica, asesor, visibilidad)', () => {
