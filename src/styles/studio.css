@@ -931,33 +931,89 @@
   }
 
   .compose-cover-preview-body {
+    min-height: 360px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+    gap: 18px;
+    padding: 24px 20px;
+  }
+
+  .compose-cover-zone-top {
     display: flex;
     flex-direction: column;
     align-items: center;
-    text-align: center;
-    gap: 10px;
-    padding: 10px 12px 6px;
+    gap: 4px;
+    width: 100%;
   }
 
   .compose-cover-logo {
     max-width: 92px;
     max-height: 92px;
     object-fit: contain;
-    margin-bottom: 4px;
+    margin-bottom: 8px;
+  }
+
+  .compose-cover-inst {
+    margin: 0;
+    font-family: var(--editor-font, var(--font-display));
+    font-size: 1rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-ink);
+  }
+
+  .compose-cover-faculty {
+    margin: 0;
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-sm);
+    color: var(--color-ink-2);
+  }
+
+  .compose-cover-zone-center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 44ch;
+  }
+
+  .compose-cover-doctype {
+    margin: 0;
+    font-size: var(--text-xs);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-muted);
   }
 
   .compose-cover-title {
+    margin: 0;
     font-family: var(--editor-font, var(--font-display));
     font-size: 1.35rem;
-    font-weight: 600;
+    font-weight: 700;
+    line-height: 1.35;
     color: var(--color-ink);
     max-width: 44ch;
   }
 
-  .compose-cover-lines {
+  .compose-cover-meta-list {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-sm);
+    color: var(--color-ink);
+  }
+
+  .compose-cover-meta-list p {
+    margin: 0;
+  }
+
+  .compose-cover-date {
+    margin: 0;
     font-family: var(--editor-font, var(--font-paper));
     font-size: var(--text-sm);
     color: var(--color-ink-2);
@@ -2378,6 +2434,252 @@
     flex-shrink: 0;
   }
 
+  /* Stage VI Inline Sheet Figures & Distribution Controls */
+  .compose-float-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 18px;
+    width: 100%;
+  }
+
+  .compose-float-row.is-float-right {
+    flex-direction: row-reverse;
+  }
+
+  .compose-float-figure {
+    flex: 0 0 min(var(--float-w, 50%), 56%);
+    min-width: 190px;
+    max-width: 100%;
+  }
+
+  .compose-float-figure .compose-figure-item {
+    width: 100%;
+    margin-inline: 0;
+  }
+
+  .compose-float-prose {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .compose-block-figures,
+  .compose-figures-end {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 8px;
+  }
+
+  .compose-figure-item {
+    width: var(--fig-width, 75%);
+    max-width: 100%;
+    margin: 6px auto;
+    padding: 10px 12px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color var(--dur-micro) var(--ease-out);
+  }
+
+  .compose-figure-item.is-layout-left {
+    margin-left: 0;
+    margin-right: auto;
+  }
+
+  .compose-figure-item.is-layout-right {
+    margin-left: auto;
+    margin-right: 0;
+  }
+
+  .compose-figure-item.is-selected {
+    border-color: var(--color-accent);
+  }
+
+  .compose-figure-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .compose-figure-label-group,
+  .compose-figure-quick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .compose-figure-num {
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--color-ink);
+  }
+
+  .compose-fig-config-btn,
+  .compose-fig-mini-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 2px 8px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule-strong);
+    background: var(--surface-inset);
+    color: var(--color-ink-2);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .compose-fig-config-btn.active {
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+
+  .compose-figure-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--color-paper);
+  }
+
+  .compose-fig-control-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .compose-fig-ctrl-label {
+    font-size: var(--text-xs);
+    font-weight: 600;
+    color: var(--color-muted);
+    min-width: 68px;
+  }
+
+  .compose-fig-pill-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .compose-fig-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 2px 8px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule-strong);
+    background: var(--color-surface);
+    color: var(--color-ink-2);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+
+  .compose-fig-pill.active {
+    background: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-accent-ink);
+  }
+
+  .compose-fig-select-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 200px;
+    min-width: 0;
+  }
+
+  .compose-fig-select {
+    min-height: 28px;
+    max-width: 100%;
+    padding: 2px 8px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule-strong);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-size: var(--text-xs);
+  }
+
+  .compose-figure-title-input,
+  .compose-figure-title-static {
+    width: 100%;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    padding: 2px 0;
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-sm);
+    font-style: italic;
+    color: var(--color-ink);
+    margin: 0;
+  }
+
+  .compose-figure-stage {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+  }
+
+  .compose-figure-media {
+    display: block;
+    max-width: 100%;
+    width: 100%;
+    height: auto;
+    object-fit: contain;
+  }
+
+  .compose-figure-svg svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  .compose-figure-item.is-framed .compose-figure-media {
+    border: var(--rule-hair) solid var(--color-ink);
+    padding: 4px;
+    background: var(--color-surface);
+  }
+
+  .compose-figure-note-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: 100%;
+  }
+
+  .compose-figure-note-prefix,
+  .compose-figure-note-static {
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-xs);
+    color: var(--color-ink-2);
+    margin: 0;
+    flex-shrink: 0;
+  }
+
+  .compose-figure-note-input {
+    flex: 1 1 0;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    padding: 2px 0;
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: var(--text-xs);
+    color: var(--color-ink-2);
+  }
+
   @media (max-width: 48rem) {
     .authorship-stage-row {
       grid-template-columns: 24px minmax(0, 1fr) 54px;
@@ -2388,6 +2690,18 @@
     .institutional-logo-row {
       flex-direction: column;
       align-items: flex-start;
+    }
+    .compose-float-row,
+    .compose-float-row.is-float-right {
+      flex-direction: column;
+    }
+    .compose-float-figure {
+      flex: none;
+      width: 100%;
+      min-width: 0;
+    }
+    .compose-figure-item {
+      width: 100%;
     }
   }
 }

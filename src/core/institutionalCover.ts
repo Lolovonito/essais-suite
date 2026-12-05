@@ -8,6 +8,11 @@ import type {
 export const MAX_LOGO_DIMENSION_PX = 300;
 export const MAX_LOGO_BYTES = 150_000;
 
+export interface CoverMetaEntry {
+  label: string;
+  value: string;
+}
+
 export interface ResolvedInstitutionalCover {
   enabled: boolean;
   logoDataUrl?: string;
@@ -20,6 +25,11 @@ export interface ResolvedInstitutionalCover {
   group?: string;
   subject?: string;
   advisorName?: string;
+  documentTypeLabel?: string;
+  dateStr?: string;
+  headerLines: string[];
+  metaEntries: CoverMetaEntry[];
+  dateLine?: string;
   coverLines: string[];
 }
 
@@ -139,17 +149,33 @@ export function resolveDocumentCover(
   );
 
   if (!useInstitutional || !inst || !hasInstProfile) {
+    const stdAuthor = project.meta.author.trim() || 'Estudiante';
+    const stdInst = project.meta.institution.trim();
+    const stdCourse = project.meta.course.trim();
+    const stdInstructor = project.meta.instructor.trim();
+    const stdDate = project.meta.date.trim();
     const standardLines = [
-      project.meta.author.trim() || 'Estudiante',
+      stdAuthor,
       docSpec.exportProfile.coverTypeLine ?? '',
-      project.meta.institution.trim(),
-      project.meta.course.trim(),
-      project.meta.instructor.trim(),
-      project.meta.date.trim(),
+      stdInst,
+      stdCourse,
+      stdInstructor,
+      stdDate,
     ].filter(Boolean);
+
+    const stdMetaEntries: CoverMetaEntry[] = [
+      { label: 'Alumno(a)', value: stdAuthor },
+      ...(stdCourse ? [{ label: 'Asignatura', value: stdCourse }] : []),
+      ...(stdInstructor ? [{ label: 'Docente / Asesor', value: stdInstructor }] : []),
+    ];
 
     return {
       enabled: false,
+      documentTypeLabel: docSpec.exportProfile.coverTypeLine || docSpec.label,
+      dateStr: stdDate || undefined,
+      headerLines: stdInst ? [stdInst] : [],
+      metaEntries: stdMetaEntries,
+      dateLine: stdDate || undefined,
       coverLines: standardLines,
     };
   }
@@ -163,6 +189,15 @@ export function resolveDocumentCover(
   const subject = project.meta.course.trim() || inst.subject;
   const advisorName = project.meta.instructor.trim() || inst.advisorName;
   const dateStr = project.meta.date.trim();
+  const documentTypeLabel = docSpec.exportProfile.coverTypeLine || docSpec.label;
+
+  const headerLines = [institution, facultyOrCareer].filter(Boolean);
+  const metaEntries: CoverMetaEntry[] = [];
+  if (studentName) metaEntries.push({ label: 'Alumno(a)', value: studentName });
+  if (studentId) metaEntries.push({ label: 'Matrícula', value: studentId });
+  if (subject) metaEntries.push({ label: 'Asignatura', value: subject });
+  if (group) metaEntries.push({ label: 'Grupo', value: group });
+  if (advisorName) metaEntries.push({ label: 'Docente / Asesor', value: advisorName });
 
   const coverLines: string[] = [];
   if (studentName) coverLines.push(studentName);
@@ -197,6 +232,11 @@ export function resolveDocumentCover(
     group: group || undefined,
     subject: subject || undefined,
     advisorName: advisorName || undefined,
+    documentTypeLabel,
+    dateStr: dateStr || undefined,
+    headerLines,
+    metaEntries,
+    dateLine: dateStr || undefined,
     coverLines,
   };
 }

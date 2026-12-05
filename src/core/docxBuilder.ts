@@ -23,6 +23,7 @@ import {
   type EssaiDocument,
   type EssaiLayoutSpec,
 } from './essaiFormat.ts';
+import { groupFiguresByAnchor, normalizeFigureLayout } from './figureLayout.ts';
 import { ensureDocxCompatibleImageDataUrl } from './imageCompression.ts';
 import type { EssayFigure, EssayProject, EssayTable, UserProfile } from './types.ts';
 
@@ -170,15 +171,61 @@ export function buildApa7DocxBytes(
   const indentTwips = inToTwips(layout.indentIn);
   const paragraphs: string[] = [];
 
-  paragraphs.push(
-    wParagraph(wRun(model.fullTitle, { bold: true }), {
-      align: 'center',
-      before: inToTwips(layout.coverTopOffsetIn),
-      after: inToTwips(layout.coverTitleGapIn),
-    })
-  );
-  for (const line of model.coverLines) {
-    paragraphs.push(wParagraph(wRun(line), { align: 'center' }));
+  if (model.usesInstitutionalCover) {
+    if (model.coverHeaderLines[0]) {
+      paragraphs.push(
+        wParagraph(wRun(model.coverHeaderLines[0].toUpperCase(), { bold: true }), {
+          align: 'center',
+          before: inToTwips(0.45),
+        })
+      );
+    }
+    for (const line of model.coverHeaderLines.slice(1)) {
+      paragraphs.push(wParagraph(wRun(line), { align: 'center' }));
+    }
+    if (model.coverDocumentLabel) {
+      paragraphs.push(
+        wParagraph(wRun(model.coverDocumentLabel.toUpperCase()), {
+          align: 'center',
+          before: inToTwips(0.7),
+          after: 80,
+        })
+      );
+    }
+    paragraphs.push(
+      wParagraph(wRun(model.fullTitle, { bold: true }), {
+        align: 'center',
+        before: model.coverDocumentLabel ? 0 : inToTwips(0.75),
+        after: inToTwips(0.75),
+      })
+    );
+    for (const entry of model.coverMetaEntries) {
+      paragraphs.push(
+        wParagraph(`${wRun(`${entry.label}: `, { bold: true })}${wRun(entry.value)}`, {
+          align: 'center',
+          after: 40,
+        })
+      );
+    }
+    if (model.coverDateLine) {
+      paragraphs.push(
+        wParagraph(wRun(model.coverDateLine), {
+          align: 'center',
+          before: inToTwips(0.85),
+        })
+      );
+    }
+  } else {
+    paragraphs.push(
+      wParagraph(wRun(model.fullTitle, { bold: true }), {
+        align: 'center',
+        before: inToTwips(layout.coverTopOffsetIn),
+        after: inToTwips(layout.coverTitleGapIn),
+      })
+    );
+    for (const line of model.coverLines) {
+      paragraphs.push(wParagraph(wRun(line), { align: 'center' }));
+    }
   }
 
   if (model.abstractText) {
@@ -409,15 +456,25 @@ function buildApaTableBlock(tableData: EssayTable, layout: EssaiLayoutSpec): Arr
 
 function buildApaFigureBlock(figureData: EssayFigure, layout: EssaiLayoutSpec): Paragraph[] {
   const lineTwips = Math.round(layout.lineHeight * 240);
+  const norm = normalizeFigureLayout(figureData);
+  const paraAlign =
+    norm.layout === 'left' || norm.layout === 'float-left'
+      ? AlignmentType.LEFT
+      : norm.layout === 'right' || norm.layout === 'float-right'
+        ? AlignmentType.RIGHT
+        : AlignmentType.CENTER;
+
   const out: Paragraph[] = [];
   out.push(
     new Paragraph({
+      alignment: paraAlign,
       spacing: { before: 240, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: `Figura ${figureData.number}`, bold: true })],
     })
   );
   out.push(
     new Paragraph({
+      alignment: paraAlign,
       spacing: { before: 0, after: 120, line: lineTwips, lineRule: LineRuleType.AUTO },
       children: [new TextRun({ text: figureData.title, italics: true })],
     })
@@ -430,15 +487,16 @@ function buildApaFigureBlock(figureData: EssayFigure, layout: EssaiLayoutSpec): 
       figureData.pngDataUrl.startsWith('data:image/jpg')
         ? 'jpg'
         : 'png';
-    const maxW = Math.round(layout.figureMaxWidthIn * 96);
-    const natW = figureData.width && figureData.width > 0 ? figureData.width : maxW;
-    const natH = figureData.height && figureData.height > 0 ? figureData.height : Math.round(maxW * 0.6);
-    const targetW = Math.min(maxW, natW);
-    const targetH = Math.round((natH / natW) * targetW);
+    const fullMaxW = Math.round(layout.figureMaxWidthIn * 96);
+    const scaledMaxW = Math.max(96, Math.round(fullMaxW * (norm.widthPercent / 100)));
+    const natW = figureData.width && figureData.width > 0 ? figureData.width : scaledMaxW;
+    const natH = figureData.height && figureData.height > 0 ? figureData.height : Math.round(scaledMaxW * 0.6);
+    const targetW = Math.min(fullMaxW, scaledMaxW);
+    const targetH = Math.max(24, Math.round((natH / natW) * targetW));
 
     out.push(
       new Paragraph({
-        alignment: AlignmentType.CENTER,
+        alignment: paraAlign,
         spacing: { before: 120, after: 120 },
         children: [
           new ImageRun({
@@ -454,6 +512,7 @@ function buildApaFigureBlock(figureData: EssayFigure, layout: EssaiLayoutSpec): 
   if (figureData.note.trim()) {
     out.push(
       new Paragraph({
+        alignment: paraAlign,
         spacing: { before: 120, after: 240, line: lineTwips, lineRule: LineRuleType.AUTO },
         children: [
           new TextRun({ text: 'Nota. ', italics: true }),
@@ -487,7 +546,6 @@ export async function buildApa7DocxFromEssai(
   const children: Array<Paragraph | Table> = [];
 
   // Página 1: Portada APA 7 (con escudo institucional opcional centrado)
-  let hasCoverLogo = false;
   if (model.coverLogoDataUrl) {
     try {
       const compat = await ensureDocxCompatibleImageDataUrl(model.coverLogoDataUrl);
@@ -502,7 +560,7 @@ export async function buildApa7DocxFromEssai(
       children.push(
         new Paragraph({
           alignment: AlignmentType.CENTER,
-          spacing: { before: inToTwips(0.45), after: inToTwips(0.35) },
+          spacing: { before: inToTwips(0.15), after: inToTwips(0.18) },
           children: [
             new ImageRun({
               type: compat.type,
@@ -512,33 +570,106 @@ export async function buildApa7DocxFromEssai(
           ],
         })
       );
-      hasCoverLogo = true;
     } catch {
       // Si el logo no se puede decodificar, continúa con portada textual APA 7 limpia
     }
   }
 
-  children.push(
-    new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: {
-        before: inToTwips(hasCoverLogo ? 0.25 : layout.coverTopOffsetIn),
-        after: inToTwips(layout.coverTitleGapIn),
-        line: lineTwips,
-        lineRule: LineRuleType.AUTO,
-      },
-      children: [new TextRun({ text: model.fullTitle, bold: true })],
-    })
-  );
-
-  for (const line of model.coverLines) {
+  if (model.usesInstitutionalCover) {
+    if (model.coverHeaderLines[0]) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 40, line: 340, lineRule: LineRuleType.AUTO },
+          children: [
+            new TextRun({
+              text: model.coverHeaderLines[0].toUpperCase(),
+              bold: true,
+              size: 26,
+            }),
+          ],
+        })
+      );
+    }
+    for (const line of model.coverHeaderLines.slice(1)) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 40, line: 340, lineRule: LineRuleType.AUTO },
+          children: [new TextRun({ text: line, size: 24 })],
+        })
+      );
+    }
+    if (model.coverDocumentLabel) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: inToTwips(0.7), after: 80, line: 320, lineRule: LineRuleType.AUTO },
+          children: [
+            new TextRun({
+              text: model.coverDocumentLabel.toUpperCase(),
+              size: 22,
+            }),
+          ],
+        })
+      );
+    }
     children.push(
       new Paragraph({
         alignment: AlignmentType.CENTER,
-        spacing: doubleSpace,
-        children: [new TextRun({ text: line })],
+        spacing: {
+          before: model.coverDocumentLabel ? 0 : inToTwips(0.75),
+          after: inToTwips(0.75),
+          line: 360,
+          lineRule: LineRuleType.AUTO,
+        },
+        children: [new TextRun({ text: model.fullTitle, bold: true, size: 28 })],
       })
     );
+    for (const entry of model.coverMetaEntries) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 0, after: 40, line: 380, lineRule: LineRuleType.AUTO },
+          children: [
+            new TextRun({ text: `${entry.label}: `, bold: true }),
+            new TextRun({ text: entry.value }),
+          ],
+        })
+      );
+    }
+    if (model.coverDateLine) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: inToTwips(0.85), after: 0, line: 360, lineRule: LineRuleType.AUTO },
+          children: [new TextRun({ text: model.coverDateLine })],
+        })
+      );
+    }
+  } else {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: {
+          before: inToTwips(model.coverLogoDataUrl ? 0.25 : layout.coverTopOffsetIn),
+          after: inToTwips(layout.coverTitleGapIn),
+          line: lineTwips,
+          lineRule: LineRuleType.AUTO,
+        },
+        children: [new TextRun({ text: model.fullTitle, bold: true })],
+      })
+    );
+
+    for (const line of model.coverLines) {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: doubleSpace,
+          children: [new TextRun({ text: line })],
+        })
+      );
+    }
   }
 
   // Página opcional de Resumen / Abstract APA 7 (Tesis / Tesina)
@@ -570,28 +701,38 @@ export async function buildApa7DocxFromEssai(
     })
   );
 
-  for (const para of model.paragraphs) {
-    if (para.isHeading) {
-      children.push(
-        new Paragraph({
-          alignment: para.headingLevel === 2 ? AlignmentType.LEFT : AlignmentType.CENTER,
-          spacing: { before: 240, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO },
-          children: [new TextRun({ text: para.text, bold: true })],
-        })
-      );
-    } else {
-      children.push(
-        new Paragraph({
-          spacing: doubleSpace,
-          indent: para.isBlockQuote ? { left: indentTwips } : { firstLine: indentTwips },
-          children: [new TextRun({ text: para.text })],
-        })
-      );
+  const validBlockIds = new Set(model.blockOrder);
+  const figuresByAnchor = groupFiguresByAnchor(model.figures, validBlockIds);
+
+  for (const blockId of model.blockOrder) {
+    const blockParas = model.paragraphs.filter((p) => p.blockId === blockId);
+    for (const para of blockParas) {
+      if (para.isHeading) {
+        children.push(
+          new Paragraph({
+            alignment: para.headingLevel === 2 ? AlignmentType.LEFT : AlignmentType.CENTER,
+            spacing: { before: 240, after: 0, line: lineTwips, lineRule: LineRuleType.AUTO },
+            children: [new TextRun({ text: para.text, bold: true })],
+          })
+        );
+      } else {
+        children.push(
+          new Paragraph({
+            spacing: doubleSpace,
+            indent: para.isBlockQuote ? { left: indentTwips } : { firstLine: indentTwips },
+            children: [new TextRun({ text: para.text })],
+          })
+        );
+      }
+    }
+
+    for (const fig of figuresByAnchor.get(blockId) ?? []) {
+      children.push(...buildApaFigureBlock(fig, layout));
     }
   }
 
-  // Figuras y Tablas APA 7
-  for (const fig of model.figures) {
+  // Figuras al final y Tablas APA 7
+  for (const fig of figuresByAnchor.get('end') ?? []) {
     children.push(...buildApaFigureBlock(fig, layout));
   }
   for (const tbl of model.tables) {

@@ -35,6 +35,12 @@ import {
   type EditorFormatAction,
 } from '../../core/editorTools.ts';
 import {
+  groupFiguresByAnchor,
+  isFloatedFigure,
+  normalizeFigureLayout,
+} from '../../core/figureLayout.ts';
+import { compressImageToDataUrl } from '../../core/imageCompression.ts';
+import {
   normalizeInstitutionalCover,
   resolveDocumentCover,
 } from '../../core/institutionalCover.ts';
@@ -42,6 +48,7 @@ import { DOCUMENT_TYPE_META } from '../../core/sampleProject.ts';
 import type {
   AcademicSource,
   DiagnosticReport,
+  EssayFigure,
   EssayProject,
   FacetKind,
   StageId,
@@ -58,6 +65,7 @@ import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { ResearchPanel } from '../ResearchPanel.tsx';
 import { AnchoredPopover } from '../ui/AnchoredPopover.tsx';
 import { ModalDialog } from '../ui/ModalDialog.tsx';
+import { ComposeFigureItem } from './ComposeFigureItem.tsx';
 import { ComposeFindBar } from './ComposeFindBar.tsx';
 import {
   ComposeRibbon,
@@ -226,7 +234,10 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 
   const lastCiteSignalRef = useRef<number>(citeTriggerSignal ?? 0);
   const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const figureFileInputRef = useRef<HTMLInputElement | null>(null);
   const workstationRef = useRef<HTMLElement | null>(null);
+  const [selectedFigureId, setSelectedFigureId] = useState<string | null>(null);
+  const [uploadingFigure, setUploadingFigure] = useState(false);
 
   useEffect(() => {
     const root = workstationRef.current;
@@ -543,6 +554,143 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     () => resolveDocumentCover(project, profile),
     [project, profile]
   );
+
+  const figureAnchorOptions = useMemo(
+    () => [
+      { id: 'intro', label: docSpec.introLabel },
+      ...project.facets.map((f, i) => ({
+        id: f.id,
+        label: `P${i + 1}: ${f.title.trim() || `Párrafo ${i + 1}`}`,
+      })),
+      { id: 'conclusion', label: docSpec.conclusionLabel },
+      { id: 'end', label: 'Al final del documento' },
+    ],
+    [docSpec.introLabel, docSpec.conclusionLabel, project.facets]
+  );
+
+  const validFigureBlockIds = useMemo(
+    () => new Set(['intro', ...project.facets.map((f) => f.id), 'conclusion']),
+    [project.facets]
+  );
+
+  const figuresByAnchor = useMemo(
+    () => groupFiguresByAnchor(project.figures ?? [], validFigureBlockIds),
+    [project.figures, validFigureBlockIds]
+  );
+
+  const handleQuickUploadFigure = async (file: File) => {
+    if (isReadOnly) return;
+    setUploadingFigure(true);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+      const targetAnchor = composeMode === 'free' ? 'end' : resolvedActiveKey;
+      let createdNumber = 1;
+      const newId = `fig-${Date.now()}`;
+      onChangeProject((prev) => {
+        const list = prev.figures ?? [];
+        createdNumber = list.length + 1;
+        const fig: EssayFigure = {
+          id: newId,
+          number: createdNumber,
+          title: cleanName || `Imagen de apoyo ${createdNumber}`,
+          note: 'Elaboración propia.',
+          mermaidCode: '',
+          pngDataUrl: compressed.dataUrl,
+          width: compressed.width,
+          height: compressed.height,
+          layout: 'center',
+          widthPercent: 75,
+          anchorBlockId: targetAnchor,
+          createdAt: new Date().toISOString(),
+        };
+        return { ...prev, figures: [...list, fig] };
+      });
+      setSelectedFigureId(newId);
+      onNotify?.(
+        `Figura ${createdNumber} agregada a la hoja. Haz clic en «Distribución» para ajustar tamaño o flotado.`
+      );
+    } catch (err) {
+      onNotify?.(
+        err instanceof Error ? err.message : 'No pudimos cargar esa imagen como figura.'
+      );
+    } finally {
+      setUploadingFigure(false);
+    }
+  };
+
+  const handleUpdateFigure = (id: string, patch: Partial<EssayFigure>) => {
+    if (isReadOnly) return;
+    onChangeProject((prev) => ({
+      ...prev,
+      figures: (prev.figures ?? []).map((f) => (f.id === id ? { ...f, ...patch } : f)),
+    }));
+  };
+
+  const handleDeleteFigure = (id: string) => {
+    if (isReadOnly) return;
+    onChangeProject((prev) => ({
+      ...prev,
+      figures: (prev.figures ?? [])
+        .filter((f) => f.id !== id)
+        .map((f, idx) => ({ ...f, number: idx + 1 })),
+    }));
+    setSelectedFigureId((prev) => (prev === id ? null : prev));
+    onNotify?.('Figura eliminada y numeración actualizada.');
+  };
+
+  const renderSingleFigure = (fig: EssayFigure) => (
+    <ComposeFigureItem
+      key={fig.id}
+      figure={fig}
+      anchorOptions={figureAnchorOptions}
+      isSelected={selectedFigureId === fig.id}
+      isReadOnly={isReadOnly}
+      onToggleSelect={(id) => setSelectedFigureId((prev) => (prev === id ? null : id))}
+      onUpdate={handleUpdateFigure}
+      onDelete={handleDeleteFigure}
+      onInsertMention={(num) =>
+        insertTextIntoBlock(
+          resolvedActiveKey,
+          targetFromKey(resolvedActiveKey),
+          `(véase Figura ${num})`
+        )
+      }
+    />
+  );
+
+  const renderBlockProseAndFigures = (blockId: string, textareaEl: React.ReactNode) => {
+    const anchored = figuresByAnchor.get(blockId) ?? [];
+    if (anchored.length === 0) return textareaEl;
+
+    const firstFloat = anchored.find((f) => isFloatedFigure(f));
+    const remaining = firstFloat ? anchored.filter((f) => f.id !== firstFloat.id) : anchored;
+    const floatLayout = firstFloat ? normalizeFigureLayout(firstFloat) : null;
+
+    return (
+      <>
+        {firstFloat && floatLayout ? (
+          <div
+            className={`compose-float-row ${
+              floatLayout.layout === 'float-left' ? 'is-float-left' : 'is-float-right'
+            }`}
+            style={{ '--float-w': `${floatLayout.widthPercent}%` } as React.CSSProperties}
+          >
+            <div className="compose-float-figure">{renderSingleFigure(firstFloat)}</div>
+            <div className="compose-float-prose">{textareaEl}</div>
+          </div>
+        ) : (
+          textareaEl
+        )}
+        {remaining.length > 0 && (
+          <div className="compose-block-figures">{remaining.map(renderSingleFigure)}</div>
+        )}
+      </>
+    );
+  };
+
+  const endFiguresList =
+    composeMode === 'free' ? (project.figures ?? []) : (figuresByAnchor.get('end') ?? []);
 
   const targetFromKey = (key: string): 'intro' | 'conclusion' | { facetId: string } => {
     if (key === 'intro') return 'intro';
@@ -1038,6 +1186,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           insertInlineCitation(resolvedActiveKey, targetFromKey(resolvedActiveKey), src, style)
         }
         onOpenDiagrams={() => setShowDiagramModal(true)}
+        onTriggerImageUpload={() => figureFileInputRef.current?.click()}
+        uploadingImage={uploadingFigure}
         showFindBar={showFindBar}
         onToggleFindBar={() => setShowFindBar((v) => !v)}
         isSpeaking={isSpeaking}
@@ -1214,6 +1364,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               sheetDragOver ? 'sheet-drag-over' : ''
             }`}
             style={sheetCssVars}
+            onClick={() => setSelectedFigureId(null)}
             onDragOver={(e) => {
               if (!isCardDragEvent(e)) return;
               e.preventDefault();
@@ -1259,21 +1410,41 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                   </div>
                 </div>
                 <div className="compose-cover-preview-body">
-                  {resolvedCover.logoDataUrl && (
-                    <img
-                      src={resolvedCover.logoDataUrl}
-                      alt="Escudo institucional"
-                      className="compose-cover-logo"
-                    />
-                  )}
-                  <h2 className="compose-cover-title">
-                    {project.meta.title.trim() || `Título de tu ${docSpec.label.toLowerCase()}`}
-                  </h2>
-                  <div className="compose-cover-lines">
-                    {resolvedCover.coverLines.map((line, i) => (
-                      <p key={i}>{line}</p>
+                  <div className="compose-cover-zone-top">
+                    {resolvedCover.logoDataUrl && (
+                      <img
+                        src={resolvedCover.logoDataUrl}
+                        alt="Escudo institucional"
+                        className="compose-cover-logo"
+                      />
+                    )}
+                    {resolvedCover.headerLines[0] && (
+                      <p className="compose-cover-inst">{resolvedCover.headerLines[0]}</p>
+                    )}
+                    {resolvedCover.headerLines.slice(1).map((line, i) => (
+                      <p key={i} className="compose-cover-faculty">
+                        {line}
+                      </p>
                     ))}
                   </div>
+                  <div className="compose-cover-zone-center">
+                    {resolvedCover.documentTypeLabel && (
+                      <p className="compose-cover-doctype">{resolvedCover.documentTypeLabel}</p>
+                    )}
+                    <h2 className="compose-cover-title">
+                      {project.meta.title.trim() || `Título de tu ${docSpec.label.toLowerCase()}`}
+                    </h2>
+                  </div>
+                  <div className="compose-cover-meta-list">
+                    {resolvedCover.metaEntries.map((entry, i) => (
+                      <p key={i}>
+                        <strong>{entry.label}:</strong> {entry.value}
+                      </p>
+                    ))}
+                  </div>
+                  {resolvedCover.dateLine && (
+                    <p className="compose-cover-date">{resolvedCover.dateLine}</p>
+                  )}
                 </div>
               </section>
             )}
@@ -1409,30 +1580,33 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               {project.intro.planHook && (
                 <p className="plan-whisper">Plan: {project.intro.planHook}</p>
               )}
-              <textarea
-                ref={(el) => {
-                  textareaRefs.current.intro = el;
-                }}
-                spellCheck
-                lang="es"
-                className="compose-prose"
-                aria-label={`Redacción de ${docSpec.introLabel}`}
-                rows={5}
-                placeholder={docProfile.stage6.introPlaceholder}
-                value={project.intro.content}
-                onFocus={() => setActiveBlockKey('intro')}
-                onSelect={(e) => {
-                  const start = e.currentTarget.selectionStart;
-                  const end = e.currentTarget.selectionEnd;
-                  setActiveBlockKey('intro');
-                  setCursorMap((m) => ({ ...m, intro: { start, end } }));
-                }}
-                onChange={(e) =>
-                  handleProseChange('intro', e.target.value, e.target.selectionStart, (nextVal) =>
-                    onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: nextVal } }))
-                  )
-                }
-              />
+              {renderBlockProseAndFigures(
+                'intro',
+                <textarea
+                  ref={(el) => {
+                    textareaRefs.current.intro = el;
+                  }}
+                  spellCheck
+                  lang="es"
+                  className="compose-prose"
+                  aria-label={`Redacción de ${docSpec.introLabel}`}
+                  rows={5}
+                  placeholder={docProfile.stage6.introPlaceholder}
+                  value={project.intro.content}
+                  onFocus={() => setActiveBlockKey('intro')}
+                  onSelect={(e) => {
+                    const start = e.currentTarget.selectionStart;
+                    const end = e.currentTarget.selectionEnd;
+                    setActiveBlockKey('intro');
+                    setCursorMap((m) => ({ ...m, intro: { start, end } }));
+                  }}
+                  onChange={(e) =>
+                    handleProseChange('intro', e.target.value, e.target.selectionStart, (nextVal) =>
+                      onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: nextVal } }))
+                    )
+                  }
+                />
+              )}
             </article>
 
             {project.facets.map((facet, idx) => {
@@ -1541,38 +1715,41 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                     </label>
                   )}
 
-                  <textarea
-                    ref={(el) => {
-                      textareaRefs.current[facet.id] = el;
-                    }}
-                    spellCheck
-                    lang="es"
-                    className="compose-prose"
-                    aria-label={`Redacción del apartado ${idx + 1}: ${facet.title}`}
-                    rows={5}
-                    placeholder={docProfile.stage6.facetPlaceholder}
-                    value={facet.content}
-                    onSelect={(e) => {
-                      const start = e.currentTarget.selectionStart;
-                      const end = e.currentTarget.selectionEnd;
-                      setActiveBlockKey(facet.id);
-                      setCursorMap((m) => ({ ...m, [facet.id]: { start, end } }));
-                    }}
-                    onChange={(e) =>
-                      handleProseChange(
-                        facet.id,
-                        e.target.value,
-                        e.target.selectionStart,
-                        (nextVal) =>
-                          onChangeProject((p) => ({
-                            ...p,
-                            facets: p.facets.map((f) =>
-                              f.id === facet.id ? { ...f, content: nextVal } : f
-                            ),
-                          }))
-                      )
-                    }
-                  />
+                  {renderBlockProseAndFigures(
+                    facet.id,
+                    <textarea
+                      ref={(el) => {
+                        textareaRefs.current[facet.id] = el;
+                      }}
+                      spellCheck
+                      lang="es"
+                      className="compose-prose"
+                      aria-label={`Redacción del apartado ${idx + 1}: ${facet.title}`}
+                      rows={5}
+                      placeholder={docProfile.stage6.facetPlaceholder}
+                      value={facet.content}
+                      onSelect={(e) => {
+                        const start = e.currentTarget.selectionStart;
+                        const end = e.currentTarget.selectionEnd;
+                        setActiveBlockKey(facet.id);
+                        setCursorMap((m) => ({ ...m, [facet.id]: { start, end } }));
+                      }}
+                      onChange={(e) =>
+                        handleProseChange(
+                          facet.id,
+                          e.target.value,
+                          e.target.selectionStart,
+                          (nextVal) =>
+                            onChangeProject((p) => ({
+                              ...p,
+                              facets: p.facets.map((f) =>
+                                f.id === facet.id ? { ...f, content: nextVal } : f
+                              ),
+                            }))
+                        )
+                      }
+                    />
+                  )}
 
                   <div className="drop-tray">
                     {linked.length === 0 ? (
@@ -1679,39 +1856,50 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               {project.conclusion.planSynthesis && (
                 <p className="plan-whisper">Plan: {project.conclusion.planSynthesis}</p>
               )}
-              <textarea
-                ref={(el) => {
-                  textareaRefs.current.conclusion = el;
-                }}
-                spellCheck
-                lang="es"
-                className="compose-prose"
-                aria-label={`Redacción de ${docSpec.conclusionLabel}`}
-                rows={5}
-                placeholder={docProfile.stage6.conclusionPlaceholder}
-                value={project.conclusion.content}
-                onFocus={() => setActiveBlockKey('conclusion')}
-                onSelect={(e) => {
-                  const start = e.currentTarget.selectionStart;
-                  const end = e.currentTarget.selectionEnd;
-                  setActiveBlockKey('conclusion');
-                  setCursorMap((m) => ({ ...m, conclusion: { start, end } }));
-                }}
-                onChange={(e) =>
-                  handleProseChange(
-                    'conclusion',
-                    e.target.value,
-                    e.target.selectionStart,
-                    (nextVal) =>
-                      onChangeProject((p) => ({
-                        ...p,
-                        conclusion: { ...p.conclusion, content: nextVal },
-                      }))
-                  )
-                }
-              />
+              {renderBlockProseAndFigures(
+                'conclusion',
+                <textarea
+                  ref={(el) => {
+                    textareaRefs.current.conclusion = el;
+                  }}
+                  spellCheck
+                  lang="es"
+                  className="compose-prose"
+                  aria-label={`Redacción de ${docSpec.conclusionLabel}`}
+                  rows={5}
+                  placeholder={docProfile.stage6.conclusionPlaceholder}
+                  value={project.conclusion.content}
+                  onFocus={() => setActiveBlockKey('conclusion')}
+                  onSelect={(e) => {
+                    const start = e.currentTarget.selectionStart;
+                    const end = e.currentTarget.selectionEnd;
+                    setActiveBlockKey('conclusion');
+                    setCursorMap((m) => ({ ...m, conclusion: { start, end } }));
+                  }}
+                  onChange={(e) =>
+                    handleProseChange(
+                      'conclusion',
+                      e.target.value,
+                      e.target.selectionStart,
+                      (nextVal) =>
+                        onChangeProject((p) => ({
+                          ...p,
+                          conclusion: { ...p.conclusion, content: nextVal },
+                        }))
+                    )
+                  }
+                />
+              )}
             </article>
               </>
+            )}
+
+            {endFiguresList.length > 0 && (
+              <section className="compose-figures-end" aria-label="Figuras en el documento">
+                <div className="compose-block-figures">
+                  {endFiguresList.map(renderSingleFigure)}
+                </div>
+              </section>
             )}
 
             <div className="compose-footer-wrap">{footer}</div>
@@ -1808,6 +1996,19 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         </div>
       </footer>
 
+      <input
+        ref={figureFileInputRef}
+        type="file"
+        accept="image/*"
+        className="sr-hidden"
+        aria-label="Subir imagen o figura a la hoja de escritura"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleQuickUploadFigure(f);
+          e.target.value = '';
+        }}
+      />
+
       <ModalDialog
         open={showDiagramModal}
         wide
@@ -1831,6 +2032,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               project={project}
               onChangeProject={onChangeProject}
               defaultOpen={true}
+              defaultAnchorBlockId={composeMode === 'free' ? 'end' : resolvedActiveKey}
               onInsertCallout={(callout) => {
                 const targetFacet =
                   focusedBlockId && project.facets.some((f) => f.id === focusedBlockId)

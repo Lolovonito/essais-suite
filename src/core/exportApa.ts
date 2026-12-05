@@ -6,6 +6,11 @@ import {
   serializeEssaiDocument,
   type EssaiDocument,
 } from './essaiFormat.ts';
+import {
+  groupFiguresByAnchor,
+  isFloatedFigure,
+  normalizeFigureLayout,
+} from './figureLayout.ts';
 import { ensureDocxCompatibleImageDataUrl } from './imageCompression.ts';
 import type { EssayFigure, EssayProject, UserProfile } from './types.ts';
 import { svgToHighResPng } from '../services/diagrams/mermaidRenderer.ts';
@@ -99,6 +104,36 @@ export function buildEssaiPrintHtml(
     .map((line) => `<p class="cover-line">${escapeHtml(line)}</p>`)
     .join('\n');
 
+  const coverHtml = model.usesInstitutionalCover
+    ? `<section class="page-cover is-institutional">
+        <div class="cover-zone-top">
+          ${coverLogoHtml}
+          ${model.coverHeaderLines[0] ? `<p class="cover-institution">${escapeHtml(model.coverHeaderLines[0])}</p>` : ''}
+          ${model.coverHeaderLines
+            .slice(1)
+            .map((line) => `<p class="cover-faculty">${escapeHtml(line)}</p>`)
+            .join('\n          ')}
+        </div>
+        <div class="cover-zone-center">
+          ${model.coverDocumentLabel ? `<p class="cover-doctype">${escapeHtml(model.coverDocumentLabel)}</p>` : ''}
+          <p class="cover-title">${escapeHtml(model.fullTitle)}</p>
+        </div>
+        <div class="cover-zone-meta">
+          ${model.coverMetaEntries
+            .map(
+              (entry) =>
+                `<p class="cover-meta-row"><strong>${escapeHtml(entry.label)}:</strong> ${escapeHtml(entry.value)}</p>`
+            )
+            .join('\n          ')}
+        </div>
+        ${model.coverDateLine ? `<div class="cover-zone-date"><p class="cover-date">${escapeHtml(model.coverDateLine)}</p></div>` : ''}
+      </section>`
+    : `<section class="page-cover">
+        ${coverLogoHtml}
+        <p class="cover-title">${escapeHtml(model.fullTitle)}</p>
+        ${coverMetaHtml}
+      </section>`;
+
   const abstractSectionHtml = model.abstractText
     ? `<section class="page-abstract">
         <p class="centered-title">${escapeHtml(model.abstractHeading ?? 'Resumen')}</p>
@@ -106,34 +141,57 @@ export function buildEssaiPrintHtml(
       </section>`
     : '';
 
-  const bodyParagraphsHtml = model.paragraphs
-    .map((p) =>
-      p.isHeading
-        ? `<p class="centered-title section-h1">${escapeHtml(p.text)}</p>`
-        : p.isBlockQuote
-          ? `<blockquote class="blockquote">${escapeHtml(p.text)}</blockquote>`
-          : `<p class="body-p">${escapeHtml(p.text)}</p>`
-    )
-    .join('\n');
+  const validBlockIds = new Set(model.blockOrder);
+  const figuresByAnchor = groupFiguresByAnchor(model.figures, validBlockIds);
 
-  const figuresHtml = model.figures
-    .map((fig) => {
-      const media = fig.pngDataUrl
-        ? `<img class="fig-media" src="${escapeHtml(fig.pngDataUrl)}" alt="Figura ${fig.number}: ${escapeHtml(fig.title)}" />`
-        : fig.svgMarkup
-          ? `<div class="fig-media fig-svg">${fig.svgMarkup}</div>`
-          : '';
-      const note = fig.note.trim()
-        ? `<figcaption class="fig-note"><em>Nota.</em> ${escapeHtml(fig.note.trim())}</figcaption>`
+  const renderHtmlFigure = (fig: EssayFigure): string => {
+    const norm = normalizeFigureLayout(fig);
+    const media = fig.pngDataUrl
+      ? `<img class="fig-media" src="${escapeHtml(fig.pngDataUrl)}" alt="Figura ${fig.number}: ${escapeHtml(fig.title)}" />`
+      : fig.svgMarkup
+        ? `<div class="fig-media fig-svg">${fig.svgMarkup}</div>`
         : '';
-      return `<figure class="apa-figure">
+    const note = fig.note.trim()
+      ? `<figcaption class="fig-note"><em>Nota.</em> ${escapeHtml(fig.note.trim())}</figcaption>`
+      : '';
+    return `<figure class="apa-figure is-layout-${norm.layout}${norm.framed ? ' is-framed' : ''}" style="--fig-w: ${norm.widthPercent}%;">
         <p class="fig-num">Figura ${fig.number}</p>
         <p class="fig-title">${escapeHtml(fig.title)}</p>
         ${media}
         ${note}
       </figure>`;
+  };
+
+  const renderHtmlParagraph = (p: (typeof model.paragraphs)[number]) =>
+    p.isHeading
+      ? `<p class="centered-title section-h1">${escapeHtml(p.text)}</p>`
+      : p.isBlockQuote
+        ? `<blockquote class="blockquote">${escapeHtml(p.text)}</blockquote>`
+        : `<p class="body-p">${escapeHtml(p.text)}</p>`;
+
+  const bodyBlocksHtml = model.blockOrder
+    .map((blockId) => {
+      const blockParas = model.paragraphs.filter((p) => p.blockId === blockId);
+      const headings = blockParas.filter((p) => p.isHeading);
+      const bodyParas = blockParas.filter((p) => !p.isHeading);
+      const anchored = figuresByAnchor.get(blockId) ?? [];
+      const floated = anchored.filter((f) => isFloatedFigure(f));
+      const stacked = anchored.filter((f) => !isFloatedFigure(f));
+
+      return [
+        ...headings.map(renderHtmlParagraph),
+        ...floated.map(renderHtmlFigure),
+        ...bodyParas.map(renderHtmlParagraph),
+        floated.length > 0 ? '<div class="apa-float-clear"></div>' : '',
+        ...stacked.map(renderHtmlFigure),
+      ]
+        .filter(Boolean)
+        .join('\n');
     })
+    .filter(Boolean)
     .join('\n');
+
+  const figuresHtml = (figuresByAnchor.get('end') ?? []).map(renderHtmlFigure).join('\n');
 
   const tablesHtml = model.tables
     .map((tbl) => {
@@ -214,13 +272,81 @@ export function buildEssaiPrintHtml(
       break-after: page;
       page-break-after: always;
     }
+    .page-cover.is-institutional {
+      min-height: 9in;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      text-align: center;
+      padding: 0.25in 0;
+    }
+    .cover-zone-top {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4pt;
+      width: 100%;
+    }
+    .cover-institution {
+      margin: 0;
+      font-size: 13pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      line-height: 1.45;
+    }
+    .cover-faculty {
+      margin: 0;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: 1.5;
+    }
+    .cover-zone-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6pt;
+      max-width: 5.8in;
+    }
+    .cover-doctype {
+      margin: 0;
+      font-size: 11pt;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      line-height: 1.4;
+    }
+    .page-cover.is-institutional .cover-title {
+      margin: 0;
+      font-size: 14pt;
+      font-weight: 700;
+      line-height: 1.55;
+    }
+    .cover-zone-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2pt;
+    }
+    .cover-meta-row {
+      margin: 0;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: 1.75;
+    }
+    .cover-zone-date {
+      width: 100%;
+    }
+    .cover-date {
+      margin: 0;
+      font-size: ${layout.fontSizePt}pt;
+      line-height: 1.5;
+    }
     .cover-logo {
       display: block;
       max-width: 1.15in;
       max-height: 1.15in;
       width: auto;
       height: auto;
-      margin: 0 auto 0.35in;
+      margin: 0 auto 0.2in;
       object-fit: contain;
     }
     .cover-title {
@@ -271,6 +397,36 @@ export function buildEssaiPrintHtml(
       break-inside: avoid;
       page-break-inside: avoid;
     }
+    .apa-figure.is-layout-center {
+      width: var(--fig-w, 75%);
+      max-width: 100%;
+      margin: 12pt auto;
+    }
+    .apa-figure.is-layout-left {
+      width: var(--fig-w, 75%);
+      max-width: 100%;
+      margin: 12pt auto 12pt 0;
+    }
+    .apa-figure.is-layout-right {
+      width: var(--fig-w, 75%);
+      max-width: 100%;
+      margin: 12pt 0 12pt auto;
+    }
+    .apa-figure.is-layout-float-left {
+      float: left;
+      width: var(--fig-w, 50%);
+      max-width: 58%;
+      margin: 4pt 16pt 12pt 0;
+    }
+    .apa-figure.is-layout-float-right {
+      float: right;
+      width: var(--fig-w, 50%);
+      max-width: 58%;
+      margin: 4pt 0 12pt 16pt;
+    }
+    .apa-float-clear {
+      clear: both;
+    }
     .fig-num {
       margin: 0;
       font-weight: 700;
@@ -282,9 +438,21 @@ export function buildEssaiPrintHtml(
     .fig-media {
       display: block;
       max-width: ${layout.figureMaxWidthIn}in;
-      width: auto;
+      width: 100%;
       height: auto;
       margin: 6pt auto;
+    }
+    .apa-figure.is-layout-left .fig-media,
+    .apa-figure.is-layout-float-left .fig-media {
+      margin: 6pt auto 6pt 0;
+    }
+    .apa-figure.is-layout-right .fig-media,
+    .apa-figure.is-layout-float-right .fig-media {
+      margin: 6pt 0 6pt auto;
+    }
+    .apa-figure.is-framed .fig-media {
+      border: 0.75pt solid ${layout.colors.rule};
+      padding: 4pt;
     }
     .fig-svg svg {
       display: block;
@@ -328,16 +496,13 @@ export function buildEssaiPrintHtml(
   </style>
 </head>
 <body>
-  <section class="page-cover">
-    ${coverLogoHtml}
-    <p class="cover-title">${escapeHtml(model.fullTitle)}</p>
-    ${coverMetaHtml}
-  </section>
+  ${coverHtml}
   ${abstractSectionHtml}
   <section class="page-body">
     <p class="centered-title">${escapeHtml(model.fullTitle)}</p>
-    ${bodyParagraphsHtml}
+    ${bodyBlocksHtml}
     ${figuresHtml}
+    <div class="apa-float-clear"></div>
     ${tablesHtml}
   </section>
   ${refsSectionHtml}

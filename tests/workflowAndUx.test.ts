@@ -15,6 +15,7 @@ import {
   serializeEssaiDocument,
 } from '../src/core/essaiFormat.ts';
 import { buildEssaiPrintHtml } from '../src/core/exportApa.ts';
+import { groupFiguresByAnchor, normalizeFigureLayout } from '../src/core/figureLayout.ts';
 import {
   resolveDocumentCover,
   validateInstitutionalCover,
@@ -245,16 +246,32 @@ test('Perfil institucional: valida portada, inyecta escudo y datos en modelo, PD
   assert.ok(resolved.coverLines.some((l) => l.includes('Seminario de Titulación II')));
   assert.ok(resolved.coverLines.some((l) => l.includes('Dr. Carlos Andrade')));
 
+  assert.equal(resolved.headerLines[0], 'Universidad Nacional Autónoma de México');
+  assert.equal(resolved.headerLines[1], 'Facultad de Ciencias Políticas y Sociales');
+  assert.equal(resolved.metaEntries.some((m) => m.label === 'Alumno(a)' && m.value === 'Sofía Ramírez Morales'), true);
+  assert.equal(resolved.metaEntries.some((m) => m.label === 'Matrícula' && m.value === '318045912'), true);
+  assert.equal(resolved.metaEntries.some((m) => m.label === 'Asignatura' && m.value === 'Seminario de Titulación II'), true);
+  assert.equal(resolved.metaEntries.some((m) => m.label === 'Grupo' && m.value === 'Grupo 604 · 6.º semestre'), true);
+  assert.equal(resolved.metaEntries.some((m) => m.label === 'Docente / Asesor' && m.value === 'Dr. Carlos Andrade'), true);
+
   const doc = serializeEssaiDocument(project);
   const model = buildEssaiRenderModel(doc, { institutionalProfile: profile });
   assert.equal(model.usesInstitutionalCover, true);
   assert.equal(model.coverLogoDataUrl, TINY_PNG_DATA_URL);
+  assert.deepEqual(model.coverHeaderLines, [
+    'Universidad Nacional Autónoma de México',
+    'Facultad de Ciencias Políticas y Sociales',
+  ]);
+  assert.ok(model.coverDateLine && model.coverDateLine.length > 0);
 
-  // PDF HTML incluye escudo y matrícula
+  // PDF HTML incluye escudo, zonas estructuradas y matrícula
   const printHtml = buildEssaiPrintHtml(doc, { institutionalProfile: profile });
   assert.match(printHtml, /class="cover-logo"/);
-  assert.match(printHtml, /Matrícula: 318045912/);
+  assert.match(printHtml, /class="cover-institution">Universidad Nacional Autónoma de México</);
+  assert.match(printHtml, /class="cover-zone-meta"/);
+  assert.match(printHtml, /<strong>Matrícula:<\/strong>\s*318045912/);
   assert.match(printHtml, /Dr\. Carlos Andrade/);
+  assert.match(printHtml, /class="cover-date"/);
 
   // Word (.docx) vía docx library + fallback OOXML incluye bloque de portada institucional
   const docxBytes = await buildApa7DocxFromEssai(doc, { institutionalProfile: profile });
@@ -331,4 +348,84 @@ test('CommandPalette engine: búsqueda fuzzy insensible a tildes y filtrado cont
   assert.equal(emptyCatalog.some((c) => c.id === 'global-new-work'), true);
   assert.equal(emptyCatalog.some((c) => c.id === 'global-upload-doc'), true);
   assert.equal(emptyCatalog.some((c) => c.id === 'global-toggle-theme'), true);
+});
+
+test('Figuras en hoja: persistencia de distribución (.essai), anclaje y exportación 1:1 HTML/.docx', async () => {
+  const project = createSampleProject();
+  const targetFacet = project.facets[0];
+  project.figures = [
+    {
+      id: 'fig-layout-1',
+      number: 1,
+      title: 'Modelo de interacción cooperativa',
+      note: 'Elaboración propia.',
+      mermaidCode: '',
+      pngDataUrl: TINY_PNG_DATA_URL,
+      width: 240,
+      height: 180,
+      layout: 'float-right',
+      widthPercent: 50,
+      anchorBlockId: targetFacet.id,
+      framed: true,
+      createdAt: '2026-12-05T00:00:00.000Z',
+    },
+    {
+      id: 'fig-layout-2',
+      number: 2,
+      title: 'Distribución de tiempos de juego',
+      note: 'Datos de muestra.',
+      mermaidCode: '',
+      pngDataUrl: TINY_PNG_DATA_URL,
+      width: 300,
+      height: 200,
+      layout: 'left',
+      widthPercent: 35,
+      anchorBlockId: 'facet-inexistente',
+      framed: false,
+      createdAt: '2026-12-05T00:00:00.000Z',
+    },
+  ];
+
+  // Round-trip .essai conserva layout, widthPercent, anchorBlockId y framed
+  const doc = serializeEssaiDocument(project);
+  const parsed = parseEssaiDocument(JSON.stringify(doc));
+  assert.equal(parsed.figures?.[0]?.layout, 'float-right');
+  assert.equal(parsed.figures?.[0]?.widthPercent, 50);
+  assert.equal(parsed.figures?.[0]?.anchorBlockId, targetFacet.id);
+  assert.equal(parsed.figures?.[0]?.framed, true);
+
+  // Normalización evita ancho 100% cuando está en modo flotante
+  assert.equal(
+    normalizeFigureLayout({
+      ...project.figures[0],
+      widthPercent: 100,
+    }).widthPercent,
+    50
+  );
+
+  // Anclaje inexistente cae al final ('end')
+  const validBlocks = new Set(['intro', ...parsed.facets.map((f) => f.id), 'conclusion']);
+  const grouped = groupFiguresByAnchor(parsed.figures ?? [], validBlocks);
+  assert.equal(grouped.get(targetFacet.id)?.[0]?.id, 'fig-layout-1');
+  assert.equal(grouped.get('end')?.[0]?.id, 'fig-layout-2');
+
+  // PDF HTML respeta clases de distribución, ancho, marco e intercalado en la sección anclada
+  const printHtml = buildEssaiPrintHtml(doc);
+  assert.match(printHtml, /is-layout-float-right is-framed" style="--fig-w: 50%;"/);
+  assert.match(printHtml, /is-layout-left" style="--fig-w: 35%;"/);
+  const fig1Pos = printHtml.indexOf('Modelo de interacción cooperativa');
+  const facet1BodyPos = printHtml.indexOf('A diferencia de ver televisión');
+  const concPos = printHtml.indexOf('Al mirar este tema desde distintos ángulos');
+  assert.ok(fig1Pos > 0 && facet1BodyPos > fig1Pos);
+  assert.ok(concPos > fig1Pos);
+
+  // Word (.docx) empaqueta ambas figuras con texto completo
+  const docxBytes = await buildApa7DocxFromEssai(doc);
+  assert.ok(docxBytes.byteLength > 1000);
+  const docxFile = new File([docxBytes], 'ensayo-figuras.docx', {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  });
+  const extracted = await extractDocumentFileText(docxFile);
+  assert.match(extracted.extractedText, /Modelo de interacción cooperativa/);
+  assert.match(extracted.extractedText, /Distribución de tiempos de juego/);
 });

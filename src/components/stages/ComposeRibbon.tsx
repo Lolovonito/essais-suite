@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  ImagePlus,
   IndentIncrease,
   Italic,
   Link2,
@@ -76,6 +77,8 @@ interface ComposeRibbonProps {
   onInsertConnector: (phrase: string) => void;
   onInsertCitation: (src: AcademicSource, style: 'narrativa' | 'parentetica') => void;
   onOpenDiagrams: () => void;
+  onTriggerImageUpload?: () => void;
+  uploadingImage?: boolean;
   showFindBar: boolean;
   onToggleFindBar: () => void;
   isSpeaking: boolean;
@@ -109,6 +112,8 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
   onInsertConnector,
   onInsertCitation,
   onOpenDiagrams,
+  onTriggerImageUpload,
+  uploadingImage = false,
   showFindBar,
   onToggleFindBar,
   isSpeaking,
@@ -485,6 +490,17 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
         >
           <UserCheck size={14} strokeWidth={1.6} aria-hidden="true" />
           <span>Portada</span>
+        </button>
+
+        <button
+          type="button"
+          className="ribbon-btn with-label"
+          disabled={isReadOnly || uploadingImage || !onTriggerImageUpload}
+          onClick={onTriggerImageUpload}
+          title="Subir imagen o figura y configurar su distribución en la hoja"
+        >
+          <ImagePlus size={14} strokeWidth={1.6} aria-hidden="true" />
+          <span>{uploadingImage ? 'Subiendo…' : 'Imagen'}</span>
         </button>
 
         <button

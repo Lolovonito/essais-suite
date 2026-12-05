@@ -5,7 +5,7 @@ import {
   isBlockQuote,
   type FormattedReferenceParts,
 } from './apa.ts';
-import { resolveDocumentCover } from './institutionalCover.ts';
+import { resolveDocumentCover, type CoverMetaEntry } from './institutionalCover.ts';
 import { normalizeProject } from './sampleProject.ts';
 import type {
   DocumentKind,
@@ -78,6 +78,7 @@ export interface EssaiDocument {
 
 export interface RenderedParagraph {
   key: string;
+  blockId: string;
   text: string;
   isBlockQuote: boolean;
   isHeading?: boolean;
@@ -90,12 +91,17 @@ export interface EssaiRenderModel {
   documentLabel: string;
   fullTitle: string;
   coverLines: string[];
+  coverHeaderLines: string[];
+  coverDocumentLabel?: string;
+  coverMetaEntries: CoverMetaEntry[];
+  coverDateLine?: string;
   coverLogoDataUrl?: string;
   coverLogoWidth?: number;
   coverLogoHeight?: number;
   usesInstitutionalCover?: boolean;
   abstractHeading?: string;
   abstractText?: string;
+  blockOrder: string[];
   paragraphs: RenderedParagraph[];
   figures: EssayFigure[];
   tables: EssayTable[];
@@ -217,14 +223,16 @@ export function buildEssaiRenderModel(
     }
   }
 
-  const rawBlocks: Array<{ prefix: string; heading?: string; content: string }> = [
+  const rawBlocks: Array<{ prefix: string; blockId: string; heading?: string; content: string }> = [
     {
       prefix: 'intro',
+      blockId: 'intro',
       heading: exportProfile.useSectionHeadings ? exportProfile.introHeading : undefined,
       content: project.intro.content,
     },
     ...project.facets.map((f, idx) => ({
       prefix: f.id,
+      blockId: f.id,
       heading: exportProfile.useSectionHeadings
         ? f.title.trim() || `Apartado ${idx + 1}`
         : undefined,
@@ -232,6 +240,7 @@ export function buildEssaiRenderModel(
     })),
     {
       prefix: 'conc',
+      blockId: 'conclusion',
       heading: exportProfile.useSectionHeadings ? exportProfile.conclusionHeading : undefined,
       content: project.conclusion.content,
     },
@@ -247,6 +256,7 @@ export function buildEssaiRenderModel(
     if (parts.length > 0 && block.heading) {
       paragraphs.push({
         key: `${block.prefix}-heading`,
+        blockId: block.blockId,
         text: block.heading,
         isBlockQuote: false,
         isHeading: true,
@@ -259,6 +269,7 @@ export function buildEssaiRenderModel(
       const blockQuote = startsQuoted && isBlockQuote(para);
       paragraphs.push({
         key: `${block.prefix}-${idx}`,
+        blockId: block.blockId,
         text: blockQuote ? para.replace(/^[«"“]|[»"”]$/g, '') : para,
         isBlockQuote: blockQuote,
       });
@@ -274,12 +285,17 @@ export function buildEssaiRenderModel(
     documentLabel: docSpec.cardTitle,
     fullTitle,
     coverLines,
+    coverHeaderLines: resolvedCover.headerLines,
+    coverDocumentLabel: resolvedCover.documentTypeLabel,
+    coverMetaEntries: resolvedCover.metaEntries,
+    coverDateLine: resolvedCover.dateLine,
     coverLogoDataUrl: resolvedCover.logoDataUrl,
     coverLogoWidth: resolvedCover.logoWidth,
     coverLogoHeight: resolvedCover.logoHeight,
     usesInstitutionalCover: resolvedCover.enabled,
     abstractHeading: abstractText ? exportProfile.abstractHeading : undefined,
     abstractText,
+    blockOrder: rawBlocks.map((b) => b.blockId),
     paragraphs,
     figures: project.figures ?? [],
     tables: project.tables ?? [],
