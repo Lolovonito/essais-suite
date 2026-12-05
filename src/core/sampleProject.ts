@@ -6,6 +6,7 @@ import {
 } from '../config/documentTypes.ts';
 import { normalizeWorkflowMode } from '../config/workflowMode.ts';
 import { CURIOSITY_REALMS, TOTAL_CURIOSITY_TOPICS } from './ideaBank.ts';
+import { normalizeVersionHistory } from './versionHistory.ts';
 import type {
   AdvisorGuidelines,
   DocumentKind,
@@ -576,6 +577,10 @@ export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
       useInstitutionalCover: raw.meta?.useInstitutionalCover !== false,
     },
     workflowMode: normalizeWorkflowMode(raw.workflowMode),
+    composeMode:
+      raw.composeMode === 'free' || typeof raw.manualDraft === 'string' ? 'free' : 'guided',
+    manualDraft: typeof raw.manualDraft === 'string' ? raw.manualDraft : undefined,
+    versionHistory: normalizeVersionHistory(raw.versionHistory),
     etapa1: { ...base.etapa1, ...(raw.etapa1 ?? {}) },
     etapa3: { ...base.etapa3, ...(raw.etapa3 ?? {}) },
     intro: { ...base.intro, ...(raw.intro ?? {}) },

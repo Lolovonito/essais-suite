@@ -25,12 +25,15 @@ import {
 import {
   analyzeActiveBlockStyle,
   applyEditorFormatAction,
+  applyManualDraftToProject,
   computeDocumentStats,
+  enterManualDraftMode,
+  exitManualDraftMode,
   findTextMatches,
+  hasActiveManualDraft,
   joinGuidedBlocksToFreeText,
   replaceAllInText,
   replaceMatchInText,
-  syncFreeTextToBlocks,
   type ComposeBlockSlice,
   type EditorFormatAction,
 } from '../../core/editorTools.ts';
@@ -82,6 +85,18 @@ interface ProseSnapshot {
   intro: string;
   facets: Array<{ id: string; content: string }>;
   conclusion: string;
+  composeMode: ComposeWritingMode;
+  manualDraft?: string;
+}
+
+function formatSavedTimeHHMM(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 }
 
 function loadComposePrefs(): ComposeViewPrefs {
@@ -107,17 +122,23 @@ function loadComposePrefs(): ComposeViewPrefs {
 }
 
 function captureSnapshot(project: EssayProject): ProseSnapshot {
+  const isManual = hasActiveManualDraft(project);
   return {
     intro: project.intro.content,
     facets: project.facets.map((f) => ({ id: f.id, content: f.content })),
     conclusion: project.conclusion.content,
+    composeMode: isManual ? 'free' : 'guided',
+    manualDraft: isManual ? project.manualDraft : undefined,
   };
 }
 
 function applySnapshot(prev: EssayProject, snap: ProseSnapshot): EssayProject {
   const facetContentMap = new Map(snap.facets.map((f) => [f.id, f.content]));
+  const hasManual = typeof snap.manualDraft === 'string';
   return {
     ...prev,
+    composeMode: hasManual ? 'free' : snap.composeMode,
+    manualDraft: hasManual ? snap.manualDraft : undefined,
     intro: { ...prev.intro, content: snap.intro },
     facets: prev.facets.map((f) =>
       facetContentMap.has(f.id) ? { ...f, content: facetContentMap.get(f.id)! } : f
@@ -138,6 +159,8 @@ interface ComposeStageProps {
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
+  onManualSave?: (label?: string) => Promise<string | null>;
+  onRestoreVersion?: (versionId: string) => void;
   onSaveSource: (src: AcademicSource) => void;
   onRemoveSource: (id: string) => void;
   onOpenReader: (src: AcademicSource) => void;
@@ -168,6 +191,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   onFocusBlock,
   onGoToStage,
   onChangeProject,
+  onManualSave,
+  onRestoreVersion,
   onSaveSource,
   onRemoveSource,
   onOpenReader,
@@ -186,11 +211,11 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   footer,
 }) => {
   const [prefs, setPrefs] = useState<ComposeViewPrefs>(loadComposePrefs);
-  const [composeMode, setComposeMode] = useState<ComposeWritingMode>('guided');
-  const [freeDraft, setFreeDraft] = useState<string>(() =>
-    joinGuidedBlocksToFreeText(project.intro.content, project.facets, project.conclusion.content)
-  );
-  const lastFreeSyncRef = useRef<string | null>(null);
+  const [savingManual, setSavingManual] = useState(false);
+  const [lastSavedTimeLabel, setLastSavedTimeLabel] = useState<string | null>(() => {
+    const latest = project.versionHistory?.[0]?.savedAt;
+    return latest ? formatSavedTimeHHMM(latest) : null;
+  });
   const [showCoverPreview, setShowCoverPreview] = useState(false);
   const [showLeftPane, setShowLeftPane] = useState(true);
   const [showRightPane, setShowRightPane] = useState(true);
@@ -275,9 +300,25 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   const docProfile = getDocumentProfile(project.meta.documentType);
   const docRoles = resolveDocumentRoles(project.meta.documentType, project.advisorGuidelines);
 
+  const composeMode: ComposeWritingMode = hasActiveManualDraft(project)
+    ? 'free'
+    : project.composeMode === 'free'
+      ? 'free'
+      : 'guided';
+
   useEffect(() => {
-    if (focusedBlockId) setActiveBlockKey(focusedBlockId);
-  }, [focusedBlockId]);
+    if (focusedBlockId === 'manual' && composeMode === 'free') {
+      setActiveBlockKey('free');
+      window.requestAnimationFrame(() => textareaRefs.current.free?.focus());
+    } else if (focusedBlockId) {
+      setActiveBlockKey(focusedBlockId);
+    }
+  }, [focusedBlockId, composeMode]);
+
+  useEffect(() => {
+    const latest = project.versionHistory?.[0]?.savedAt;
+    setLastSavedTimeLabel(latest ? formatSavedTimeHHMM(latest) : null);
+  }, [project.id, project.versionHistory]);
 
   const resolvedActiveKey = useMemo(() => {
     if (composeMode === 'free') return 'free';
@@ -297,12 +338,10 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     [project.intro.content, project.facets, project.conclusion.content]
   );
 
-  useEffect(() => {
-    if (composeMode !== 'free') return;
-    if (lastFreeSyncRef.current === guidedJoinedText) return;
-    lastFreeSyncRef.current = guidedJoinedText;
-    setFreeDraft(guidedJoinedText);
-  }, [composeMode, guidedJoinedText]);
+  // Única fuente de verdad: cuando el editor manual está activo, lee directo de `project.manualDraft`
+  const freeDraft = hasActiveManualDraft(project)
+    ? (project.manualDraft ?? '')
+    : guidedJoinedText;
 
   const blockSlices: ComposeBlockSlice[] = useMemo(() => {
     if (composeMode === 'free') {
@@ -454,52 +493,39 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 
   const syncFreeDraftToProject = useCallback(
     (nextFreeText: string, citedSourceId?: string) => {
-      setFreeDraft(nextFreeText);
-      const synced = syncFreeTextToBlocks(nextFreeText, project.facets);
-      lastFreeSyncRef.current = joinGuidedBlocksToFreeText(
-        synced.introContent,
-        synced.facets,
-        synced.conclusionContent
+      onChangeProject((prev) =>
+        applyManualDraftToProject(prev, nextFreeText, { citedSourceId })
       );
-      onChangeProject((prev) => {
-        const nextSynced = syncFreeTextToBlocks(nextFreeText, prev.facets);
-        return {
-          ...prev,
-          intro: {
-            ...prev.intro,
-            content: nextSynced.introContent,
-            citedSourceIds: citedSourceId
-              ? Array.from(new Set([...prev.intro.citedSourceIds, citedSourceId]))
-              : prev.intro.citedSourceIds,
-          },
-          facets: nextSynced.facets,
-          conclusion: {
-            ...prev.conclusion,
-            content: nextSynced.conclusionContent,
-          },
-        };
-      });
     },
-    [onChangeProject, project.facets]
+    [onChangeProject]
   );
 
   const handleChangeComposeMode = (mode: ComposeWritingMode) => {
     if (mode === composeMode) return;
     if (mode === 'free') {
-      const joined = joinGuidedBlocksToFreeText(
-        project.intro.content,
-        project.facets,
-        project.conclusion.content
-      );
-      lastFreeSyncRef.current = joined;
-      setFreeDraft(joined);
-      setComposeMode('free');
+      onChangeProject((prev) => enterManualDraftMode(prev));
       window.requestAnimationFrame(() => textareaRefs.current.free?.focus());
     } else {
-      setComposeMode('guided');
-      setActiveBlockKey(focusedBlockId || 'intro');
+      onChangeProject((prev) => exitManualDraftMode(prev));
+      setActiveBlockKey(
+        focusedBlockId && focusedBlockId !== 'manual' ? focusedBlockId : 'intro'
+      );
     }
   };
+
+  const handleManualSaveClick = useCallback(async () => {
+    if (isReadOnly || !onManualSave || savingManual) return;
+    setSavingManual(true);
+    try {
+      const savedAtIso = await onManualSave('Guardado manual');
+      if (savedAtIso) {
+        const hhmm = formatSavedTimeHHMM(savedAtIso);
+        if (hhmm) setLastSavedTimeLabel(hhmm);
+      }
+    } finally {
+      setSavingManual(false);
+    }
+  }, [isReadOnly, onManualSave, savingManual]);
 
   const handleFillCoverFromProfile = () => {
     if (isReadOnly) return;
@@ -1070,6 +1096,11 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
         onChangeComposeMode={handleChangeComposeMode}
         showCoverPreview={showCoverPreview}
         onFillCoverFromProfile={handleFillCoverFromProfile}
+        onManualSave={onManualSave ? handleManualSaveClick : undefined}
+        savingManual={savingManual}
+        lastSavedTimeLabel={lastSavedTimeLabel}
+        versionHistory={project.versionHistory ?? []}
+        onRestoreVersion={onRestoreVersion}
         isReadOnly={isReadOnly}
       />
 
@@ -1429,7 +1460,12 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                 }}
                 onChange={(e) =>
                   handleProseChange('intro', e.target.value, e.target.selectionStart, (nextVal) =>
-                    onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: nextVal } }))
+                    onChangeProject((p) => ({
+                      ...p,
+                      composeMode: 'guided',
+                      manualDraft: undefined,
+                      intro: { ...p.intro, content: nextVal },
+                    }))
                   )
                 }
               />
@@ -1566,6 +1602,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                         (nextVal) =>
                           onChangeProject((p) => ({
                             ...p,
+                            composeMode: 'guided',
+                            manualDraft: undefined,
                             facets: p.facets.map((f) =>
                               f.id === facet.id ? { ...f, content: nextVal } : f
                             ),
@@ -1705,6 +1743,8 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                     (nextVal) =>
                       onChangeProject((p) => ({
                         ...p,
+                        composeMode: 'guided',
+                        manualDraft: undefined,
                         conclusion: { ...p.conclusion, content: nextVal },
                       }))
                   )

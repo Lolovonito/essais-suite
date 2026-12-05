@@ -1,6 +1,7 @@
 import { countWords } from './apa.ts';
 import { detectAiCliches } from '../services/auditor/clicheDetector.ts';
 import type { ClicheMatch } from '../services/auditor/types.ts';
+import type { EssayProject } from './types.ts';
 
 export type EditorFormatAction =
   | 'bold'
@@ -436,5 +437,102 @@ export function syncFreeTextToBlocks<T extends { content: string }>(
     introContent,
     facets: nextFacets,
     conclusionContent,
+  };
+}
+
+/**
+ * Determina si el proyecto tiene un borrador activo del editor manual (Escritura libre).
+ * Cuando es verdadero, `project.manualDraft` es la fuente de verdad primaria del manuscrito.
+ */
+export function hasActiveManualDraft(
+  project: Pick<EssayProject, 'composeMode' | 'manualDraft'>
+): boolean {
+  return typeof project.manualDraft === 'string';
+}
+
+/**
+ * Devuelve el texto plano efectivo del manuscrito usando la única fuente de verdad:
+ * `manualDraft` cuando el editor manual está activo, o los bloques guiados concatenados.
+ */
+export function getEffectiveManuscriptText(
+  project: Pick<EssayProject, 'composeMode' | 'manualDraft' | 'intro' | 'facets' | 'conclusion'>
+): string {
+  if (hasActiveManualDraft(project)) {
+    return project.manualDraft ?? '';
+  }
+  return joinGuidedBlocksToFreeText(
+    project.intro.content,
+    project.facets,
+    project.conclusion.content
+  );
+}
+
+/**
+ * Sincroniza de forma atómica el texto editado en el editor manual con `EssayProject`:
+ * persiste `manualDraft` exacto + `composeMode: 'free'` y mantiene alineados los bloques
+ * guiados (`intro`, `facets`, `conclusion`) preservando metadatos de cada faceta.
+ */
+export function applyManualDraftToProject(
+  prev: EssayProject,
+  nextManualText: string,
+  options?: { citedSourceId?: string }
+): EssayProject {
+  const synced = syncFreeTextToBlocks(nextManualText, prev.facets);
+  const citedSourceId = options?.citedSourceId;
+  return {
+    ...prev,
+    composeMode: 'free',
+    manualDraft: nextManualText,
+    intro: {
+      ...prev.intro,
+      content: synced.introContent,
+      citedSourceIds: citedSourceId
+        ? Array.from(new Set([...prev.intro.citedSourceIds, citedSourceId]))
+        : prev.intro.citedSourceIds,
+    },
+    facets: synced.facets,
+    conclusion: {
+      ...prev.conclusion,
+      content: synced.conclusionContent,
+    },
+  };
+}
+
+/** Activa el modo de editor manual inicializando `manualDraft` desde los bloques actuales si no existía. */
+export function enterManualDraftMode(prev: EssayProject): EssayProject {
+  const initialDraft =
+    typeof prev.manualDraft === 'string'
+      ? prev.manualDraft
+      : joinGuidedBlocksToFreeText(prev.intro.content, prev.facets, prev.conclusion.content);
+  return {
+    ...prev,
+    composeMode: 'free',
+    manualDraft: initialDraft,
+  };
+}
+
+/** Regresa al modo guiado haciendo flush previo de `manualDraft` hacia los bloques estructurados. */
+export function exitManualDraftMode(prev: EssayProject): EssayProject {
+  if (typeof prev.manualDraft !== 'string') {
+    return {
+      ...prev,
+      composeMode: 'guided',
+      manualDraft: undefined,
+    };
+  }
+  const synced = syncFreeTextToBlocks(prev.manualDraft, prev.facets);
+  return {
+    ...prev,
+    composeMode: 'guided',
+    manualDraft: undefined,
+    intro: {
+      ...prev.intro,
+      content: synced.introContent,
+    },
+    facets: synced.facets,
+    conclusion: {
+      ...prev.conclusion,
+      content: synced.conclusionContent,
+    },
   };
 }

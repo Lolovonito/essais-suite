@@ -5,6 +5,7 @@ import {
   isBlockQuote,
   type FormattedReferenceParts,
 } from './apa.ts';
+import { hasActiveManualDraft } from './editorTools.ts';
 import { resolveDocumentCover } from './institutionalCover.ts';
 import { normalizeProject } from './sampleProject.ts';
 import type {
@@ -217,52 +218,96 @@ export function buildEssaiRenderModel(
     }
   }
 
-  const rawBlocks: Array<{ prefix: string; heading?: string; content: string }> = [
-    {
-      prefix: 'intro',
-      heading: exportProfile.useSectionHeadings ? exportProfile.introHeading : undefined,
-      content: project.intro.content,
-    },
-    ...project.facets.map((f, idx) => ({
-      prefix: f.id,
-      heading: exportProfile.useSectionHeadings
-        ? f.title.trim() || `Apartado ${idx + 1}`
-        : undefined,
-      content: f.content,
-    })),
-    {
-      prefix: 'conc',
-      heading: exportProfile.useSectionHeadings ? exportProfile.conclusionHeading : undefined,
-      content: project.conclusion.content,
-    },
-  ];
-
   const paragraphs: RenderedParagraph[] = [];
-  for (const block of rawBlocks) {
-    const parts = block.content
+
+  if (hasActiveManualDraft(project)) {
+    const manualLines = (project.manualDraft ?? '')
+      .replace(/\r\n/g, '\n')
       .split(/\n+/)
       .map((p) => p.trim())
       .filter(Boolean);
 
-    if (parts.length > 0 && block.heading) {
-      paragraphs.push({
-        key: `${block.prefix}-heading`,
-        text: block.heading,
-        isBlockQuote: false,
-        isHeading: true,
-        headingLevel: 1,
-      });
-    }
-
-    parts.forEach((para, idx) => {
+    manualLines.forEach((rawLine, idx) => {
+      const h3Match = rawLine.match(/^###\s+(.+)$/);
+      if (h3Match) {
+        paragraphs.push({
+          key: `manual-h3-${idx}`,
+          text: h3Match[1].trim(),
+          isBlockQuote: false,
+          isHeading: true,
+          headingLevel: 2,
+        });
+        return;
+      }
+      const h2Match = rawLine.match(/^#{1,2}\s+(.+)$/);
+      if (h2Match) {
+        paragraphs.push({
+          key: `manual-h2-${idx}`,
+          text: h2Match[1].trim(),
+          isBlockQuote: false,
+          isHeading: true,
+          headingLevel: 1,
+        });
+        return;
+      }
+      const isMarkdownQuote = /^>\s+/.test(rawLine);
+      const para = isMarkdownQuote ? rawLine.replace(/^>\s+/, '').trim() : rawLine;
+      if (!para) return;
       const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
-      const blockQuote = startsQuoted && isBlockQuote(para);
+      const blockQuote = isMarkdownQuote || (startsQuoted && isBlockQuote(para));
       paragraphs.push({
-        key: `${block.prefix}-${idx}`,
-        text: blockQuote ? para.replace(/^[«"“]|[»"”]$/g, '') : para,
+        key: `manual-${idx}`,
+        text: !isMarkdownQuote && blockQuote ? para.replace(/^[«"“]|[»"”]$/g, '') : para,
         isBlockQuote: blockQuote,
       });
     });
+  } else {
+    const rawBlocks: Array<{ prefix: string; heading?: string; content: string }> = [
+      {
+        prefix: 'intro',
+        heading: exportProfile.useSectionHeadings ? exportProfile.introHeading : undefined,
+        content: project.intro.content,
+      },
+      ...project.facets.map((f, idx) => ({
+        prefix: f.id,
+        heading: exportProfile.useSectionHeadings
+          ? f.title.trim() || `Apartado ${idx + 1}`
+          : undefined,
+        content: f.content,
+      })),
+      {
+        prefix: 'conc',
+        heading: exportProfile.useSectionHeadings ? exportProfile.conclusionHeading : undefined,
+        content: project.conclusion.content,
+      },
+    ];
+
+    for (const block of rawBlocks) {
+      const parts = block.content
+        .split(/\n+/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      if (parts.length > 0 && block.heading) {
+        paragraphs.push({
+          key: `${block.prefix}-heading`,
+          text: block.heading,
+          isBlockQuote: false,
+          isHeading: true,
+          headingLevel: 1,
+        });
+      }
+
+      parts.forEach((para, idx) => {
+        const startsQuoted = para.startsWith('«') || para.startsWith('"') || para.startsWith('“');
+        const blockQuote = startsQuoted && isBlockQuote(para);
+        paragraphs.push({
+          key: `${block.prefix}-${idx}`,
+          text: blockQuote ? para.replace(/^[«"“]|[»"”]$/g, '') : para,
+          isBlockQuote: blockQuote,
+        });
+      });
+    }
   }
 
   const bibliography = project.meta.useApaBibliography ? getSortedBibliography(project) : [];

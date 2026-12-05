@@ -5,6 +5,40 @@ export const DEFAULT_AI_BASE_URL = 'https://openrouter.ai/api/v1';
 export const DEFAULT_AI_MODEL = 'nvidia/nemotron-3-nano-30b-a3b:free';
 export const DEFAULT_AI_TIMEOUT_MS = 20000;
 
+export interface AiProviderPreset {
+  id: 'openrouter' | 'openai' | 'local';
+  label: string;
+  baseUrl: string;
+  defaultModel: string;
+  requiresKey: boolean;
+}
+
+export const AI_PROVIDER_PRESETS: readonly AiProviderPreset[] = [
+  {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: DEFAULT_AI_MODEL,
+    requiresKey: true,
+  },
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    baseUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    requiresKey: true,
+  },
+  {
+    id: 'local',
+    label: 'Compatible / Local',
+    baseUrl: 'http://localhost:11434/v1',
+    defaultModel: 'llama3.2',
+    requiresKey: false,
+  },
+] as const;
+
+export type AiRouteMode = 'byok' | 'proxy' | 'local_fallback';
+
 export type AiErrorCode =
   | 'NO_API_KEY'
   | 'PRIVACY_CONSENT_REQUIRED'
@@ -32,6 +66,21 @@ export interface AiClientConfig {
   proxyUrl?: string;
 }
 
+export interface ResolvedAiRoute {
+  mode: AiRouteMode;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  proxyUrl?: string;
+  attachAuthHeader: boolean;
+}
+
+export interface AiResolveOptions {
+  configStorage?: AiConsentStorageLike | null;
+  envProxyUrl?: string;
+  envModel?: string;
+}
+
 export interface AiPrivacyConsentInfo {
   providerName: string;
   baseUrl: string;
@@ -52,7 +101,7 @@ export interface ChatMessage {
   content: string;
 }
 
-export interface ChatCompletionOptions {
+export interface ChatCompletionOptions extends AiResolveOptions {
   config?: Partial<AiClientConfig>;
   temperature?: number;
   maxTokens?: number;
@@ -96,8 +145,8 @@ function getSafeLocalStorage(): AiConsentStorageLike | null {
   return null;
 }
 
-function readLocalAiOverrides(): Partial<AiClientConfig> {
-  const store = getSafeLocalStorage();
+function readLocalAiOverrides(storage?: AiConsentStorageLike | null): Partial<AiClientConfig> {
+  const store = storage === undefined ? getSafeLocalStorage() : storage;
   if (!store) return {};
   try {
     const raw = store.getItem(AI_CONFIG_STORAGE_KEY);
@@ -106,6 +155,17 @@ function readLocalAiOverrides(): Partial<AiClientConfig> {
   } catch {
     return {};
   }
+}
+
+export function getLocalByokConfig(
+  storage?: AiConsentStorageLike | null
+): { baseUrl: string; apiKey: string; model: string } {
+  const local = readLocalAiOverrides(storage);
+  return {
+    baseUrl: local.baseUrl?.trim() || '',
+    apiKey: local.apiKey?.trim() || '',
+    model: local.model?.trim() || '',
+  };
 }
 
 export function hasAiPrivacyConsent(storage?: Pick<AiConsentStorageLike, 'getItem'> | null): boolean {
@@ -165,41 +225,150 @@ export function registerAiPrivacyConsentRequester(
   };
 }
 
-function inferProviderDisplayName(baseUrl: string): string {
-  if (baseUrl.toLowerCase().includes('openrouter.ai')) return 'OpenRouter';
+export function isLocalEndpoint(baseUrl: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(baseUrl);
+}
+
+function inferProviderDisplayName(route: ResolvedAiRoute): string {
+  if (route.mode === 'proxy') {
+    return 'Servidor seguro de Essais';
+  }
+  if (route.baseUrl.toLowerCase().includes('openrouter.ai')) return 'OpenRouter';
+  if (route.baseUrl.toLowerCase().includes('api.openai.com')) return 'OpenAI';
   try {
-    const parsed = new URL(baseUrl);
+    const parsed = new URL(route.baseUrl);
     return parsed.hostname || 'proveedor externo de IA';
   } catch {
     return 'proveedor externo de IA';
   }
 }
 
-export function getAiClientConfig(explicit?: Partial<AiClientConfig>): AiClientConfig {
-  const local = readLocalAiOverrides();
-  const proxyUrl = explicit?.proxyUrl?.trim() || readEnvValue('VITE_AI_PROXY_URL') || undefined;
-  const baseUrl =
-    explicit?.baseUrl?.trim() ||
-    local.baseUrl?.trim() ||
-    proxyUrl ||
-    readEnvValue('VITE_AI_BASE_URL') ||
-    DEFAULT_AI_BASE_URL;
-  const apiKey =
-    explicit?.apiKey?.trim() ||
-    local.apiKey?.trim() ||
-    readEnvValue('VITE_AI_API_KEY') ||
-    '';
-  const model =
-    explicit?.model?.trim() ||
-    local.model?.trim() ||
-    readEnvValue('VITE_AI_MODEL') ||
-    DEFAULT_AI_MODEL;
+/**
+ * Orden estricto de resolución del enrutador de IA:
+ * 1. Proveedor personalizado del usuario (BYOK en localStorage o config explícita)
+ * 2. Proxy seguro por defecto (VITE_AI_PROXY_URL, sin exigir ni adjuntar Authorization en el navegador)
+ * 3. Respaldo local determinista (sin red ni fallos)
+ */
+export function resolveAiRoute(
+  explicit?: Partial<AiClientConfig>,
+  opts?: AiResolveOptions
+): ResolvedAiRoute {
+  const local = readLocalAiOverrides(opts?.configStorage);
+  const envProxy =
+    opts?.envProxyUrl !== undefined ? opts.envProxyUrl.trim() : readEnvValue('VITE_AI_PROXY_URL');
+  const proxyUrl = explicit?.proxyUrl?.trim() || envProxy || undefined;
+  const envModel =
+    opts?.envModel !== undefined ? opts.envModel.trim() : readEnvValue('VITE_AI_MODEL');
 
-  return { baseUrl, apiKey, model, proxyUrl };
+  const explicitApiKeyDefined = explicit !== undefined && explicit.apiKey !== undefined;
+  const explicitApiKey = explicit?.apiKey?.trim() || '';
+  const explicitBaseUrl = explicit?.baseUrl?.trim() || '';
+  const localApiKey = local.apiKey?.trim() || '';
+  const localBaseUrl = local.baseUrl?.trim() || '';
+
+  const model =
+    explicit?.model?.trim() || local.model?.trim() || envModel || DEFAULT_AI_MODEL;
+
+  // 1. BYOK (proveedor personalizado del usuario o config explícita con clave / endpoint local)
+  if (explicitApiKeyDefined) {
+    if (explicitApiKey) {
+      return {
+        mode: 'byok',
+        baseUrl: explicitBaseUrl || localBaseUrl || DEFAULT_AI_BASE_URL,
+        apiKey: explicitApiKey,
+        model,
+        proxyUrl,
+        attachAuthHeader: true,
+      };
+    }
+    if (explicitBaseUrl && isLocalEndpoint(explicitBaseUrl)) {
+      return {
+        mode: 'byok',
+        baseUrl: explicitBaseUrl,
+        apiKey: '',
+        model,
+        proxyUrl,
+        attachAuthHeader: false,
+      };
+    }
+  } else {
+    if (explicitBaseUrl && isLocalEndpoint(explicitBaseUrl)) {
+      return {
+        mode: 'byok',
+        baseUrl: explicitBaseUrl,
+        apiKey: '',
+        model,
+        proxyUrl,
+        attachAuthHeader: false,
+      };
+    }
+    if (localApiKey) {
+      return {
+        mode: 'byok',
+        baseUrl: explicitBaseUrl || localBaseUrl || DEFAULT_AI_BASE_URL,
+        apiKey: localApiKey,
+        model,
+        proxyUrl,
+        attachAuthHeader: true,
+      };
+    }
+    if (localBaseUrl && isLocalEndpoint(localBaseUrl)) {
+      return {
+        mode: 'byok',
+        baseUrl: localBaseUrl,
+        apiKey: '',
+        model,
+        proxyUrl,
+        attachAuthHeader: false,
+      };
+    }
+  }
+
+  // 2. Proxy seguro por defecto (VITE_AI_PROXY_URL) — sin header Authorization desde el navegador
+  if (proxyUrl) {
+    return {
+      mode: 'proxy',
+      baseUrl: proxyUrl,
+      apiKey: '',
+      model: explicit?.model?.trim() || envModel || DEFAULT_AI_MODEL,
+      proxyUrl,
+      attachAuthHeader: false,
+    };
+  }
+
+  // 3. Respaldo local determinista
+  return {
+    mode: 'local_fallback',
+    baseUrl: '',
+    apiKey: '',
+    model,
+    proxyUrl: undefined,
+    attachAuthHeader: false,
+  };
 }
 
-export function saveAiClientConfig(next: Partial<AiClientConfig>): void {
-  const store = getSafeLocalStorage();
+export function getAiClientConfig(
+  explicit?: Partial<AiClientConfig>,
+  opts?: AiResolveOptions
+): AiClientConfig {
+  const route = resolveAiRoute(explicit, opts);
+  return {
+    baseUrl: route.baseUrl || DEFAULT_AI_BASE_URL,
+    apiKey: route.apiKey,
+    model: route.model,
+    proxyUrl: route.proxyUrl,
+  };
+}
+
+/**
+ * Guarda la configuración BYOK exclusivamente en `localStorage` del navegador.
+ * Nunca se sincroniza a Firestore ni se exporta en archivos `.essai`.
+ */
+export function saveAiClientConfig(
+  next: Partial<AiClientConfig>,
+  storage?: AiConsentStorageLike | null
+): void {
+  const store = storage === undefined ? getSafeLocalStorage() : storage;
   if (!store) return;
   try {
     const clean: Partial<AiClientConfig> = {
@@ -217,25 +386,28 @@ export function saveAiClientConfig(next: Partial<AiClientConfig>): void {
   }
 }
 
-function isLocalEndpoint(baseUrl: string): boolean {
-  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(baseUrl);
+export function resetAiClientConfig(storage?: AiConsentStorageLike | null): void {
+  const store = storage === undefined ? getSafeLocalStorage() : storage;
+  if (!store) return;
+  try {
+    store.removeItem(AI_CONFIG_STORAGE_KEY);
+  } catch {
+    // Ignore storage write errors
+  }
 }
 
-function isConfiguredProxyEndpoint(cfg: AiClientConfig): boolean {
-  if (!cfg.proxyUrl) return false;
-  return cfg.baseUrl.replace(/\/+$/, '') === cfg.proxyUrl.replace(/\/+$/, '');
-}
-
-export function isAiConfigured(explicit?: Partial<AiClientConfig>): boolean {
-  const cfg = getAiClientConfig(explicit);
-  return Boolean(cfg.apiKey || isLocalEndpoint(cfg.baseUrl) || isConfiguredProxyEndpoint(cfg));
+export function isAiConfigured(
+  explicit?: Partial<AiClientConfig>,
+  opts?: AiResolveOptions
+): boolean {
+  return resolveAiRoute(explicit, opts).mode !== 'local_fallback';
 }
 
 async function ensureAiPrivacyConsent(
-  cfg: AiClientConfig,
+  route: ResolvedAiRoute,
   options: ChatCompletionOptions
 ): Promise<boolean> {
-  if (isLocalEndpoint(cfg.baseUrl)) return true;
+  if (isLocalEndpoint(route.baseUrl)) return true;
   if (hasAiPrivacyConsent(options.consentStorage)) return true;
 
   const customRequester = options.requestPrivacyConsent;
@@ -243,10 +415,10 @@ async function ensureAiPrivacyConsent(
   if (!requester) return false;
 
   const info: AiPrivacyConsentInfo = {
-    providerName: inferProviderDisplayName(cfg.baseUrl),
-    baseUrl: cfg.baseUrl,
-    model: cfg.model,
-    isFreeTierModel: /:free\b/i.test(cfg.model),
+    providerName: inferProviderDisplayName(route),
+    baseUrl: route.baseUrl,
+    model: route.model,
+    isFreeTierModel: /:free\b/i.test(route.model),
   };
 
   let approved = false;
@@ -273,18 +445,22 @@ export async function chatCompletion(
   messages: ChatMessage[],
   options: ChatCompletionOptions = {}
 ): Promise<ChatCompletionResult> {
-  const cfg = getAiClientConfig(options.config);
+  const route = resolveAiRoute(options.config, {
+    configStorage: options.configStorage,
+    envProxyUrl: options.envProxyUrl,
+    envModel: options.envModel,
+  });
   const fetchImpl = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
 
-  if (!cfg.apiKey && !isLocalEndpoint(cfg.baseUrl) && !isConfiguredProxyEndpoint(cfg)) {
+  if (route.mode === 'local_fallback' || !route.baseUrl) {
     throw new AiClientError(
       'NO_API_KEY',
-      'No hay una clave API ni proxy de IA configurado. Agrega tu propia clave (BYOK) en Perfil → Configuración de IA, define VITE_AI_PROXY_URL, o continúa con el modo local.'
+      'No hay proveedor personalizado (BYOK) ni proxy seguro configurado. Agrega tu proveedor en Ajustes o continúa en modo local determinista.'
     );
   }
 
-  const consentGranted = await ensureAiPrivacyConsent(cfg, options);
+  const consentGranted = await ensureAiPrivacyConsent(route, options);
   if (!consentGranted) {
     throw new AiClientError(
       'PRIVACY_CONSENT_REQUIRED',
@@ -292,17 +468,19 @@ export async function chatCompletion(
     );
   }
 
-  const cleanBase = cfg.baseUrl.replace(/\/+$/, '');
+  const cleanBase = route.baseUrl.replace(/\/+$/, '');
   const endpoint = /\/chat\/completions$/i.test(cleanBase)
     ? cleanBase
     : `${cleanBase}/chat/completions`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };
-  if (cfg.apiKey) {
-    headers.Authorization = `Bearer ${cfg.apiKey}`;
+  // Solo adjunta Authorization cuando se usa BYOK con clave del usuario;
+  // en modo proxy el secreto vive en el servidor/Worker y jamás sale del navegador.
+  if (route.attachAuthHeader && route.apiKey) {
+    headers.Authorization = `Bearer ${route.apiKey}`;
   }
-  if (cfg.baseUrl.includes('openrouter.ai')) {
+  if (route.mode === 'byok' && route.baseUrl.includes('openrouter.ai')) {
     headers['HTTP-Referer'] =
       typeof window !== 'undefined' ? window.location.origin : 'https://essais-estudio.web.app';
     headers['X-Title'] = 'Essais Estudio Academico';
@@ -314,7 +492,7 @@ export async function chatCompletion(
       method: 'POST',
       headers,
       body: JSON.stringify({
-        model: cfg.model,
+        model: route.model,
         messages,
         temperature: options.temperature ?? 0.35,
         max_tokens: options.maxTokens ?? 1100,
@@ -379,6 +557,6 @@ export async function chatCompletion(
 
   return {
     content,
-    model: data.model || cfg.model,
+    model: data.model || route.model,
   };
 }

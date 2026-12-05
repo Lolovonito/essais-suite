@@ -1,5 +1,6 @@
 import { getDocumentProfile } from '../../config/documentProfiles.ts';
 import { getDocumentTypeSpec } from '../../config/documentTypes.ts';
+import { hasActiveManualDraft } from '../../core/editorTools.ts';
 import { canUseProDefenseSimulator, type LicenseState } from '../../config/planConfig.ts';
 import type {
   AdvisorFeedbackItem,
@@ -146,6 +147,22 @@ export function buildDefenseInputFromProject(project: EssayProject): DefenseSimu
     { blockId: 'conclusion', title: spec.conclusionLabel },
   ];
 
+  const bodyParts = hasActiveManualDraft(project)
+    ? [(project.manualDraft ?? '').trim()]
+    : [
+        project.intro.content.trim()
+          ? `## ${spec.introLabel}\n${project.intro.content.trim()}`
+          : '',
+        ...project.facets.map((f, idx) =>
+          f.content.trim()
+            ? `## ${f.title.trim() || `Apartado ${idx + 1}`}\n${f.content.trim()}`
+            : ''
+        ),
+        project.conclusion.content.trim()
+          ? `## ${spec.conclusionLabel}\n${project.conclusion.content.trim()}`
+          : '',
+      ];
+
   const parts = [
     project.meta.title.trim() ? `# ${project.meta.title.trim()}` : '',
     project.etapa3.refinedProblem.trim()
@@ -154,17 +171,7 @@ export function buildDefenseInputFromProject(project: EssayProject): DefenseSimu
     project.etapa3.personalPosture.trim()
       ? `Tesis o postura declarada: ${project.etapa3.personalPosture.trim()}`
       : '',
-    project.intro.content.trim()
-      ? `## ${spec.introLabel}\n${project.intro.content.trim()}`
-      : '',
-    ...project.facets.map((f, idx) =>
-      f.content.trim()
-        ? `## ${f.title.trim() || `Apartado ${idx + 1}`}\n${f.content.trim()}`
-        : ''
-    ),
-    project.conclusion.content.trim()
-      ? `## ${spec.conclusionLabel}\n${project.conclusion.content.trim()}`
-      : '',
+    ...bodyParts,
   ]
     .filter(Boolean)
     .join('\n\n')

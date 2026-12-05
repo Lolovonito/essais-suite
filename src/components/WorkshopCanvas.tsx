@@ -61,6 +61,8 @@ interface WorkshopCanvasProps {
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
+  onManualSave?: (label?: string) => Promise<string | null>;
+  onRestoreVersion?: (versionId: string) => void;
   onSaveSource: (src: AcademicSource) => void;
   onImportSources: (
     sources: AcademicSource[],
@@ -98,6 +100,8 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   onFocusBlock,
   onGoToStage,
   onChangeProject,
+  onManualSave,
+  onRestoreVersion,
   onSaveSource,
   onImportSources,
   onRemoveSource,
@@ -431,6 +435,8 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             onFocusBlock={onFocusBlock}
             onGoToStage={onGoToStage}
             onChangeProject={onChangeProject}
+            onManualSave={onManualSave}
+            onRestoreVersion={onRestoreVersion}
             onSaveSource={onSaveSource}
             onRemoveSource={onRemoveSource}
             onOpenReader={onOpenReader}

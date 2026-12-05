@@ -31,7 +31,23 @@ export type SourceOrigin = 'indirecta' | 'directa';
 
 export type StageId = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type WorkflowMode = 'guided' | 'fast';
+export type ComposeWritingMode = 'guided' | 'free';
 export type MaturityLevel = 'pendiente' | 'en_curso' | 'solido';
+
+export interface EssayVersionSnapshot {
+  intro: string;
+  facets: Array<{ id: string; title: string; content: string }>;
+  conclusion: string;
+  manualDraft?: string;
+}
+
+export interface EssayVersionEntry {
+  id: string;
+  savedAt: string;
+  label: string;
+  wordCount: number;
+  snapshot: EssayVersionSnapshot;
+}
 
 export type AuroraTheme = 'cielo' | 'menta' | 'lavanda' | 'nocturno';
 export type HubSection =
@@ -261,6 +277,9 @@ export interface EssayProject {
     useInstitutionalCover?: boolean;
   };
   workflowMode?: WorkflowMode;
+  composeMode?: ComposeWritingMode;
+  manualDraft?: string;
+  versionHistory?: EssayVersionEntry[];
   etapa1: {
     generalTopic: string;
     initialProblem: string;

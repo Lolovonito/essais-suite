@@ -16,6 +16,7 @@ import {
 } from './config/workflowMode.ts';
 import { formatNarrativeCitation, formatParentheticalCitation } from './core/apa.ts';
 import { evaluateEssayDiagnostics } from './core/diagnostics.ts';
+import { applyManualDraftToProject, hasActiveManualDraft } from './core/editorTools.ts';
 import {
   AUTH_MAX_ESSAYS,
   GUEST_MAX_ESSAYS,
@@ -29,6 +30,7 @@ import {
 } from './core/exportApa.ts';
 import { optimizeProjectImagesForStorage } from './core/imageCompression.ts';
 import { cloneExampleProject, createBlankProject, DOCUMENT_TYPE_META } from './core/sampleProject.ts';
+import { appendVersionSnapshot, restoreProjectVersion } from './core/versionHistory.ts';
 import {
   deleteProjectFromStore,
   duplicateProject,
@@ -468,6 +470,30 @@ export const App: React.FC = () => {
     [activeProject]
   );
 
+  const persistProjectImmediately = useCallback(
+    async (projectToSave: EssayProject): Promise<void> => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      pendingSaveRef.current = null;
+
+      if (cloudSaveTimerRef.current !== null) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+        cloudSaveTimerRef.current = null;
+      }
+      pendingCloudSaveRef.current = null;
+
+      await saveProjectToStore(projectToSave);
+      setSavedIndicator(true);
+      const uid = authUserRef.current?.uid;
+      if (uid) {
+        void syncProjectToCloudNow(uid, projectToSave);
+      }
+    },
+    [syncProjectToCloudNow]
+  );
+
   // Global keyboard shortcuts: Ctrl/Cmd+K (0ms command palette) & Ctrl/Cmd+S (save)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -478,13 +504,11 @@ export const App: React.FC = () => {
       }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        flushPendingSave();
-        if (activeProject) {
-          saveProjectToStore(activeProject).then(() => {
-            setSavedIndicator(true);
+        const latest = pendingSaveRef.current ?? activeProject;
+        if (latest) {
+          void persistProjectImmediately(latest).then(() => {
             const uid = authUserRef.current?.uid;
             if (uid) {
-              void syncProjectToCloudNow(uid, activeProject);
               notify('Archivo .essai guardado y sincronizado en tu cuenta.');
             } else {
               notify('Archivo .essai guardado en tu biblioteca local.');
@@ -495,7 +519,40 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeProject, flushPendingSave, notify]);
+  }, [activeProject, notify, persistProjectImmediately]);
+
+  const handleManualSaveSnapshot = useCallback(
+    async (label = 'Guardado manual'): Promise<string | null> => {
+      const current =
+        (pendingSaveRef.current && pendingSaveRef.current.id === activeId
+          ? pendingSaveRef.current
+          : null) ?? activeProject;
+      if (!current) return null;
+      const res = appendVersionSnapshot(current, label);
+      setProjects((list) => list.map((p) => (p.id === res.project.id ? res.project : p)));
+      await persistProjectImmediately(res.project);
+      return res.entry.savedAt;
+    },
+    [activeId, activeProject, persistProjectImmediately]
+  );
+
+  const handleRestoreProjectVersion = useCallback(
+    (versionId: string) => {
+      const current =
+        (pendingSaveRef.current && pendingSaveRef.current.id === activeId
+          ? pendingSaveRef.current
+          : null) ?? activeProject;
+      if (!current) return;
+      const result = restoreProjectVersion(current, versionId);
+      if (!result) return;
+      setProjects((list) => list.map((p) => (p.id === result.project.id ? result.project : p)));
+      void persistProjectImmediately(result.project);
+      notify(
+        `Versión «${result.restored.label}» restaurada. Guardamos un respaldo automático de tu estado anterior.`
+      );
+    },
+    [activeId, activeProject, notify, persistProjectImmediately]
+  );
 
   const updateActiveProject = useCallback(
     (updater: (prev: EssayProject) => EssayProject) => {
@@ -996,6 +1053,18 @@ export const App: React.FC = () => {
     if (!card) return;
     const snippet = buildCardSnippet(card, activeProject.sources);
 
+    if (hasActiveManualDraft(activeProject)) {
+      updateActiveProject((prev) => {
+        const currentManual = prev.manualDraft ?? '';
+        const sep = currentManual.trim() ? '\n\n' : '';
+        return applyManualDraftToProject(prev, `${currentManual}${sep}${snippet}`, {
+          citedSourceId: card.sourceId,
+        });
+      });
+      notify('Ficha insertada en el editor manual.');
+      return;
+    }
+
     if (targetId === 'intro' || targetId === 'conclusion') {
       updateActiveProject((prev) => {
         if (targetId === 'intro') {
@@ -1075,6 +1144,19 @@ export const App: React.FC = () => {
     if (!activeProject) return;
     const citeText =
       style === 'narrativa' ? formatNarrativeCitation(src) : formatParentheticalCitation(src);
+
+    if (hasActiveManualDraft(activeProject)) {
+      updateActiveProject((prev) => {
+        const currentManual = prev.manualDraft ?? '';
+        const sep = currentManual && !currentManual.endsWith(' ') ? ' ' : '';
+        return applyManualDraftToProject(prev, `${currentManual}${sep}${citeText} `, {
+          citedSourceId: src.id,
+        });
+      });
+      notify(`Cita ${citeText} añadida al editor manual.`);
+      return;
+    }
+
     const targetId = focusedBlockId || activeProject.facets[0]?.id;
     const targetFacet = activeProject.facets.find((f) => f.id === targetId);
     if (!targetId || !targetFacet) return;
@@ -1096,12 +1178,14 @@ export const App: React.FC = () => {
   };
 
   const handleGoToStage = (stage: StageId, blockId?: string) => {
+    flushPendingSave();
     setActiveStage(stage);
     setMobileMenuOpen(false);
     if (blockId) {
       setFocusedBlockId(blockId);
       window.setTimeout(() => {
-        document.getElementById(`block-${blockId}`)?.scrollIntoView({
+        const domId = blockId === 'manual' ? 'block-free' : `block-${blockId}`;
+        document.getElementById(domId)?.scrollIntoView({
           behavior: 'smooth',
           block: 'center',
         });
@@ -1419,6 +1503,8 @@ export const App: React.FC = () => {
             onFocusBlock={setFocusedBlockId}
             onGoToStage={handleGoToStage}
             onChangeProject={updateActiveProject}
+            onManualSave={handleManualSaveSnapshot}
+            onRestoreVersion={handleRestoreProjectVersion}
             onSaveSource={handleSaveSource}
             onImportSources={handleImportSources}
             onRemoveSource={handleRemoveSource}
@@ -1509,6 +1595,7 @@ export const App: React.FC = () => {
           setBibImportSignal((n) => n + 1);
         }}
         onRunVoiceAudit={() => {
+          flushPendingSave();
           const target = activeProject ?? projects[0];
           if (!target) return;
           setActiveId(target.id);
@@ -1517,6 +1604,7 @@ export const App: React.FC = () => {
           setVoiceAuditSignal((n) => n + 1);
         }}
         onCheckOrphanCitations={() => {
+          flushPendingSave();
           const target = activeProject ?? projects[0];
           if (!target) return;
           setActiveId(target.id);

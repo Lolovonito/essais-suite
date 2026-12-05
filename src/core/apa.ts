@@ -144,11 +144,14 @@ export function collectUsedSourceIds(project: EssayProject): Set<string> {
   }
 
   // Also detect inline textual mentions "(Apellido, Año)" or "Apellido (Año)" for safety
-  const fullText = [
-    project.intro.content,
-    ...project.facets.map((f) => f.content),
-    project.conclusion.content,
-  ].join(' ');
+  const fullText =
+    typeof project.manualDraft === 'string'
+      ? project.manualDraft
+      : [
+          project.intro.content,
+          ...project.facets.map((f) => f.content),
+          project.conclusion.content,
+        ].join(' ');
 
   for (const src of project.sources) {
     if (!src.authors.length) continue;

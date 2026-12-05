@@ -9,6 +9,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { formatParentheticalCitation } from '../core/apa.ts';
+import { applyManualDraftToProject } from '../core/editorTools.ts';
 import type { EssayProject, StageId } from '../core/types.ts';
 import {
   evaluateOriginalityGuard,
@@ -35,20 +36,31 @@ function updateBlockText(
   transform: (text: string) => string,
   citedSourceId?: string
 ): EssayProject {
+  if (blockId === 'manual') {
+    return applyManualDraftToProject(project, transform(project.manualDraft ?? ''), {
+      citedSourceId,
+    });
+  }
   if (blockId === 'intro') {
     return {
       ...project,
+      composeMode: 'guided',
+      manualDraft: undefined,
       intro: { ...project.intro, content: transform(project.intro.content) },
     };
   }
   if (blockId === 'conclusion') {
     return {
       ...project,
+      composeMode: 'guided',
+      manualDraft: undefined,
       conclusion: { ...project.conclusion, content: transform(project.conclusion.content) },
     };
   }
   return {
     ...project,
+    composeMode: 'guided',
+    manualDraft: undefined,
     facets: project.facets.map((facet) => {
       if (facet.id !== blockId) return facet;
       const cited =

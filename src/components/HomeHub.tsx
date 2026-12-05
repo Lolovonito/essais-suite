@@ -70,11 +70,14 @@ import type {
 } from '../core/types.ts';
 import { analyzeAdvisorGuidelines } from '../services/ai/academicAi.ts';
 import {
-  getAiClientConfig,
+  AI_PROVIDER_PRESETS,
+  getLocalByokConfig,
   hasAiPrivacyConsent,
+  isLocalEndpoint,
+  resetAiClientConfig,
   resetAiPrivacyConsent,
+  resolveAiRoute,
   saveAiClientConfig,
-  type AiClientConfig,
 } from '../services/ai/aiClient.ts';
 import { DocumentTypeSelector } from './DocumentTypeSelector.tsx';
 import { DocumentUploadReviewView } from './DocumentUploadReviewView.tsx';
@@ -221,7 +224,9 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [modalSuggestedRec, setModalSuggestedRec] = useState<CuriosityRecommendation | null>(null);
   const [inspectExample, setInspectExample] = useState<EssayProject | null>(null);
   const [showAiConfig, setShowAiConfig] = useState(false);
-  const [aiConfig, setAiConfig] = useState<AiClientConfig>(() => getAiClientConfig());
+  const [aiByokForm, setAiByokForm] = useState(() => getLocalByokConfig());
+  const [aiRouteState, setAiRouteState] = useState(() => resolveAiRoute());
+  const [aiConsentVersion, setAiConsentVersion] = useState(0);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof localStorage === 'undefined') return false;
     return localStorage.getItem('essais.sidebarCollapsed.v1') === '1';
@@ -1843,15 +1848,19 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               </section>
             </div>
 
-            <section className="surface-sheet stack-md" aria-label="Asistente IA opcional">
+            <section className="surface-sheet stack-md" aria-label="Proveedor de IA opcional">
               <div className="row-between wrap-row">
                 <div className="stack-xs">
                   <div className="row-actions-compact">
                     <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" />
-                    <h2 className="section-heading">Asistente IA (BYOK y respaldo local)</h2>
+                    <h2 className="section-heading">Proveedor de IA (Opcional)</h2>
                   </div>
-                  <p className="muted-sm">
-                    Configura un endpoint compatible con <code>/chat/completions</code> (opcional). Sin clave API, todas las herramientas funcionan con respaldo heurístico 100% local.
+                  <p className="muted-sm" role="status" aria-live="polite">
+                    {aiRouteState.mode === 'byok'
+                      ? 'Estado: Usando proveedor personalizado'
+                      : aiRouteState.mode === 'proxy'
+                        ? 'Estado: Usando servidor seguro de Essais (sin clave requerida)'
+                        : 'Estado: Usando servidor seguro de Essais / respaldo local determinista (sin clave requerida)'}
                   </p>
                 </div>
                 <button
@@ -1866,7 +1875,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     </>
                   ) : (
                     <>
-                      <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" /> Configurar IA
+                      <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" /> Personalizar proveedor
                     </>
                   )}
                 </button>
@@ -1875,16 +1884,41 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               {showAiConfig && (
                 <div className="stack-md">
                   <div className="settings-divider">
-                    <span className="meta-label">Proveedor de IA agnóstico (OpenAI-compatible)</span>
+                    <div className="stack-xs">
+                      <span className="meta-label">Presets rápidos</span>
+                      <div className="chip-row">
+                        {AI_PROVIDER_PRESETS.map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            className={`action-outline sm ${
+                              aiByokForm.baseUrl.trim() === preset.baseUrl ? 'tone-accent' : ''
+                            }`}
+                            onClick={() =>
+                              setAiByokForm((c) => ({
+                                ...c,
+                                baseUrl: preset.baseUrl,
+                                model: preset.defaultModel,
+                              }))
+                            }
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="two-col-tight">
                       <label className="clean-field">
-                        <span className="field-label">URL base</span>
+                        <span className="field-label">URL del proveedor</span>
                         <input
                           className="app-input"
                           type="url"
                           placeholder="https://openrouter.ai/api/v1"
-                          value={aiConfig.baseUrl}
-                          onChange={(e) => setAiConfig((c) => ({ ...c, baseUrl: e.target.value }))}
+                          value={aiByokForm.baseUrl}
+                          onChange={(e) =>
+                            setAiByokForm((c) => ({ ...c, baseUrl: e.target.value }))
+                          }
                         />
                       </label>
                       <label className="clean-field">
@@ -1893,34 +1927,44 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           className="app-input"
                           type="text"
                           placeholder="nvidia/nemotron-3-nano-30b-a3b:free"
-                          value={aiConfig.model}
-                          onChange={(e) => setAiConfig((c) => ({ ...c, model: e.target.value }))}
+                          value={aiByokForm.model}
+                          onChange={(e) =>
+                            setAiByokForm((c) => ({ ...c, model: e.target.value }))
+                          }
                         />
                       </label>
                     </div>
+
                     <label className="clean-field">
-                      <span className="field-label">API Key (BYOK — se guarda solo en este navegador)</span>
+                      <span className="field-label">API Key</span>
                       <input
                         className="app-input"
                         type="password"
                         autoComplete="off"
-                        placeholder="sk-… (opcional: sin clave usa respaldo heurístico 100% local)"
-                        value={aiConfig.apiKey}
-                        onChange={(e) => setAiConfig((c) => ({ ...c, apiKey: e.target.value }))}
+                        placeholder="sk-… (opcional; requerida solo para proveedores externos propios)"
+                        value={aiByokForm.apiKey}
+                        onChange={(e) =>
+                          setAiByokForm((c) => ({ ...c, apiKey: e.target.value }))
+                        }
                       />
                     </label>
+
                     <p className="muted-xs">
-                      Essais no incluye claves de IA embebidas. Usa tu propia clave (BYOK) o un proxy
-                      propio (<code>VITE_AI_PROXY_URL</code>); sin configuración, todas las funciones
-                      operan en modo local.
+                      Tu clave personal se guarda únicamente de forma local en este navegador
+                      (<code>localStorage</code>); nunca se sincroniza a Firestore ni se exporta en
+                      archivos <code>.essai</code>. Sin proveedor personalizado, Essais utiliza el
+                      servidor proxy seguro por defecto o degrada limpiamente al modo local
+                      determinista.
                     </p>
+
                     <div className="row-between wrap-row">
-                      {hasAiPrivacyConsent() ? (
+                      {aiConsentVersion >= 0 && hasAiPrivacyConsent() ? (
                         <button
                           type="button"
                           className="action-outline sm"
                           onClick={() => {
                             resetAiPrivacyConsent();
+                            setAiConsentVersion((n) => n + 1);
                             onNotify(
                               'Consentimiento de privacidad IA revocado. Se volverá a pedir confirmación antes de cualquier envío externo.'
                             );
@@ -1933,16 +1977,41 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                           Se solicitará tu consentimiento antes del primer envío de texto a IA externa.
                         </span>
                       )}
-                      <button
-                        type="button"
-                        className="action-outline sm tone-accent"
-                        onClick={() => {
-                          saveAiClientConfig(aiConfig);
-                          onNotify('Configuración de asistente IA guardada localmente.');
-                        }}
-                      >
-                        Guardar configuración IA
-                      </button>
+
+                      <div className="row-actions-compact wrap-row">
+                        <button
+                          type="button"
+                          className="action-outline sm"
+                          onClick={() => {
+                            resetAiClientConfig();
+                            setAiByokForm({ baseUrl: '', apiKey: '', model: '' });
+                            setAiRouteState(resolveAiRoute());
+                            onNotify('Proveedor restablecido al servidor por defecto de Essais.');
+                          }}
+                        >
+                          Restablecer al servidor por defecto
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-primary sm"
+                          onClick={() => {
+                            const url = aiByokForm.baseUrl.trim();
+                            const key = aiByokForm.apiKey.trim();
+                            if (url && !key && !isLocalEndpoint(url)) {
+                              onNotify(
+                                'Ingresa tu API Key para usar un proveedor externo personalizado, o elige un endpoint local (localhost).',
+                                { tone: 'error' }
+                              );
+                              return;
+                            }
+                            saveAiClientConfig(aiByokForm);
+                            setAiRouteState(resolveAiRoute());
+                            onNotify('Configuración de proveedor IA guardada localmente en este navegador.');
+                          }}
+                        >
+                          Guardar configuración
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import { countWords } from '../../core/apa.ts';
+import { hasActiveManualDraft } from '../../core/editorTools.ts';
 import type { EssayProject } from '../../core/types.ts';
 import { analyzeBurstiness } from './burstinessAnalyzer.ts';
 import { detectAiCliches } from './clicheDetector.ts';
@@ -12,6 +13,15 @@ function estimateQuotedWords(text: string): number {
 }
 
 export function extractAuditBlocks(project: EssayProject): AuditBlock[] {
+  if (hasActiveManualDraft(project)) {
+    return [
+      {
+        blockId: 'manual',
+        blockLabel: 'Editor manual (Escritura libre)',
+        content: project.manualDraft ?? '',
+      },
+    ];
+  }
   const blocks: AuditBlock[] = [
     { blockId: 'intro', blockLabel: 'Inicio (Introducción)', content: project.intro.content },
     ...project.facets.map((f, idx) => ({

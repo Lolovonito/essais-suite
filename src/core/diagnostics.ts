@@ -1,5 +1,6 @@
 import { getDocumentProfile } from '../config/documentProfiles.ts';
 import { collectUsedSourceIds, countWords } from './apa.ts';
+import { hasActiveManualDraft } from './editorTools.ts';
 import type {
   DiagnosticItem,
   DiagnosticReport,
@@ -25,17 +26,22 @@ export function evaluateEssayDiagnostics(
 ): DiagnosticReport {
   const items: DiagnosticItem[] = [];
 
+  const isManualDraft = hasActiveManualDraft(project);
   const introWords = countWords(project.intro.content);
   const facetWordsList = project.facets.map((f) => countWords(f.content));
   const devWords = facetWordsList.reduce((a, b) => a + b, 0);
   const concWords = countWords(project.conclusion.content);
-  const totalWords = introWords + devWords + concWords;
+  const totalWords = isManualDraft
+    ? countWords(project.manualDraft ?? '')
+    : introWords + devWords + concWords;
 
-  const fullProse = [
-    project.intro.content,
-    ...project.facets.map((f) => f.content),
-    project.conclusion.content,
-  ].join('\n');
+  const fullProse = isManualDraft
+    ? (project.manualDraft ?? '')
+    : [
+        project.intro.content,
+        ...project.facets.map((f) => f.content),
+        project.conclusion.content,
+      ].join('\n');
 
   const quotedWords = Math.min(totalWords, estimateQuotedWords(fullProse));
   const ownVoicePercent =
@@ -87,8 +93,13 @@ export function evaluateEssayDiagnostics(
         : 'pendiente';
 
   const writtenFacets = project.facets.filter((f) => countWords(f.content) >= 20);
-  const s6: MaturityLevel =
-    introWords >= 25 && writtenFacets.length >= 2 && concWords >= 25
+  const s6: MaturityLevel = isManualDraft
+    ? totalWords >= 90
+      ? 'solido'
+      : totalWords > 0
+        ? 'en_curso'
+        : 'pendiente'
+    : introWords >= 25 && writtenFacets.length >= 2 && concWords >= 25
       ? 'solido'
       : totalWords > 0
         ? 'en_curso'

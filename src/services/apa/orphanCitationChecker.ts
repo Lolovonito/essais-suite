@@ -1,5 +1,6 @@
 import { getDocumentTypeSpec } from '../../config/documentTypes.ts';
 import { formatApaReference, formatShortSourceBadge } from '../../core/apa.ts';
+import { hasActiveManualDraft } from '../../core/editorTools.ts';
 import type { AcademicSource, AuthorName, EssayProject } from '../../core/types.ts';
 
 export type DetectedCitationStyle = 'parentetica' | 'narrativa';
@@ -652,6 +653,15 @@ export function doesCitationMatchSource(
 export function getDocumentSectionsForCitationCheck(
   project: EssayProject
 ): Array<{ blockId: string; sectionTitle: string; content: string }> {
+  if (hasActiveManualDraft(project)) {
+    return [
+      {
+        blockId: 'manual',
+        sectionTitle: 'Editor manual',
+        content: project.manualDraft ?? '',
+      },
+    ];
+  }
   const spec = getDocumentTypeSpec(project.meta.documentType);
   const sections: Array<{ blockId: string; sectionTitle: string; content: string }> = [
     {

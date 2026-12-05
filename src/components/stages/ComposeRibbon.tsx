@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   FileText,
+  History,
   IndentIncrease,
   Italic,
   Link2,
@@ -24,6 +25,8 @@ import {
   Quote,
   Redo2,
   RemoveFormatting,
+  RotateCcw,
+  Save,
   Search,
   Sparkles,
   Square,
@@ -34,15 +37,19 @@ import {
 } from 'lucide-react';
 import { formatNarrativeCitation, formatParentheticalCitation } from '../../core/apa.ts';
 import type { EditorFormatAction, WritingStyleReport } from '../../core/editorTools.ts';
-import type { AcademicSource } from '../../core/types.ts';
+import type {
+  AcademicSource,
+  ComposeWritingMode,
+  EssayVersionEntry,
+} from '../../core/types.ts';
 import { CONNECTOR_GROUPS } from '../../core/writingToolkit.ts';
 import { AnchoredPopover } from '../ui/AnchoredPopover.tsx';
 
+export type { ComposeWritingMode };
 export type ComposeFontKey = 'garamond' | 'times' | 'georgia' | 'sans';
 export type ComposeLineHeight = 1.45 | 1.7 | 2.0;
 export type ComposeAlign = 'left' | 'justify' | 'center';
 export type ComposePageMode = 'page' | 'pageless';
-export type ComposeWritingMode = 'guided' | 'free';
 
 export interface ComposeViewPrefs {
   font: ComposeFontKey;
@@ -94,7 +101,24 @@ interface ComposeRibbonProps {
   onChangeComposeMode: (mode: ComposeWritingMode) => void;
   showCoverPreview: boolean;
   onFillCoverFromProfile: () => void;
+  onManualSave?: () => void;
+  savingManual?: boolean;
+  lastSavedTimeLabel?: string | null;
+  versionHistory?: EssayVersionEntry[];
+  onRestoreVersion?: (versionId: string) => void;
   isReadOnly?: boolean;
+}
+
+function formatVersionTimestamp(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString('es-MX', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 }
 
 export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
@@ -127,9 +151,14 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
   onChangeComposeMode,
   showCoverPreview,
   onFillCoverFromProfile,
+  onManualSave,
+  savingManual = false,
+  lastSavedTimeLabel = null,
+  versionHistory = [],
+  onRestoreVersion,
   isReadOnly = false,
 }) => {
-  const [openMenu, setOpenMenu] = useState<'connectors' | 'cite' | 'style' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'connectors' | 'cite' | 'style' | 'versions' | null>(null);
   const [caseIndex, setCaseIndex] = useState(0);
 
   const cycleCase = () => {
@@ -147,8 +176,91 @@ export const ComposeRibbon: React.FC<ComposeRibbonProps> = ({
       role="toolbar"
       aria-label="Barra de herramientas de escritura y formato"
     >
-      {/* 1. Historial */}
-      <div className="ribbon-group" role="group" aria-label="Historial">
+      {/* 1. Guardado, Versiones e Historial */}
+      <div className="ribbon-group" role="group" aria-label="Guardado y versiones">
+        {onManualSave && (
+          <button
+            type="button"
+            className="ribbon-btn with-label tone-accent"
+            disabled={isReadOnly || savingManual}
+            onClick={onManualSave}
+            title="Guardar inmediatamente en IndexedDB y crear instantánea de versión (Ctrl+S)"
+            aria-label="Guardar versión ahora"
+          >
+            <Save size={14} strokeWidth={1.6} aria-hidden="true" />
+            <span>{savingManual ? 'Guardando…' : 'Guardar'}</span>
+          </button>
+        )}
+
+        {lastSavedTimeLabel && (
+          <span className="ribbon-saved-stamp mono-num" role="status" aria-live="polite">
+            Guardado · {lastSavedTimeLabel}
+          </span>
+        )}
+
+        <AnchoredPopover
+          open={openMenu === 'versions'}
+          onClose={() => setOpenMenu(null)}
+          ariaLabel="Historial de versiones guardadas"
+          trigger={
+            <button
+              type="button"
+              className={`ribbon-btn with-label ${openMenu === 'versions' ? 'active' : ''}`}
+              aria-expanded={openMenu === 'versions'}
+              onClick={() => setOpenMenu((m) => (m === 'versions' ? null : 'versions'))}
+              title="Ver y restaurar versiones anteriores del manuscrito"
+            >
+              <History size={14} strokeWidth={1.6} aria-hidden="true" />
+              <span>Versiones</span>
+              {versionHistory.length > 0 && (
+                <span className="ribbon-count-badge mono-num">{versionHistory.length}</span>
+              )}
+            </button>
+          }
+        >
+          <div className="version-history-popover">
+            <span className="popover-heading">
+              Versiones guardadas ({versionHistory.length}/15)
+            </span>
+            {versionHistory.length === 0 ? (
+              <p className="muted-xs">
+                Aún no hay instantáneas. Pulsa <strong>Guardar</strong> para crear un punto de
+                restauración seguro.
+              </p>
+            ) : (
+              <>
+                <p className="muted-xs">
+                  Al restaurar se guarda primero un respaldo automático de tu texto actual.
+                </p>
+                <div className="version-history-list">
+                  {versionHistory.map((ver) => (
+                    <div key={ver.id} className="version-history-item">
+                      <div className="version-history-meta">
+                        <strong className="version-history-label">{ver.label}</strong>
+                        <span className="muted-xs mono-num">
+                          {formatVersionTimestamp(ver.savedAt)} · {ver.wordCount} pal.
+                        </span>
+                      </div>
+                      {!isReadOnly && onRestoreVersion && (
+                        <button
+                          type="button"
+                          className="action-outline sm"
+                          onClick={() => {
+                            onRestoreVersion(ver.id);
+                            setOpenMenu(null);
+                          }}
+                        >
+                          <RotateCcw size={12} strokeWidth={1.6} aria-hidden="true" /> Restaurar
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        </AnchoredPopover>
+
         <button
           type="button"
           className="ribbon-btn"

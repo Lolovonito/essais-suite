@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { getDocumentProfile } from '../../config/documentProfiles.ts';
 import type { LicenseState } from '../../config/planConfig.ts';
+import { hasActiveManualDraft } from '../../core/editorTools.ts';
 import type {
   DiagnosticReport,
   DocumentVisibility,
@@ -93,6 +94,16 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   const manuscriptTextForReview = useMemo(() => {
+    if (hasActiveManualDraft(project)) {
+      const manual = (project.manualDraft ?? '').trim();
+      if (manual) {
+        return [project.meta.title ? `# ${project.meta.title}` : '', manual]
+          .filter(Boolean)
+          .join('\n\n')
+          .trim();
+      }
+      return project.importedDocument?.extractedText || '';
+    }
     const parts = [
       project.meta.title ? `# ${project.meta.title}` : '',
       project.intro.content ? `## Introducción\n${project.intro.content}` : '',
@@ -106,6 +117,8 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
       .trim();
     return parts || project.importedDocument?.extractedText || '';
   }, [
+    project.composeMode,
+    project.manualDraft,
     project.meta.title,
     project.intro.content,
     project.facets,
@@ -199,19 +212,30 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
     onNotify('Revisión estructural local aplicada.');
   };
 
-  const fullText = useMemo(
-    () =>
-      [
-        project.meta.title,
-        project.intro.content,
-        ...project.facets.map((f) => f.content),
-        project.conclusion.content,
-      ]
-        .filter(Boolean)
+  const fullText = useMemo(() => {
+    if (hasActiveManualDraft(project)) {
+      return [project.meta.title, project.manualDraft ?? '']
+        .filter((part) => part.trim().length > 0)
         .join('. ')
-        .trim(),
-    [project.meta.title, project.intro.content, project.facets, project.conclusion.content]
-  );
+        .trim();
+    }
+    return [
+      project.meta.title,
+      project.intro.content,
+      ...project.facets.map((f) => f.content),
+      project.conclusion.content,
+    ]
+      .filter(Boolean)
+      .join('. ')
+      .trim();
+  }, [
+    project.composeMode,
+    project.manualDraft,
+    project.meta.title,
+    project.intro.content,
+    project.facets,
+    project.conclusion.content,
+  ]);
 
   // Always cancel ongoing speech synthesis when leaving Stage VII
   useEffect(() => {
