@@ -8,6 +8,7 @@ import {
   Edit3,
   Feather,
   Globe,
+  GripVertical,
   Layers,
   Link2,
   Plus,
@@ -353,8 +354,10 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
         key={card.id}
         className={`item-entry ${allowInsert ? 'draggable' : ''}`}
         draggable={allowInsert}
+        title={allowInsert ? 'Arrastra esta ficha a la hoja o pulsa Insertar' : undefined}
         onDragStart={(e) => {
           e.dataTransfer.setData('application/x-essais-card', card.id);
+          e.dataTransfer.setData('text/x-essais-card', card.id);
           e.dataTransfer.effectAllowed = 'copy';
         }}
       >
@@ -366,6 +369,9 @@ export const ResearchPanel: React.FC<ResearchPanelProps> = ({
                 ? 'Cita textual'
                 : 'Fuente directa'}
           </span>
+          {allowInsert && (
+            <GripVertical size={13} strokeWidth={1.5} className="drag-grip-icon" aria-hidden="true" />
+          )}
           {src && (
             <span
               className="apa-badge"

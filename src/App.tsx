@@ -990,23 +990,65 @@ export const App: React.FC = () => {
       : `${card.content} ${formatParentheticalCitation(src, card.locator)}`;
   };
 
-  const attachCardToFacet = (facetId: string, cardId: string) => {
+  const attachCardToFacet = (targetId: string, cardId: string) => {
     if (!activeProject) return;
-    const facet = activeProject.facets.find((f) => f.id === facetId);
     const card = activeProject.cards.find((c) => c.id === cardId);
-    if (!facet || !card) return;
+    if (!card) return;
+    const snippet = buildCardSnippet(card, activeProject.sources);
+
+    if (targetId === 'intro' || targetId === 'conclusion') {
+      updateActiveProject((prev) => {
+        if (targetId === 'intro') {
+          const sep = prev.intro.content.trim() ? '\n\n' : '';
+          const nextCited =
+            card.sourceId && !prev.intro.citedSourceIds.includes(card.sourceId)
+              ? [...prev.intro.citedSourceIds, card.sourceId]
+              : prev.intro.citedSourceIds;
+          return {
+            ...prev,
+            intro: {
+              ...prev.intro,
+              content: `${prev.intro.content}${sep}${snippet}`,
+              citedSourceIds: nextCited,
+            },
+          };
+        }
+        const sep = prev.conclusion.content.trim() ? '\n\n' : '';
+        const nextCited =
+          card.sourceId && !prev.conclusion.citedSourceIds.includes(card.sourceId)
+            ? [...prev.conclusion.citedSourceIds, card.sourceId]
+            : prev.conclusion.citedSourceIds;
+        return {
+          ...prev,
+          conclusion: {
+            ...prev.conclusion,
+            content: `${prev.conclusion.content}${sep}${snippet}`,
+            citedSourceIds: nextCited,
+          },
+        };
+      });
+      highlightInsertedBlock(targetId);
+      notify(
+        `Ficha insertada en «${
+          targetId === 'intro' ? 'Inicio (Introducción)' : 'Cierre (Conclusión)'
+        }».`
+      );
+      return;
+    }
+
+    const facet = activeProject.facets.find((f) => f.id === targetId);
+    if (!facet) return;
 
     if (facet.linkedCardIds.includes(card.id)) {
-      highlightInsertedBlock(facetId);
+      highlightInsertedBlock(targetId);
       notify(`Esta ficha ya está vinculada al párrafo «${facet.title}».`);
       return;
     }
 
-    const snippet = buildCardSnippet(card, activeProject.sources);
     updateActiveProject((prev) => ({
       ...prev,
       facets: prev.facets.map((f) => {
-        if (f.id !== facetId) return f;
+        if (f.id !== targetId) return f;
         const sep = f.content.trim() ? '\n\n' : '';
         return {
           ...f,
@@ -1019,14 +1061,14 @@ export const App: React.FC = () => {
         };
       }),
     }));
-    highlightInsertedBlock(facetId);
+    highlightInsertedBlock(targetId);
     notify(`Ficha insertada en «${facet.title}».`);
   };
 
   const handleInsertCardIntoActive = (card: StudioCard) => {
     if (!activeProject) return;
-    const targetId = focusedBlockId || activeProject.facets[0]?.id;
-    if (targetId) attachCardToFacet(targetId, card.id);
+    const targetId = focusedBlockId || activeProject.facets[0]?.id || 'intro';
+    attachCardToFacet(targetId, card.id);
   };
 
   const handleQuickCite = (src: AcademicSource, style: 'narrativa' | 'parentetica') => {

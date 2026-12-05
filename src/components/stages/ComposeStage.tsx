@@ -9,6 +9,7 @@ import {
   Maximize2,
   Minus,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -139,6 +140,7 @@ interface ComposeStageProps {
   onQuickCite: (src: AcademicSource, style: 'narrativa' | 'parentetica') => void;
   onAddFacet: (kind?: FacetKind) => void;
   onMoveFacet: (index: number, delta: -1 | 1) => void;
+  onDeleteFacet?: (facetId: string) => void;
   canUseAi?: boolean;
   isReadOnly?: boolean;
   footer: React.ReactNode;
@@ -166,6 +168,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   onQuickCite,
   onAddFacet,
   onMoveFacet,
+  onDeleteFacet,
   canUseAi = true,
   isReadOnly = false,
   footer,
@@ -183,6 +186,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   const [showDiagramModal, setShowDiagramModal] = useState(false);
   const [showCompass, setShowCompass] = useState(true);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [sheetDragOver, setSheetDragOver] = useState(false);
   const [cursorMap, setCursorMap] = useState<Record<string, { start: number; end: number }>>({});
   const [atTriggerMap, setAtTriggerMap] = useState<Record<string, number | null>>({});
 
@@ -796,6 +800,28 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     );
   };
 
+  const isCardDragEvent = (e: React.DragEvent): boolean => {
+    const types = Array.from(e.dataTransfer?.types ?? []);
+    return (
+      types.includes('application/x-essais-card') || types.includes('text/x-essais-card')
+    );
+  };
+
+  const getDraggedCardId = (e: React.DragEvent): string =>
+    e.dataTransfer.getData('application/x-essais-card') ||
+    e.dataTransfer.getData('text/x-essais-card');
+
+  const handleDeleteFacetItem = (facetId: string) => {
+    if (isReadOnly || !onDeleteFacet) return;
+    if (resolvedActiveKey === facetId) {
+      const idx = project.facets.findIndex((f) => f.id === facetId);
+      const remaining = project.facets.filter((f) => f.id !== facetId);
+      const nextKey = remaining[Math.min(idx, remaining.length - 1)]?.id ?? 'intro';
+      setActiveBlockKey(nextKey);
+    }
+    onDeleteFacet(facetId);
+  };
+
   const bodyModeClass = [
     'compose-body',
     effectiveShowLeft ? 'has-left' : 'no-left',
@@ -921,16 +947,33 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                 {blockSlices.map((slice) => {
                   const wc = countWords(slice.text);
                   const isActive = resolvedActiveKey === slice.key;
+                  const canDeleteSlice =
+                    !isReadOnly &&
+                    Boolean(onDeleteFacet) &&
+                    slice.key !== 'intro' &&
+                    slice.key !== 'conclusion';
                   return (
-                    <button
-                      key={slice.key}
-                      type="button"
-                      className={`compose-outline-item ${isActive ? 'active' : ''}`}
-                      onClick={() => jumpToBlock(slice.key)}
-                    >
-                      <span className="outline-item-label">{slice.label}</span>
-                      <span className="outline-item-words mono-num">{wc} pal.</span>
-                    </button>
+                    <div key={slice.key} className="compose-outline-row">
+                      <button
+                        type="button"
+                        className={`compose-outline-item ${isActive ? 'active' : ''}`}
+                        onClick={() => jumpToBlock(slice.key)}
+                      >
+                        <span className="outline-item-label">{slice.label}</span>
+                        <span className="outline-item-words mono-num">{wc} pal.</span>
+                      </button>
+                      {canDeleteSlice && (
+                        <button
+                          type="button"
+                          className="icon-action sm outline-delete-btn"
+                          onClick={() => handleDeleteFacetItem(slice.key)}
+                          aria-label={`Eliminar ${slice.label}`}
+                          title={`Eliminar ${slice.label}`}
+                        >
+                          <Trash2 size={13} strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })}
 
@@ -986,8 +1029,30 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           </div>
 
           <div
-            className={`compose-paper-sheet ${prefs.pageMode === 'pageless' ? 'is-pageless' : ''}`}
+            className={`compose-paper-sheet ${prefs.pageMode === 'pageless' ? 'is-pageless' : ''} ${
+              sheetDragOver ? 'sheet-drag-over' : ''
+            }`}
             style={sheetCssVars}
+            onDragOver={(e) => {
+              if (!isCardDragEvent(e)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+              setSheetDragOver(true);
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setSheetDragOver(false);
+                setDragOverId(null);
+              }
+            }}
+            onDrop={(e) => {
+              const cardId = getDraggedCardId(e);
+              setSheetDragOver(false);
+              setDragOverId(null);
+              if (!cardId) return;
+              e.preventDefault();
+              onDropCardOnFacet(resolvedActiveKey, cardId);
+            }}
           >
             <header className="compose-sheet-header">
               <div className="compose-running-head">
@@ -1037,8 +1102,38 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
 
             <article
               id="block-intro"
-              className={`compose-doc-section ${resolvedActiveKey === 'intro' ? 'is-active' : ''}`}
-              onClick={() => setActiveBlockKey('intro')}
+              className={`compose-doc-section ${resolvedActiveKey === 'intro' ? 'is-active' : ''} ${
+                dragOverId === 'intro' ? 'drag-over' : ''
+              } ${recentlyInsertedBlockId === 'intro' ? 'just-inserted' : ''}`}
+              onClick={() => {
+                setActiveBlockKey('intro');
+                onFocusBlock('intro');
+              }}
+              onFocus={() => {
+                setActiveBlockKey('intro');
+                onFocusBlock('intro');
+              }}
+              onDragOver={(e) => {
+                if (!isCardDragEvent(e)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                setDragOverId('intro');
+                setSheetDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDragOverId((prev) => (prev === 'intro' ? null : prev));
+                }
+              }}
+              onDrop={(e) => {
+                const cardId = getDraggedCardId(e);
+                setDragOverId(null);
+                setSheetDragOver(false);
+                if (!cardId) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onDropCardOnFacet('intro', cardId);
+              }}
             >
               <div className="doc-section-bar no-print">
                 <span className="part-badge">{docSpec.introLabel}</span>
@@ -1104,15 +1199,25 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                     onFocusBlock(facet.id);
                   }}
                   onDragOver={(e) => {
+                    if (!isCardDragEvent(e)) return;
                     e.preventDefault();
+                    e.dataTransfer.dropEffect = 'copy';
                     setDragOverId(facet.id);
+                    setSheetDragOver(true);
                   }}
-                  onDragLeave={() => setDragOverId(null)}
+                  onDragLeave={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setDragOverId((prev) => (prev === facet.id ? null : prev));
+                    }
+                  }}
                   onDrop={(e) => {
-                    e.preventDefault();
+                    const cardId = getDraggedCardId(e);
                     setDragOverId(null);
-                    const cardId = e.dataTransfer.getData('application/x-essais-card');
-                    if (cardId) onDropCardOnFacet(facet.id, cardId);
+                    setSheetDragOver(false);
+                    if (!cardId) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onDropCardOnFacet(facet.id, cardId);
                   }}
                 >
                   <div className="doc-section-bar no-print">
@@ -1123,6 +1228,20 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
                       <span className="muted-xs mono-num">{countWords(facet.content)} pal.</span>
                       {renderConnectorMenu(facet.id, { facetId: facet.id })}
                       {renderCiteMenu(facet.id, { facetId: facet.id })}
+                      {!isReadOnly && onDeleteFacet && (
+                        <button
+                          type="button"
+                          className="icon-action sm"
+                          aria-label={`Eliminar párrafo P${idx + 1}`}
+                          title={`Eliminar P${idx + 1}: ${facet.title}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteFacetItem(facet.id);
+                          }}
+                        >
+                          <Trash2 size={14} strokeWidth={1.6} aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1253,8 +1372,38 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               id="block-conclusion"
               className={`compose-doc-section ${
                 resolvedActiveKey === 'conclusion' ? 'is-active' : ''
+              } ${dragOverId === 'conclusion' ? 'drag-over' : ''} ${
+                recentlyInsertedBlockId === 'conclusion' ? 'just-inserted' : ''
               }`}
-              onClick={() => setActiveBlockKey('conclusion')}
+              onClick={() => {
+                setActiveBlockKey('conclusion');
+                onFocusBlock('conclusion');
+              }}
+              onFocus={() => {
+                setActiveBlockKey('conclusion');
+                onFocusBlock('conclusion');
+              }}
+              onDragOver={(e) => {
+                if (!isCardDragEvent(e)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                setDragOverId('conclusion');
+                setSheetDragOver(true);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                  setDragOverId((prev) => (prev === 'conclusion' ? null : prev));
+                }
+              }}
+              onDrop={(e) => {
+                const cardId = getDraggedCardId(e);
+                setDragOverId(null);
+                setSheetDragOver(false);
+                if (!cardId) return;
+                e.preventDefault();
+                e.stopPropagation();
+                onDropCardOnFacet('conclusion', cardId);
+              }}
             >
               <div className="doc-section-bar no-print">
                 <span className="part-badge end">{docSpec.conclusionLabel}</span>

@@ -161,10 +161,15 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
     const index = project.facets.findIndex((f) => f.id === facetId);
     const removed = project.facets[index];
     if (!removed) return;
+    const remaining = project.facets.filter((f) => f.id !== facetId);
     onChangeProject((prev) => ({
       ...prev,
       facets: prev.facets.filter((f) => f.id !== facetId),
     }));
+    if (focusedBlockId === facetId) {
+      const nextFocus = remaining[Math.min(index, remaining.length - 1)]?.id ?? 'intro';
+      onFocusBlock(nextFocus);
+    }
     onNotify(`Párrafo eliminado: «${removed.title}».`, {
       onUndo: () => {
         onChangeProject((prev) => {
@@ -436,6 +441,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             onQuickCite={onQuickCite}
             onAddFacet={addFacet}
             onMoveFacet={moveFacet}
+            onDeleteFacet={deleteFacet}
             canUseAi={permissions.canUseAi}
             isReadOnly={permissions.isReadOnly}
             footer={stageFooter}
