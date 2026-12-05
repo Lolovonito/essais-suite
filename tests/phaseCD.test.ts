@@ -14,14 +14,24 @@ import {
   evaluateOriginalityGuard,
   polishAcademicParagraph,
 } from '../src/services/ai/academicAi.ts';
-import { AiClientError, chatCompletion } from '../src/services/ai/aiClient.ts';
+import {
+  AI_PRIVACY_CONSENT_STORAGE_KEY,
+  AiClientError,
+  chatCompletion,
+  hasAiPrivacyConsent,
+  isAiConfigured,
+  resetAiPrivacyConsent,
+  setAiPrivacyConsent,
+} from '../src/services/ai/aiClient.ts';
 import {
   createCommunityRepository,
   formatPublicDocumentApa7,
 } from '../src/services/repositories/communityRepository.ts';
 import { createIndexedDbLicenseRepository } from '../src/services/repositories/licenseRepository.ts';
 
-test('aiClient: rechaza sin API key y maneja timeout y errores HTTP sin red real', async () => {
+test('aiClient: bloquea sin API key, exige consentimiento de privacidad antes de fetch externo, soporta proxy y maneja timeout/HTTP', async () => {
+  resetAiPrivacyConsent();
+
   await assert.rejects(
     () =>
       chatCompletion([{ role: 'user', content: 'Hola' }], {
@@ -29,6 +39,78 @@ test('aiClient: rechaza sin API key y maneja timeout y errores HTTP sin red real
       }),
     (err: unknown) => err instanceof AiClientError && err.code === 'NO_API_KEY'
   );
+
+  // Sin consentimiento previo ni modal aprobado, NO debe ejecutar fetch externo
+  let blockedFetchCalls = 0;
+  const spyBlockedFetch = (async () => {
+    blockedFetchCalls += 1;
+    return new Response('{}', { status: 200 });
+  }) as unknown as typeof fetch;
+
+  await assert.rejects(
+    () =>
+      chatCompletion([{ role: 'user', content: 'Fragmento de prueba' }], {
+        config: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-test', model: 'nemotron:free' },
+        fetchFn: spyBlockedFetch,
+      }),
+    (err: unknown) => err instanceof AiClientError && err.code === 'PRIVACY_CONSENT_REQUIRED'
+  );
+  assert.equal(blockedFetchCalls, 0);
+
+  // Si el usuario rechaza en el diálogo de consentimiento, tampoco ejecuta fetch ni persiste aceptación
+  const memMap = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => memMap.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      memMap.set(k, v);
+    },
+    removeItem: (k: string) => {
+      memMap.delete(k);
+    },
+  };
+
+  let promptMetaSeen: { providerName: string; isFreeTierModel: boolean } | null = null;
+  await assert.rejects(
+    () =>
+      chatCompletion([{ role: 'user', content: 'Fragmento de prueba' }], {
+        config: { baseUrl: 'https://openrouter.ai/api/v1', apiKey: 'sk-test', model: 'nemotron:free' },
+        fetchFn: spyBlockedFetch,
+        consentStorage: mockStorage,
+        requestPrivacyConsent: async (info) => {
+          promptMetaSeen = { providerName: info.providerName, isFreeTierModel: info.isFreeTierModel };
+          return false;
+        },
+      }),
+    (err: unknown) => err instanceof AiClientError && err.code === 'PRIVACY_CONSENT_REQUIRED'
+  );
+  assert.equal(blockedFetchCalls, 0);
+  assert.deepEqual(promptMetaSeen, { providerName: 'OpenRouter', isFreeTierModel: true });
+  assert.equal(hasAiPrivacyConsent(mockStorage), false);
+
+  // Cuando el usuario acepta, persiste en essais_ai_privacy_consent_v1 y permite el envío (incl. proxy sin API key)
+  assert.equal(isAiConfigured({ proxyUrl: 'https://proxy.uni.edu/ai/v1', apiKey: '' }), true);
+  let proxyUrlCalled = '';
+  const okProxyFetch = (async (input: RequestInfo | URL) => {
+    proxyUrlCalled = String(input);
+    return new Response(
+      JSON.stringify({ model: 'proxy-model', choices: [{ message: { content: 'OK' } }] }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  }) as unknown as typeof fetch;
+
+  const proxyRes = await chatCompletion([{ role: 'user', content: 'Hola' }], {
+    config: { proxyUrl: 'https://proxy.uni.edu/ai/v1', apiKey: '', model: 'proxy-model' },
+    fetchFn: okProxyFetch,
+    consentStorage: mockStorage,
+    requestPrivacyConsent: async () => true,
+  });
+  assert.equal(proxyRes.content, 'OK');
+  assert.equal(proxyUrlCalled, 'https://proxy.uni.edu/ai/v1/chat/completions');
+  assert.equal(memMap.get(AI_PRIVACY_CONSENT_STORAGE_KEY), 'accepted');
+  assert.equal(hasAiPrivacyConsent(mockStorage), true);
+
+  // Con consentimiento otorgado, valida manejo de timeout y error HTTP
+  setAiPrivacyConsent(true);
 
   const timeoutFetch = (async () => {
     const abortErr = new Error('The operation was aborted due to timeout');
@@ -59,6 +141,7 @@ test('aiClient: rechaza sin API key y maneja timeout y errores HTTP sin red real
 });
 
 test('academicAi: analiza advisorGuidelines y pule párrafos mediante endpoint OpenAI-compatible mockeado', async () => {
+  setAiPrivacyConsent(true);
   let capturedUrl = '';
   const mockFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     capturedUrl = String(input);

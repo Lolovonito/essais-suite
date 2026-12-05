@@ -1,4 +1,5 @@
 const AI_CONFIG_STORAGE_KEY = 'essais.aiConfig.v1';
+export const AI_PRIVACY_CONSENT_STORAGE_KEY = 'essais_ai_privacy_consent_v1';
 
 export const DEFAULT_AI_BASE_URL = 'https://openrouter.ai/api/v1';
 export const DEFAULT_AI_MODEL = 'nvidia/nemotron-3-nano-30b-a3b:free';
@@ -6,6 +7,7 @@ export const DEFAULT_AI_TIMEOUT_MS = 20000;
 
 export type AiErrorCode =
   | 'NO_API_KEY'
+  | 'PRIVACY_CONSENT_REQUIRED'
   | 'TIMEOUT'
   | 'HTTP_ERROR'
   | 'NETWORK_ERROR'
@@ -27,6 +29,22 @@ export interface AiClientConfig {
   baseUrl: string;
   apiKey: string;
   model: string;
+  proxyUrl?: string;
+}
+
+export interface AiPrivacyConsentInfo {
+  providerName: string;
+  baseUrl: string;
+  model: string;
+  isFreeTierModel: boolean;
+}
+
+export type AiPrivacyConsentRequester = (info: AiPrivacyConsentInfo) => Promise<boolean>;
+
+export interface AiConsentStorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
 }
 
 export interface ChatMessage {
@@ -40,12 +58,18 @@ export interface ChatCompletionOptions {
   maxTokens?: number;
   timeoutMs?: number;
   fetchFn?: typeof fetch;
+  consentStorage?: AiConsentStorageLike | null;
+  requestPrivacyConsent?: AiPrivacyConsentRequester;
 }
 
 export interface ChatCompletionResult {
   content: string;
   model: string;
 }
+
+let memoryPrivacyConsent: boolean | null = null;
+let activeConsentRequester: AiPrivacyConsentRequester | null = null;
+let pendingConsentPromise: Promise<boolean> | null = null;
 
 function readEnvValue(key: string): string {
   if (typeof import.meta !== 'undefined') {
@@ -56,10 +80,27 @@ function readEnvValue(key: string): string {
   return '';
 }
 
-function readLocalAiOverrides(): Partial<AiClientConfig> {
-  if (typeof localStorage === 'undefined') return {};
+function getSafeLocalStorage(): AiConsentStorageLike | null {
   try {
-    const raw = localStorage.getItem(AI_CONFIG_STORAGE_KEY);
+    if (
+      typeof localStorage !== 'undefined' &&
+      typeof localStorage.getItem === 'function' &&
+      typeof localStorage.setItem === 'function' &&
+      typeof localStorage.removeItem === 'function'
+    ) {
+      return localStorage;
+    }
+  } catch {
+    // Ignore restricted/unavailable localStorage environments (e.g., Node/SSR)
+  }
+  return null;
+}
+
+function readLocalAiOverrides(): Partial<AiClientConfig> {
+  const store = getSafeLocalStorage();
+  if (!store) return {};
+  try {
+    const raw = store.getItem(AI_CONFIG_STORAGE_KEY);
     if (!raw) return {};
     return JSON.parse(raw) as Partial<AiClientConfig>;
   } catch {
@@ -67,11 +108,80 @@ function readLocalAiOverrides(): Partial<AiClientConfig> {
   }
 }
 
+export function hasAiPrivacyConsent(storage?: Pick<AiConsentStorageLike, 'getItem'> | null): boolean {
+  if (storage) {
+    try {
+      return storage.getItem(AI_PRIVACY_CONSENT_STORAGE_KEY) === 'accepted';
+    } catch {
+      return false;
+    }
+  }
+  const store = getSafeLocalStorage();
+  if (store) {
+    try {
+      const raw = store.getItem(AI_PRIVACY_CONSENT_STORAGE_KEY);
+      if (raw === 'accepted') return true;
+      if (raw !== null) return false;
+      return false;
+    } catch {
+      return memoryPrivacyConsent === true;
+    }
+  }
+  return memoryPrivacyConsent === true;
+}
+
+export function setAiPrivacyConsent(
+  accepted: boolean,
+  storage?: Pick<AiConsentStorageLike, 'setItem' | 'removeItem'> | null
+): void {
+  memoryPrivacyConsent = accepted;
+  const target = storage ?? getSafeLocalStorage();
+  if (!target) return;
+  try {
+    if (accepted) {
+      target.setItem(AI_PRIVACY_CONSENT_STORAGE_KEY, 'accepted');
+    } else {
+      target.removeItem(AI_PRIVACY_CONSENT_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+export function resetAiPrivacyConsent(
+  storage?: Pick<AiConsentStorageLike, 'setItem' | 'removeItem'> | null
+): void {
+  setAiPrivacyConsent(false, storage);
+}
+
+export function registerAiPrivacyConsentRequester(
+  requester: AiPrivacyConsentRequester | null
+): () => void {
+  activeConsentRequester = requester;
+  return () => {
+    if (activeConsentRequester === requester) {
+      activeConsentRequester = null;
+    }
+  };
+}
+
+function inferProviderDisplayName(baseUrl: string): string {
+  if (baseUrl.toLowerCase().includes('openrouter.ai')) return 'OpenRouter';
+  try {
+    const parsed = new URL(baseUrl);
+    return parsed.hostname || 'proveedor externo de IA';
+  } catch {
+    return 'proveedor externo de IA';
+  }
+}
+
 export function getAiClientConfig(explicit?: Partial<AiClientConfig>): AiClientConfig {
   const local = readLocalAiOverrides();
+  const proxyUrl = explicit?.proxyUrl?.trim() || readEnvValue('VITE_AI_PROXY_URL') || undefined;
   const baseUrl =
     explicit?.baseUrl?.trim() ||
     local.baseUrl?.trim() ||
+    proxyUrl ||
     readEnvValue('VITE_AI_BASE_URL') ||
     DEFAULT_AI_BASE_URL;
   const apiKey =
@@ -85,11 +195,12 @@ export function getAiClientConfig(explicit?: Partial<AiClientConfig>): AiClientC
     readEnvValue('VITE_AI_MODEL') ||
     DEFAULT_AI_MODEL;
 
-  return { baseUrl, apiKey, model };
+  return { baseUrl, apiKey, model, proxyUrl };
 }
 
 export function saveAiClientConfig(next: Partial<AiClientConfig>): void {
-  if (typeof localStorage === 'undefined') return;
+  const store = getSafeLocalStorage();
+  if (!store) return;
   try {
     const clean: Partial<AiClientConfig> = {
       baseUrl: next.baseUrl?.trim() || undefined,
@@ -97,10 +208,10 @@ export function saveAiClientConfig(next: Partial<AiClientConfig>): void {
       model: next.model?.trim() || undefined,
     };
     if (!clean.baseUrl && !clean.apiKey && !clean.model) {
-      localStorage.removeItem(AI_CONFIG_STORAGE_KEY);
+      store.removeItem(AI_CONFIG_STORAGE_KEY);
       return;
     }
-    localStorage.setItem(AI_CONFIG_STORAGE_KEY, JSON.stringify(clean));
+    store.setItem(AI_CONFIG_STORAGE_KEY, JSON.stringify(clean));
   } catch {
     // Ignore storage write errors
   }
@@ -110,9 +221,52 @@ function isLocalEndpoint(baseUrl: string): boolean {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(baseUrl);
 }
 
+function isConfiguredProxyEndpoint(cfg: AiClientConfig): boolean {
+  if (!cfg.proxyUrl) return false;
+  return cfg.baseUrl.replace(/\/+$/, '') === cfg.proxyUrl.replace(/\/+$/, '');
+}
+
 export function isAiConfigured(explicit?: Partial<AiClientConfig>): boolean {
   const cfg = getAiClientConfig(explicit);
-  return Boolean(cfg.apiKey || isLocalEndpoint(cfg.baseUrl));
+  return Boolean(cfg.apiKey || isLocalEndpoint(cfg.baseUrl) || isConfiguredProxyEndpoint(cfg));
+}
+
+async function ensureAiPrivacyConsent(
+  cfg: AiClientConfig,
+  options: ChatCompletionOptions
+): Promise<boolean> {
+  if (isLocalEndpoint(cfg.baseUrl)) return true;
+  if (hasAiPrivacyConsent(options.consentStorage)) return true;
+
+  const customRequester = options.requestPrivacyConsent;
+  const requester = customRequester ?? activeConsentRequester;
+  if (!requester) return false;
+
+  const info: AiPrivacyConsentInfo = {
+    providerName: inferProviderDisplayName(cfg.baseUrl),
+    baseUrl: cfg.baseUrl,
+    model: cfg.model,
+    isFreeTierModel: /:free\b/i.test(cfg.model),
+  };
+
+  let approved = false;
+  if (customRequester) {
+    approved = Boolean(await customRequester(info));
+  } else {
+    if (!pendingConsentPromise) {
+      pendingConsentPromise = Promise.resolve(requester(info))
+        .then(Boolean)
+        .finally(() => {
+          pendingConsentPromise = null;
+        });
+    }
+    approved = await pendingConsentPromise;
+  }
+
+  if (approved) {
+    setAiPrivacyConsent(true, options.consentStorage);
+  }
+  return approved;
 }
 
 export async function chatCompletion(
@@ -123,14 +277,25 @@ export async function chatCompletion(
   const fetchImpl = options.fetchFn ?? fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_AI_TIMEOUT_MS;
 
-  if (!cfg.apiKey && !isLocalEndpoint(cfg.baseUrl)) {
+  if (!cfg.apiKey && !isLocalEndpoint(cfg.baseUrl) && !isConfiguredProxyEndpoint(cfg)) {
     throw new AiClientError(
       'NO_API_KEY',
-      'No hay una clave API de IA configurada. Configura VITE_AI_API_KEY o agrégala en Perfil → Configuración de IA.'
+      'No hay una clave API ni proxy de IA configurado. Agrega tu propia clave (BYOK) en Perfil → Configuración de IA, define VITE_AI_PROXY_URL, o continúa con el modo local.'
     );
   }
 
-  const endpoint = `${cfg.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const consentGranted = await ensureAiPrivacyConsent(cfg, options);
+  if (!consentGranted) {
+    throw new AiClientError(
+      'PRIVACY_CONSENT_REQUIRED',
+      'Envío cancelado: se requiere tu consentimiento de privacidad antes de enviar fragmentos de texto a un proveedor externo de IA. Puedes continuar usando las herramientas locales sin IA.'
+    );
+  }
+
+  const cleanBase = cfg.baseUrl.replace(/\/+$/, '');
+  const endpoint = /\/chat\/completions$/i.test(cleanBase)
+    ? cleanBase
+    : `${cleanBase}/chat/completions`;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };

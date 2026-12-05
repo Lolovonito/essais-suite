@@ -15,7 +15,7 @@ import { buildApa7DocxBytes } from '../src/core/docxBuilder.ts';
 import { parseEssaiDocument, serializeEssaiDocument } from '../src/core/essaiFormat.ts';
 import { createBlankProject, normalizeProject } from '../src/core/sampleProject.ts';
 import type { AdvisorGuidelines, UserProfile } from '../src/core/types.ts';
-import { AiClientError } from '../src/services/ai/aiClient.ts';
+import { AiClientError, setAiPrivacyConsent } from '../src/services/ai/aiClient.ts';
 import {
   analyzeDocumentBySections,
   buildLocalDocumentReviewFallback,
@@ -178,6 +178,7 @@ test('parseDocumentReviewResponse: limpia bloques ```json y normaliza estados y 
 });
 
 test('analyzeDocumentBySections: usa aiClient mockeado, maneja fallback seguro, chunking, timeout y errores HTTP', async () => {
+  setAiPrivacyConsent(true);
   const premiumLicense = createLicenseStateFromPreset('premium');
   const guidelines: AdvisorGuidelines = {
     rawInstructions: 'Mínimo 1500 palabras, incluir Discusión y Referencias APA 7.',

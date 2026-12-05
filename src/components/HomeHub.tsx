@@ -77,6 +77,8 @@ import type {
 import { analyzeAdvisorGuidelines } from '../services/ai/academicAi.ts';
 import {
   getAiClientConfig,
+  hasAiPrivacyConsent,
+  resetAiPrivacyConsent,
   saveAiClientConfig,
   type AiClientConfig,
 } from '../services/ai/aiClient.ts';
@@ -1756,17 +1758,40 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                       </label>
                     </div>
                     <label className="clean-field">
-                      <span className="field-label">API Key (se guarda solo en este navegador)</span>
+                      <span className="field-label">API Key (BYOK — se guarda solo en este navegador)</span>
                       <input
                         className="app-input"
                         type="password"
                         autoComplete="off"
-                        placeholder="sk-… (opcional: sin clave usa sugerencias heurísticas offline)"
+                        placeholder="sk-… (opcional: sin clave usa respaldo heurístico 100% local)"
                         value={aiConfig.apiKey}
                         onChange={(e) => setAiConfig((c) => ({ ...c, apiKey: e.target.value }))}
                       />
                     </label>
-                    <div className="row-end">
+                    <p className="muted-xs">
+                      Essais no incluye claves de IA embebidas. Usa tu propia clave (BYOK) o un proxy
+                      propio (<code>VITE_AI_PROXY_URL</code>); sin configuración, todas las funciones
+                      operan en modo local.
+                    </p>
+                    <div className="row-between wrap-row">
+                      {hasAiPrivacyConsent() ? (
+                        <button
+                          type="button"
+                          className="action-outline sm"
+                          onClick={() => {
+                            resetAiPrivacyConsent();
+                            onNotify(
+                              'Consentimiento de privacidad IA revocado. Se volverá a pedir confirmación antes de cualquier envío externo.'
+                            );
+                          }}
+                        >
+                          Revocar consentimiento de privacidad IA
+                        </button>
+                      ) : (
+                        <span className="muted-xs">
+                          Se solicitará tu consentimiento antes del primer envío de texto a IA externa.
+                        </span>
+                      )}
                       <button
                         type="button"
                         className="action-outline sm tone-accent"

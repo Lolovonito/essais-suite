@@ -26,7 +26,7 @@ function formatIsoDateEs(iso: string): string {
 
 /**
  * Construye el HTML autocontenido de 1 página con estética editorial sobria (Carta US Letter)
- * para imprimir o guardar como PDF el Certificado de Proceso de Autoría Académica.
+ * para imprimir o guardar como PDF el Registro de Proceso de Autoría Académica.
  */
 export function buildAuthorshipCertificateHtml(
   project: EssayProject,
@@ -90,7 +90,7 @@ export function buildAuthorshipCertificateHtml(
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <title>Certificado de Proceso de Autoría — ${escapeHtml(summary.title)}</title>
+  <title>Registro de Proceso de Autoría — ${escapeHtml(summary.title)}</title>
   <style>
     @page {
       size: 8.5in 11in;
@@ -370,7 +370,7 @@ export function buildAuthorshipCertificateHtml(
     <header class="masthead">
       <div>
         <div class="brand-wordmark">Essais</div>
-        <div class="brand-sub">Certificado de Proceso de Autoría Académica</div>
+        <div class="brand-sub">Registro de Proceso de Autoría Académica</div>
       </div>
       <div class="folio-block">
         <div class="folio-code">Folio ${escapeHtml(summary.folioCode)}</div>
@@ -445,7 +445,7 @@ export function buildAuthorshipCertificateHtml(
     </section>
 
     <footer class="colophon">
-      <span>Métricas recopiladas localmente durante el proceso de investigación, redacción y revisión en Essais.</span>
+      <span>Resumen orientativo del flujo de trabajo local en Essais. El folio FNV-1a es un identificador de trazabilidad interna, no una prueba criptográfica infalsificable.</span>
       <span class="mono">${escapeHtml(summary.documentDate)}</span>
     </footer>
   </main>
@@ -455,7 +455,7 @@ export function buildAuthorshipCertificateHtml(
 
 /**
  * Abre el cuadro de impresión/guardado PDF aislado (1 página exacta) con el
- * Certificado de Proceso de Autoría del documento activo.
+ * Registro de Proceso de Autoría del documento activo.
  */
 export async function exportAuthorshipCertificatePdf(
   project: EssayProject,

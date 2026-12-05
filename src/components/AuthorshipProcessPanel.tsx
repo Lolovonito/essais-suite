@@ -27,9 +27,9 @@ export const AuthorshipProcessPanel: React.FC<AuthorshipProcessPanelProps> = ({
     setExporting(true);
     try {
       await exportAuthorshipCertificatePdf(project, { summary, diagnostics });
-      onNotify('Certificado de Proceso de Autoría listo para guardar como PDF.');
+      onNotify('Registro de Proceso de Autoría listo para guardar como PDF.');
     } catch {
-      onNotify('No pudimos preparar el certificado PDF en este momento.', { tone: 'error' });
+      onNotify('No pudimos preparar el registro PDF en este momento.', { tone: 'error' });
     } finally {
       setExporting(false);
     }
@@ -38,12 +38,12 @@ export const AuthorshipProcessPanel: React.FC<AuthorshipProcessPanelProps> = ({
   return (
     <section
       className="surface-well stack-md no-print"
-      aria-label="Certificado de proceso de autoría"
+      aria-label="Registro de proceso de autoría"
     >
       <div className="row-between wrap-row">
         <div className="row-actions-compact">
           <Award size={15} strokeWidth={1.6} aria-hidden="true" />
-          <h2 className="section-heading">Proceso de autoría</h2>
+          <h2 className="section-heading">Registro de Proceso de Autoría</h2>
           <span className="role-tag mono-num">{summary.folioCode}</span>
         </div>
         <button
@@ -117,10 +117,15 @@ export const AuthorshipProcessPanel: React.FC<AuthorshipProcessPanelProps> = ({
         <Printer size={14} strokeWidth={1.6} aria-hidden="true" />
         <span>
           {exporting
-            ? 'Preparando certificado PDF…'
-            : 'Descargar Certificado de Proceso de Autoría (PDF)'}
+            ? 'Preparando registro PDF…'
+            : 'Descargar Registro de Proceso de Autoría (PDF)'}
         </span>
       </button>
+
+      <p className="muted-xs">
+        Resumen orientativo del flujo de trabajo local. El folio FNV-1a es un identificador de
+        trazabilidad interna, no una prueba criptográfica infalsificable.
+      </p>
     </section>
   );
 };

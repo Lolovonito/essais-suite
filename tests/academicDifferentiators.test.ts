@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { Timestamp } from 'firebase/firestore';
 import {
   canUseProDefenseSimulator,
   createDefaultLicenseState,
@@ -10,7 +11,7 @@ import { getSortedBibliography } from '../src/core/apa.ts';
 import { parseEssaiDocument, serializeEssaiDocument } from '../src/core/essaiFormat.ts';
 import { createBlankProject, createSampleProject, normalizeProject } from '../src/core/sampleProject.ts';
 import type { AdvisorGuidelines } from '../src/core/types.ts';
-import { AiClientError } from '../src/services/ai/aiClient.ts';
+import { AiClientError, setAiPrivacyConsent } from '../src/services/ai/aiClient.ts';
 import {
   addDefenseQuestionToChecklist,
   buildDefenseInputFromProject,
@@ -34,12 +35,15 @@ import {
   recordStageTime,
 } from '../src/services/metrics/authorshipTracker.ts';
 import {
+  buildFirestoreReviewLinkPayload,
   buildReviewLinkUrl,
   createReviewLinksService,
   generateReviewToken,
+  isReviewLinkExpired,
   isValidReviewToken,
   mergeReviewCommentsIntoFeedback,
   MIN_REVIEW_TOKEN_LENGTH,
+  normalizeReviewTimestampToIso,
   validateReviewCommentInput,
 } from '../src/services/review/reviewLinksService.ts';
 
@@ -195,7 +199,10 @@ test('authorshipTracker + authorshipCertificate: acumula métricas por etapa, ge
     summary,
     generatedAt: '2026-10-02T12:00:00.000Z',
   });
-  assert.match(html, /Certificado de Proceso de Autoría Académica/);
+  assert.match(html, /Registro de Proceso de Autoría Académica/);
+  assert.doesNotMatch(html, /Certificado de Proceso de Autoría/);
+  assert.match(html, /Resumen orientativo del flujo de trabajo local/i);
+  assert.match(html, /FNV-1a es un identificador de trazabilidad interna, no una prueba criptográfica infalsificable/i);
   assert.match(html, /Sofía Ramírez/);
   assert.match(html, /Tesis/);
   assert.match(html, /Desglose de tiempo activo por etapa \(I a VII\)/);
@@ -304,6 +311,7 @@ test('defenseSimulatorService: gating por plan (pro/demo vs free/basic/expired) 
   );
 
   // Simulación completa con fetch mockeado y rúbrica
+  setAiPrivacyConsent(true);
   const guidelines: AdvisorGuidelines = {
     rawInstructions: 'Incluir contraejemplo y mínimo 2 fuentes arbitradas.',
     wordCountTarget: 900,
@@ -487,6 +495,22 @@ test('reviewLinks: token seguro >= 32 chars, validación de comentarios, revocac
   );
 
   unsub();
+
+  // 3.5) Payload Firestore usa Timestamp real para validar `request.time < resource.data.expiresAt`
+  const firestorePayload = buildFirestoreReviewLinkPayload(snapshot);
+  assert.ok(firestorePayload.expiresAt instanceof Timestamp);
+  assert.equal(
+    normalizeReviewTimestampToIso(firestorePayload.expiresAt),
+    snapshot.expiresAt
+  );
+  assert.equal(isReviewLinkExpired({ expiresAt: firestorePayload.expiresAt }, Date.now()), false);
+  assert.equal(
+    isReviewLinkExpired(
+      { expiresAt: Timestamp.fromDate(new Date('2020-01-01T00:00:00.000Z')) },
+      Date.now()
+    ),
+    true
+  );
 
   // 4) Persistencia .essai round-trip de nuevos campos
   project.excludedBibliographySourceIds = ['src-kovess-2016'];

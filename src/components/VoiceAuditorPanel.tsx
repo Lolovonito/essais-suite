@@ -586,6 +586,10 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
           </div>
         </div>
       )}
+      <p className="muted-xs">
+        Guía orientativa: la detección de clichés y el análisis de ritmo (burstiness) son
+        referencias estilísticas de apoyo, no un veredicto definitivo de uso de IA o plagio.
+      </p>
     </div>
   );
 

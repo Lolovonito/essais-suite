@@ -8,6 +8,7 @@ import {
   orderBy,
   query,
   setDoc,
+  Timestamp,
   updateDoc,
 } from 'firebase/firestore';
 import { getDocumentProfile } from '../../config/documentProfiles.ts';
@@ -210,11 +211,71 @@ export function buildReviewLinkSnapshot(
   };
 }
 
+/**
+ * Convierte una fecha ISO o Date en un `Timestamp` de Firestore para validar
+ * `request.time < resource.data.expiresAt` directamente en `firestore.rules`.
+ */
+export function toFirestoreExpiresAtTimestamp(expiresAt: string | Date): Timestamp {
+  const dt = expiresAt instanceof Date ? expiresAt : new Date(expiresAt);
+  if (Number.isNaN(dt.getTime())) {
+    const fallbackMs = Date.now() + DEFAULT_REVIEW_LINK_TTL_DAYS * 24 * 60 * 60 * 1000;
+    return Timestamp.fromDate(new Date(fallbackMs));
+  }
+  return Timestamp.fromDate(dt);
+}
+
+/**
+ * Normaliza un valor de fecha leído desde Firestore (`Timestamp`, `Date` o ISO string)
+ * a cadena ISO estándar para la UI y el respaldo local.
+ */
+export function normalizeReviewTimestampToIso(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value instanceof Date) return value.toISOString();
+  if (value && typeof value === 'object') {
+    const candidate = value as { toDate?: () => Date; seconds?: number; nanoseconds?: number };
+    if (typeof candidate.toDate === 'function') {
+      const dt = candidate.toDate();
+      if (!Number.isNaN(dt.getTime())) return dt.toISOString();
+    }
+    if (typeof candidate.seconds === 'number') {
+      const ms = candidate.seconds * 1000 + Math.floor((candidate.nanoseconds ?? 0) / 1e6);
+      return new Date(ms).toISOString();
+    }
+  }
+  return '';
+}
+
+/**
+ * Construye el payload listo para `setDoc` en `reviewLinks/{token}` asegurando que
+ * `expiresAt` sea una instancia real de Firestore `Timestamp` (sin aplanarse por `stripUndefinedDeep`).
+ */
+export function buildFirestoreReviewLinkPayload(
+  snapshot: ReviewLinkSnapshot
+): Record<string, unknown> & { expiresAt: Timestamp } {
+  const basePayload = stripUndefinedDeep({
+    ownerId: snapshot.ownerId,
+    docId: snapshot.docId,
+    docType: snapshot.docType,
+    title: snapshot.title,
+    subtitle: snapshot.subtitle,
+    authorName: snapshot.authorName,
+    sections: snapshot.sections,
+    createdAt: snapshot.createdAt,
+    isActive: snapshot.isActive,
+  });
+
+  return {
+    ...basePayload,
+    expiresAt: toFirestoreExpiresAtTimestamp(snapshot.expiresAt),
+  };
+}
+
 export function isReviewLinkExpired(
-  link: Pick<ReviewLinkSnapshot, 'expiresAt'>,
+  link: { expiresAt: string | Date | Timestamp | { toDate?: () => Date; seconds?: number } },
   nowMs: number = Date.now()
 ): boolean {
-  const expMs = new Date(link.expiresAt).getTime();
+  const iso = normalizeReviewTimestampToIso(link.expiresAt);
+  const expMs = new Date(iso).getTime();
   return Number.isFinite(expMs) && expMs < nowMs;
 }
 
@@ -441,18 +502,7 @@ export function createReviewLinksService(config?: {
       if (shouldUseCloud && db && uid) {
         const snapshot = buildReviewLinkSnapshot(project, uid, { storageMode: 'firestore' });
         const linkRef = doc(db, 'reviewLinks', snapshot.token);
-        const firestorePayload = stripUndefinedDeep({
-          ownerId: snapshot.ownerId,
-          docId: snapshot.docId,
-          docType: snapshot.docType,
-          title: snapshot.title,
-          subtitle: snapshot.subtitle,
-          authorName: snapshot.authorName,
-          sections: snapshot.sections,
-          createdAt: snapshot.createdAt,
-          expiresAt: snapshot.expiresAt,
-          isActive: snapshot.isActive,
-        });
+        const firestorePayload = buildFirestoreReviewLinkPayload(snapshot);
         await setDoc(linkRef, firestorePayload);
         await saveLocalLink(snapshot);
         return {
@@ -490,9 +540,12 @@ export function createReviewLinksService(config?: {
         try {
           const snap = await getDoc(doc(db, 'reviewLinks', token));
           if (snap.exists()) {
-            const data = snap.data() as Omit<ReviewLinkSnapshot, 'token' | 'storageMode'>;
+            const raw = snap.data() as Record<string, unknown>;
+            const data = raw as Omit<ReviewLinkSnapshot, 'token' | 'storageMode'>;
             return {
               ...data,
+              createdAt: normalizeReviewTimestampToIso(raw.createdAt) || data.createdAt,
+              expiresAt: normalizeReviewTimestampToIso(raw.expiresAt),
               token,
               storageMode: 'firestore',
             };
@@ -585,8 +638,8 @@ export function createReviewLinksService(config?: {
       }
 
       const link = await loadLocalLink(token);
-      if (!link || !link.isActive) {
-        throw new Error('Este enlace de revisión ya no está activo.');
+      if (!link || !link.isActive || isReviewLinkExpired(link)) {
+        throw new Error('Este enlace de revisión ya no está activo o ha expirado.');
       }
 
       const localComment: ReviewLinkComment = {

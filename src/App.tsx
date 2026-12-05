@@ -59,6 +59,7 @@ import type {
   UserProfile,
   WorkflowMode,
 } from './core/types.ts';
+import { AiPrivacyConsentDialog } from './components/AiPrivacyConsentDialog.tsx';
 import { AuthGate } from './components/AuthGate.tsx';
 import { HomeHub } from './components/HomeHub.tsx';
 import { PublicReviewView } from './components/PublicReviewView.tsx';
@@ -1658,6 +1659,8 @@ export const App: React.FC = () => {
           setAuthModalReason(null);
         }}
       />
+
+      <AiPrivacyConsentDialog />
 
       <UndoToast notice={notice} onDismiss={() => setNotice(null)} />
     </div>

@@ -23,13 +23,17 @@ service cloud.firestore {
       // Prohibir enumeración pública de enlaces
       allow list: if false;
 
-      // Lectura pública únicamente por ID exacto cuando el enlace está activo; el propietario siempre puede consultarlo
+      // Lectura pública únicamente por ID exacto cuando el enlace está activo y vigente; el propietario siempre puede consultarlo
       allow get: if resource != null && (
-        resource.data.isActive == true
+        (
+          resource.data.isActive == true
+          && resource.data.expiresAt is timestamp
+          && request.time < resource.data.expiresAt
+        )
         || (request.auth != null && request.auth.uid == resource.data.ownerId)
       );
 
-      // Creación solo por el usuario autenticado que figura como ownerId con token seguro (>= 32 chars)
+      // Creación solo por el usuario autenticado que figura como ownerId con token seguro (>= 32 chars) y expiración futura
       allow create: if request.auth != null
         && token.size() >= 32
         && request.resource.data.ownerId == request.auth.uid
@@ -40,7 +44,8 @@ service cloud.firestore {
         && request.resource.data.sections is list
         && request.resource.data.sections.size() <= 60
         && request.resource.data.createdAt is string
-        && request.resource.data.expiresAt is string
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
         && request.resource.data.isActive is bool;
 
       // Actualización y eliminación estrictamente restringidas al ownerId del enlace
@@ -53,18 +58,24 @@ service cloud.firestore {
 
       // Comentarios del asesor por apartado
       match /comments/{commentId} {
-        // Lectura permitida en enlaces activos o para el propietario del enlace padre
+        // Lectura permitida en enlaces activos y vigentes, o para el propietario del enlace padre
         allow read: if exists(/databases/$(database)/documents/reviewLinks/$(token)) && (
-          get(/databases/$(database)/documents/reviewLinks/$(token)).data.isActive == true
+          (
+            get(/databases/$(database)/documents/reviewLinks/$(token)).data.isActive == true
+            && get(/databases/$(database)/documents/reviewLinks/$(token)).data.expiresAt is timestamp
+            && request.time < get(/databases/$(database)/documents/reviewLinks/$(token)).data.expiresAt
+          )
           || (
             request.auth != null
             && request.auth.uid == get(/databases/$(database)/documents/reviewLinks/$(token)).data.ownerId
           )
         );
 
-        // Creación sin autenticación si el enlace padre existe y está activo, validando longitud de campos
+        // Creación sin autenticación si el enlace padre existe, está activo y no ha expirado, validando longitud de campos
         allow create: if exists(/databases/$(database)/documents/reviewLinks/$(token))
           && get(/databases/$(database)/documents/reviewLinks/$(token)).data.isActive == true
+          && get(/databases/$(database)/documents/reviewLinks/$(token)).data.expiresAt is timestamp
+          && request.time < get(/databases/$(database)/documents/reviewLinks/$(token)).data.expiresAt
           && request.resource.data.keys().hasOnly(['sectionId', 'authorName', 'body', 'createdAt', 'resolved'])
           && request.resource.data.sectionId is string
           && request.resource.data.sectionId.size() >= 1
