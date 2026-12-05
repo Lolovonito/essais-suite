@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Feather, X } from 'lucide-react';
 import {
   consumeRedirectAuthError,
+  ensureFirebaseInitialized,
   formatAuthError,
   isFirebaseConfigured,
   signInWithGoogle,
@@ -17,16 +18,25 @@ interface AuthGateProps {
 export const AuthGate: React.FC<AuthGateProps> = ({ open, reason, onClose }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [firebaseReady, setFirebaseReady] = useState(isFirebaseConfigured);
+  const [checkingConfig, setCheckingConfig] = useState(!isFirebaseConfigured);
 
   useEffect(() => {
     let active = true;
+    if (!firebaseReady) {
+      void ensureFirebaseInitialized().then((ok) => {
+        if (!active) return;
+        setFirebaseReady(ok);
+        setCheckingConfig(false);
+      });
+    }
     consumeRedirectAuthError().then((msg) => {
       if (active && msg) setError(msg);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [firebaseReady]);
 
   useEffect(() => {
     if (open) setError(null);
@@ -88,7 +98,9 @@ export const AuthGate: React.FC<AuthGateProps> = ({ open, reason, onClose }) => 
             </p>
           </div>
 
-          {!isFirebaseConfigured ? (
+          {checkingConfig ? (
+            <p className="muted-sm">Conectando con Firebase…</p>
+          ) : !firebaseReady ? (
             <div className="editorial-note tone-warning" role="alert">
               <AlertTriangle size={16} strokeWidth={1.6} aria-hidden="true" />
               <span>

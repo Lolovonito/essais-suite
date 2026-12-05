@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { getDocumentTypeSpec } from '../config/documentTypes.ts';
 import type { EssayProject } from '../core/types.ts';
-import { isFirebaseConfigured } from '../services/firebase.ts';
+import { ensureFirebaseInitialized, isFirebaseConfigured } from '../services/firebase.ts';
 import {
   buildReviewLinkUrl,
   defaultReviewLinksService,
@@ -41,7 +41,19 @@ export const AdvisorSharePanel: React.FC<AdvisorSharePanelProps> = ({
   const [copied, setCopied] = useState(false);
   const [syncingComments, setSyncingComments] = useState(false);
   const [receivedCount, setReceivedCount] = useState(0);
+  const [firebaseReady, setFirebaseReady] = useState(isFirebaseConfigured);
   const lastCommentsSigRef = useRef<string>('');
+
+  useEffect(() => {
+    if (firebaseReady) return;
+    let active = true;
+    void ensureFirebaseInitialized().then((ok) => {
+      if (active && ok) setFirebaseReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [firebaseReady]);
 
   const activeLink = project.reviewLink?.isActive ? project.reviewLink : null;
   const shareUrl = useMemo(
@@ -100,7 +112,7 @@ export const AdvisorSharePanel: React.FC<AdvisorSharePanelProps> = ({
     try {
       const { meta } = await defaultReviewLinksService.createReviewLink(project, {
         ownerId: authUserId,
-        preferCloud: Boolean(isFirebaseConfigured && authUserId),
+        preferCloud: Boolean(firebaseReady && authUserId),
       });
       onChangeProject((prev) => ({
         ...prev,
@@ -227,7 +239,7 @@ export const AdvisorSharePanel: React.FC<AdvisorSharePanelProps> = ({
             )}
           </button>
 
-          {isFirebaseConfigured && !authUserId && (
+          {firebaseReady && !authUserId && (
             <div className="editorial-note row-between wrap-row">
               <span className="muted-xs">
                 <Cloud size={12} strokeWidth={1.6} aria-hidden="true" /> Sin sesión iniciada se crea un enlace local de demostración. Inicia sesión para compartirlo desde cualquier dispositivo.

@@ -14,9 +14,18 @@ import {
 } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
 
+interface FirebaseWebConfig {
+  apiKey?: string;
+  authDomain?: string;
+  projectId?: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId?: string;
+}
+
 const viteEnv = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 
-const firebaseConfig = {
+const envConfig: FirebaseWebConfig = {
   apiKey: viteEnv.VITE_FIREBASE_API_KEY,
   authDomain: viteEnv.VITE_FIREBASE_AUTH_DOMAIN,
   projectId: viteEnv.VITE_FIREBASE_PROJECT_ID,
@@ -25,23 +34,57 @@ const firebaseConfig = {
   appId: viteEnv.VITE_FIREBASE_APP_ID,
 };
 
-export const isFirebaseConfigured = Boolean(
-  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId
-);
+function hasValidFirebaseConfig(cfg: FirebaseWebConfig): boolean {
+  return Boolean(cfg.apiKey && cfg.authDomain && cfg.projectId && cfg.appId);
+}
+
+export let isFirebaseConfigured = false;
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
-let db: Firestore | null = null;
+export let db: Firestore | null = null;
+let initPromise: Promise<boolean> | null = null;
 
-if (isFirebaseConfigured) {
-  app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+function initFirebaseWithConfig(cfg: FirebaseWebConfig): boolean {
+  if (!hasValidFirebaseConfig(cfg)) return false;
+  if (app && auth && db) {
+    isFirebaseConfigured = true;
+    return true;
+  }
+  app = getApps().length > 0 ? getApps()[0] : initializeApp(cfg);
   auth = getAuth(app);
   auth.languageCode = 'es';
   void setPersistence(auth, browserLocalPersistence).catch(() => {});
   db = getFirestore(app);
+  isFirebaseConfigured = true;
+  return true;
 }
 
-export { db };
+initFirebaseWithConfig(envConfig);
+
+/** En Firebase Hosting carga automáticamente `/__/firebase/init.json` cuando no se inyectó `.env.local` en build. */
+export async function ensureFirebaseInitialized(): Promise<boolean> {
+  if (isFirebaseConfigured && auth && db) return true;
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return false;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    try {
+      const res = await fetch('/__/firebase/init.json', { cache: 'no-store' });
+      if (!res.ok) return false;
+      const cfg = (await res.json()) as FirebaseWebConfig;
+      return initFirebaseWithConfig(cfg);
+    } catch {
+      return false;
+    } finally {
+      if (!isFirebaseConfigured) {
+        initPromise = null;
+      }
+    }
+  })();
+
+  return initPromise;
+}
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -56,6 +99,7 @@ function preferRedirectFlow(): boolean {
 }
 
 export async function consumeRedirectAuthError(): Promise<string | null> {
+  await ensureFirebaseInitialized();
   if (!auth) return null;
   try {
     await getRedirectResult(auth);
@@ -66,14 +110,30 @@ export async function consumeRedirectAuthError(): Promise<string | null> {
 }
 
 export function subscribeToAuth(callback: (user: User | null) => void): () => void {
-  if (!auth) {
-    callback(null);
-    return () => {};
+  if (auth) {
+    return onAuthStateChanged(auth, callback);
   }
-  return onAuthStateChanged(auth, callback);
+
+  let disposed = false;
+  let innerUnsub: (() => void) | null = null;
+
+  void ensureFirebaseInitialized().then((ok) => {
+    if (disposed) return;
+    if (!ok || !auth) {
+      callback(null);
+      return;
+    }
+    innerUnsub = onAuthStateChanged(auth, callback);
+  });
+
+  return () => {
+    disposed = true;
+    innerUnsub?.();
+  };
 }
 
 export async function signInWithGoogle(): Promise<User | null> {
+  await ensureFirebaseInitialized();
   if (!auth) {
     throw new Error('Firebase no está configurado en este entorno (.env.local).');
   }
