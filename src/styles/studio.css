@@ -10,10 +10,12 @@
     gap: 24px;
   }
 
-  /* Stage VI uses wide editorial cabin with lateral breathing room and continuous 1px hairlines */
+  /* Stage VI: Full-viewport edge-to-edge Word / Google Docs editorial workstation */
   .stage-canvas.wide-compose {
-    max-width: var(--container-studio);
-    padding: 0 clamp(24px, 4vw, 64px) 40px;
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
     gap: 0;
   }
 
@@ -25,10 +27,10 @@
   }
 
   .stage-canvas.wide-compose .stage-header {
-    padding: 14px 0 12px;
-    gap: 8px;
+    padding: 7px 16px;
+    gap: 6px;
     border-bottom: var(--rule-hair) solid var(--color-rule);
-    background: var(--color-paper);
+    background: var(--color-surface);
   }
 
   .stage-canvas.wide-review .stage-header {
@@ -399,23 +401,357 @@
   }
 
   /* =====================================================================
-     STAGE VI: CONTINUOUS 3-PANE EDITORIAL WRITING CABIN
-     (Zero nested floating card stacks; 1px structural hairlines + sheet)
+     STAGE VI: FULL-VIEWPORT WORD / GOOGLE DOCS WRITING WORKSTATION
      ===================================================================== */
-  .compose-3col {
-    display: grid;
-    grid-template-columns: minmax(248px, 296px) minmax(0, 1fr) minmax(264px, 320px);
-    align-items: stretch;
-    min-height: calc(100dvh - 140px);
-    border-inline: var(--rule-hair) solid var(--color-rule);
+  .compose-workstation {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--topbar-h) - 46px);
+    width: 100%;
+    background: var(--color-paper);
+    position: relative;
+  }
+
+  /* Sticky Full-Bleed Formatting & Academic Writing Ribbon */
+  .compose-ribbon {
+    position: sticky;
+    top: var(--topbar-h);
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 2px;
+    width: 100%;
+    padding: 6px 14px;
+    background: var(--color-surface);
     border-bottom: var(--rule-hair) solid var(--color-rule);
   }
 
-  .compose-focus {
-    max-width: 780px;
-    margin-inline: auto;
+  .ribbon-group {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    padding-inline: 6px;
+    border-inline-end: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .ribbon-group:first-child {
+    padding-inline-start: 0;
+  }
+
+  .ribbon-group:last-child {
+    border-inline-end: none;
+  }
+
+  .ribbon-group-end {
+    margin-inline-start: auto;
+    border-inline-end: none;
+    padding-inline-end: 0;
+  }
+
+  .ribbon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 7px;
+    border: var(--rule-hair) solid transparent;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--color-ink-2);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color var(--dur-micro) var(--ease-out),
+      border-color var(--dur-micro) var(--ease-out),
+      color var(--dur-micro) var(--ease-out);
+  }
+
+  .ribbon-btn.sm {
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+  }
+
+  .ribbon-btn.with-label {
+    padding-inline: 9px;
+  }
+
+  .ribbon-btn.tone-accent {
+    color: var(--color-accent);
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-border);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .ribbon-btn:hover:not(:disabled) {
+      background: var(--color-elevated);
+      border-color: var(--color-rule);
+      color: var(--color-ink);
+    }
+    .ribbon-btn.tone-accent:hover:not(:disabled) {
+      background: var(--color-accent);
+      border-color: var(--color-accent);
+      color: var(--color-accent-ink);
+    }
+  }
+
+  .ribbon-btn.active {
+    background: var(--color-accent-soft);
+    border-color: var(--color-accent-border);
+    color: var(--color-accent);
+  }
+
+  .ribbon-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .ribbon-text-icon {
+    font-family: var(--font-display);
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .ribbon-select {
+    height: 28px;
+    padding: 0 8px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid var(--color-rule);
+    background: var(--surface-inset);
+    color: var(--color-ink);
+    font-size: var(--text-xs);
+    font-weight: 500;
+    cursor: pointer;
+    max-width: 158px;
+  }
+
+  .ribbon-select.compact {
+    max-width: 96px;
+  }
+
+  .ribbon-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border: var(--rule-hair) solid var(--color-rule);
+    border-radius: var(--radius-xs);
+    background: var(--surface-inset);
+    padding: 1px;
+  }
+
+  .ribbon-size-readout {
+    font-size: var(--text-xs);
+    color: var(--color-ink);
+    padding-inline: 5px;
+    min-width: 38px;
+    text-align: center;
+  }
+
+  .ribbon-count-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: var(--radius-xs);
+    background: var(--color-warning-soft);
+    border: var(--rule-hair) solid var(--color-warning-border);
+    color: var(--color-warning);
+    font-size: 0.7rem;
+    font-weight: 600;
+  }
+
+  /* Floating Find & Replace Bar */
+  .compose-findbar {
+    position: fixed;
+    top: calc(var(--topbar-h) + var(--ribbon-h, 74px) + 8px);
+    right: 16px;
+    z-index: calc(var(--z-sticky) + 20);
+    margin: 0;
+    width: min(440px, calc(100vw - 24px));
+    padding: 10px 12px;
+    background: var(--color-floating);
+    border: var(--rule-hair) solid var(--color-rule-strong);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-popover);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .findbar-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .findbar-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 30px;
+    padding: 4px 9px;
+    font-size: var(--text-xs);
+  }
+
+  .findbar-count {
+    font-size: var(--text-xs);
+    color: var(--color-muted);
+    min-width: 48px;
+    text-align: center;
+  }
+
+  /* 3-Column Full-Viewport Body */
+  .compose-body {
+    display: grid;
+    grid-template-columns: 272px minmax(0, 1fr) 292px;
+    align-items: stretch;
+    flex: 1;
     width: 100%;
-    padding: 0 16px;
+  }
+
+  .compose-body.has-left.no-right {
+    grid-template-columns: 272px minmax(0, 1fr);
+  }
+
+  .compose-body.no-left.has-right {
+    grid-template-columns: minmax(0, 1fr) 292px;
+  }
+
+  .compose-body.no-left.no-right {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Left Pane: Outline & Research Tabs */
+  .compose-left-pane {
+    position: sticky;
+    top: calc(var(--topbar-h) + var(--ribbon-h, 74px));
+    height: calc(100dvh - var(--topbar-h) - var(--ribbon-h, 74px) - 38px);
+    background: var(--surface-inset);
+    border-inline-end: var(--rule-hair) solid var(--color-rule);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .compose-left-tabs {
+    padding: 10px 12px 8px;
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+    flex-shrink: 0;
+  }
+
+  .compose-left-research {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .compose-left-research .side-drawer {
+    position: static;
+    top: auto;
+    height: auto;
+    flex: 1;
+    border: none;
+    padding: 12px;
+    background: transparent;
+  }
+
+  .compose-left-research .drawer-head-title {
+    display: none;
+  }
+
+  .compose-outline-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .outline-doc-title {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 8px 10px;
+    margin-bottom: 4px;
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+    font-size: var(--text-sm);
+    color: var(--color-ink);
+  }
+
+  .compose-outline-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: var(--radius-xs);
+    border: var(--rule-hair) solid transparent;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--color-ink-2);
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: background-color var(--dur-micro) var(--ease-out),
+      border-color var(--dur-micro) var(--ease-out);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .compose-outline-item:hover {
+      background: var(--color-elevated);
+      color: var(--color-ink);
+    }
+  }
+
+  .compose-outline-item.active {
+    background: var(--color-surface);
+    border-color: var(--color-rule);
+    border-left-color: var(--color-accent);
+    color: var(--color-ink);
+    font-weight: 600;
+  }
+
+  .outline-item-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .outline-item-words {
+    flex-shrink: 0;
+    color: var(--color-muted);
+    font-size: 0.72rem;
+  }
+
+  .outline-add-btn {
+    margin-top: 8px;
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Right Pane (Logic Mirror) alignment inside full-viewport workstation */
+  .compose-body .side-drawer.is-mirror {
+    position: sticky;
+    top: calc(var(--topbar-h) + var(--ribbon-h, 74px));
+    height: calc(100dvh - var(--topbar-h) - var(--ribbon-h, 74px) - 38px);
+    padding: 14px;
+    background: var(--surface-inset);
+    border-inline-end: none;
+    border-inline-start: var(--rule-hair) solid var(--color-rule);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
   }
 
   .side-drawer {
@@ -431,12 +767,6 @@
     overflow: hidden;
   }
 
-  .side-drawer.is-mirror {
-    border-inline-end: none;
-    border-inline-start: var(--rule-hair) solid var(--color-rule);
-    overflow-y: auto;
-  }
-
   .drawer-head-title {
     font-family: var(--font-display);
     font-size: 1.15rem;
@@ -450,34 +780,113 @@
     padding-right: 2px;
   }
 
-  /* Central continuous manuscript column */
-  .compose-center {
-    background: var(--color-surface);
+  /* Center Desk + Horizontal Ruler + Document Sheet */
+  .compose-desk {
     min-width: 0;
-    padding: 28px clamp(20px, 4vw, 48px) 56px;
+    background: var(--color-paper);
     display: flex;
     flex-direction: column;
-    gap: 0;
+    align-items: center;
+    padding: 0 18px 40px;
   }
 
-  .compose-sheet-inner {
-    max-width: 68ch;
+  .compose-ruler {
     width: 100%;
-    margin-inline: auto;
+    display: flex;
+    justify-content: center;
+    background: var(--surface-inset);
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+    margin-inline: -18px;
+    padding-inline: 18px;
+    height: 24px;
+    overflow: hidden;
+  }
+
+  .compose-ruler-track {
+    width: min(100%, 816px);
+    display: flex;
+    align-items: stretch;
+    height: 100%;
+    background: var(--color-surface);
+    border-inline: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .compose-ruler.is-pageless .compose-ruler-track {
+    width: 100%;
+    border-inline: none;
+  }
+
+  .ruler-margin-left,
+  .ruler-margin-right {
+    width: clamp(24px, 5.5vw, 76px);
+    background: var(--color-paper-3);
+    border-inline: var(--rule-hair) solid var(--color-rule);
+    flex-shrink: 0;
+  }
+
+  .ruler-ticks {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding-inline: 6px;
+  }
+
+  .ruler-cm {
+    position: relative;
+    height: 7px;
+    border-left: var(--rule-hair) solid var(--color-rule-strong);
+  }
+
+  .ruler-cm-num {
+    position: absolute;
+    top: -15px;
+    left: 3px;
+    font-size: 0.64rem;
+    color: var(--color-muted);
+    line-height: 1;
+  }
+
+  /* Word / Google Docs Sheet */
+  .compose-paper-sheet {
+    width: min(100%, calc(816px * var(--doc-zoom, 1)));
+    margin: 18px auto 24px;
+    background: var(--color-surface);
+    border: var(--rule-hair) solid var(--color-rule-strong);
+    border-radius: var(--radius-xs);
+    padding: clamp(28px, 4.5vw, 64px) clamp(24px, 5.5vw, 76px);
     display: flex;
     flex-direction: column;
     gap: 0;
   }
 
-  .compose-heading-panel {
+  .compose-paper-sheet.is-pageless {
+    width: calc(100% + 36px);
+    max-width: none;
+    margin: 0 -18px 24px;
+    border-inline: none;
+    border-top: none;
+    border-radius: 0;
+    padding: 28px clamp(24px, 5vw, 88px) 48px;
+  }
+
+  .compose-sheet-header {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding-bottom: 20px;
+    gap: 10px;
+    padding-bottom: 18px;
     border-bottom: var(--rule-hair) solid var(--color-rule-strong);
   }
 
-  /* Multi-line auto-sizing essay title (NEVER clips long titles — uses field-sizing: content) */
+  .compose-running-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Multi-line auto-sizing essay title */
   .compose-title-input {
     width: 100%;
     min-width: 0;
@@ -487,10 +896,10 @@
     max-block-size: 5lh;
     border: none;
     background: transparent;
-    font-family: var(--font-display);
-    font-size: clamp(1.65rem, 2.5vw, 2.2rem);
+    font-family: var(--editor-font, var(--font-display));
+    font-size: clamp(1.65rem, 2.5vw, 2.15rem);
     font-weight: 500;
-    line-height: 1.16;
+    line-height: 1.18;
     letter-spacing: var(--tracking-display);
     color: var(--color-ink);
     padding: 4px 0;
@@ -512,7 +921,7 @@
     color: var(--color-ink-2);
     background: var(--color-paper);
     border: var(--rule-hair) solid var(--color-rule);
-    padding: 10px 12px;
+    padding: 9px 12px;
     border-radius: var(--radius-sm);
   }
 
@@ -521,30 +930,38 @@
     margin-top: 2px;
   }
 
-  /* Manuscript section block (continuous editorial sheet divided by 1px rules, 3px left focus bar) */
-  .compose-block {
+  /* Seamless Document Section Block */
+  .compose-doc-section {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 22px 0 22px 16px;
-    margin-left: -16px;
+    gap: 8px;
+    padding: 18px 0 18px 14px;
+    margin-left: -14px;
     border-bottom: var(--rule-hair) solid var(--color-rule);
     border-left: 3px solid transparent;
     transition: border-color var(--dur-micro) var(--ease-out),
       background-color var(--dur-micro) var(--ease-out);
   }
 
-  .compose-block.focused {
+  .compose-doc-section.is-active {
     border-left-color: var(--color-accent);
   }
 
-  .compose-block.drag-over {
+  .compose-doc-section.drag-over {
     background: var(--color-accent-soft);
     border-left-color: var(--color-accent);
   }
 
-  .compose-block.just-inserted {
+  .compose-doc-section.just-inserted {
     border-left-color: var(--color-success);
+  }
+
+  .doc-section-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   .part-badge {
@@ -579,9 +996,9 @@
     min-width: 0;
     border: none;
     background: transparent;
-    font-family: var(--font-display);
-    font-size: 1.3rem;
-    font-weight: 500;
+    font-family: var(--editor-font, var(--font-display));
+    font-size: 1.28rem;
+    font-weight: 600;
     letter-spacing: var(--tracking-display);
     color: var(--color-ink);
     padding: 2px 0;
@@ -607,18 +1024,19 @@
     cursor: pointer;
   }
 
-  .prose-editor {
+  .compose-prose {
     width: 100%;
     height: auto;
     field-sizing: content;
     min-height: 6.5rem;
-    max-block-size: 28lh;
-    font-family: var(--font-paper);
-    font-size: 1.15625rem;
-    line-height: 1.72;
+    font-family: var(--editor-font, var(--font-paper));
+    font-size: calc(var(--editor-size, 13pt) * var(--doc-zoom, 1));
+    line-height: var(--editor-leading, 1.7);
+    text-align: var(--editor-align, left);
+    text-indent: var(--editor-indent, 0em);
     padding: 8px 10px;
     margin-inline: -10px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-xs);
     border: var(--rule-hair) solid transparent;
     background: transparent;
     color: var(--color-ink);
@@ -628,12 +1046,12 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .prose-editor:hover {
+    .compose-prose:hover {
       border-color: var(--color-rule);
     }
   }
 
-  .prose-editor:focus-visible {
+  .compose-prose:focus-visible {
     outline: 2px solid var(--color-focus);
     outline-offset: -2px;
     border-color: var(--color-focus);
@@ -681,7 +1099,7 @@
   }
 
   .compose-add-row {
-    padding: 18px 0;
+    padding: 16px 0;
     border-bottom: var(--rule-hair) solid var(--color-rule);
     display: flex;
     justify-content: flex-start;
@@ -689,6 +1107,111 @@
 
   .compose-footer-wrap {
     margin-top: 24px;
+  }
+
+  /* Live Style Assistant Popover */
+  .style-assistant-popover {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .style-clean-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--color-success-soft);
+    border: var(--rule-hair) solid var(--color-success-border);
+    color: var(--color-success);
+    font-size: var(--text-xs);
+  }
+
+  .style-alert-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: var(--radius-xs);
+    background: var(--color-surface);
+    border: var(--rule-hair) solid var(--color-rule);
+  }
+
+  .style-alert-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: var(--text-xs);
+  }
+
+  .style-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .style-repeat-chip {
+    padding: 2px 7px;
+    border-radius: var(--radius-xs);
+    background: var(--color-warning-soft);
+    border: var(--rule-hair) solid var(--color-warning-border);
+    color: var(--color-warning);
+    font-size: var(--text-xs);
+  }
+
+  .style-long-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: var(--text-xs);
+    color: var(--color-ink-2);
+    line-height: 1.42;
+  }
+
+  .style-long-item svg {
+    color: var(--color-warning);
+    margin-top: 2px;
+  }
+
+  /* Bottom Word / Google Docs Status Bar */
+  .compose-statusbar {
+    position: sticky;
+    bottom: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    width: 100%;
+    padding: 5px 14px;
+    background: var(--color-surface);
+    border-top: var(--rule-hair) solid var(--color-rule);
+    font-size: var(--text-xs);
+    color: var(--color-ink-2);
+  }
+
+  .statusbar-group {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .statusbar-active {
+    color: var(--color-ink);
+    font-weight: 600;
+    max-width: 24ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .statusbar-sep {
+    color: var(--color-muted);
   }
 
   /* Popovers (Connectors & APA Citations) */
@@ -1242,15 +1765,19 @@
   }
 
   @media (max-width: 74rem) {
-    .compose-3col {
+    .compose-body,
+    .compose-body.has-left.no-right,
+    .compose-body.no-left.has-right,
+    .compose-body.no-left.no-right {
       grid-template-columns: 1fr;
     }
-    .compose-center {
+    .compose-desk {
       order: -1;
       border-bottom: var(--rule-hair) solid var(--color-rule);
     }
-    .side-drawer,
-    .side-drawer.is-mirror {
+    .compose-left-pane,
+    .compose-body .side-drawer.is-mirror,
+    .side-drawer {
       position: static;
       height: auto;
       border-inline: none;
@@ -1268,9 +1795,11 @@
 
   @media (max-width: 48rem) {
     .stage-canvas,
-    .stage-canvas.wide-compose,
     .stage-canvas.wide-review {
       padding-inline: 16px;
+    }
+    .stage-canvas.wide-compose {
+      padding-inline: 0;
     }
     .stage-header-row {
       flex-direction: column;
@@ -1288,10 +1817,52 @@
       flex-direction: column;
       align-items: flex-start;
     }
-    .compose-center {
-      padding: 18px 16px 40px;
+    .compose-ribbon {
+      position: static;
+      padding: 6px 10px;
     }
-    .compose-block {
+    .compose-ribbon .popover-panel {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      top: 50%;
+      bottom: auto;
+      transform: translateY(-50%);
+      width: auto;
+      max-height: 70dvh;
+      z-index: var(--z-modal);
+    }
+    .compose-findbar {
+      position: static;
+      width: auto;
+      margin: 8px 10px 0;
+    }
+    .compose-statusbar {
+      position: static;
+      padding: 8px 10px;
+    }
+    .ribbon-group {
+      padding-inline: 4px;
+    }
+    .hide-compact {
+      display: none;
+    }
+    .compose-ruler {
+      display: none;
+    }
+    .compose-desk {
+      padding: 0 10px 32px;
+    }
+    .compose-paper-sheet {
+      margin: 10px 0 16px;
+      padding: 20px 16px;
+    }
+    .compose-paper-sheet.is-pageless {
+      width: calc(100% + 20px);
+      margin: 0 -10px 16px;
+      padding: 20px 16px;
+    }
+    .compose-doc-section {
       margin-left: 0;
       padding-left: 12px;
     }

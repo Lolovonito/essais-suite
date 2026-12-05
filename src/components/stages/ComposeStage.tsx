@@ -1,19 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AtSign,
-  Bold,
   BookOpen,
   Compass,
-  Eye,
-  EyeOff,
-  Heading2,
-  Italic,
+  FileText,
+  Layers,
   Link2,
-  List,
-  ListOrdered,
-  Network,
+  ListTree,
+  Maximize2,
+  Minus,
   Plus,
-  Quote,
   X,
 } from 'lucide-react';
 import {
@@ -26,6 +21,16 @@ import {
   formatParentheticalCitation,
   formatShortSourceBadge,
 } from '../../core/apa.ts';
+import {
+  analyzeActiveBlockStyle,
+  applyEditorFormatAction,
+  computeDocumentStats,
+  findTextMatches,
+  replaceAllInText,
+  replaceMatchInText,
+  type ComposeBlockSlice,
+  type EditorFormatAction,
+} from '../../core/editorTools.ts';
 import { DOCUMENT_TYPE_META } from '../../core/sampleProject.ts';
 import type {
   AcademicSource,
@@ -45,6 +50,72 @@ import { LogicMirrorPanel } from '../LogicMirrorPanel.tsx';
 import { ResearchPanel } from '../ResearchPanel.tsx';
 import { AnchoredPopover } from '../ui/AnchoredPopover.tsx';
 import { ModalDialog } from '../ui/ModalDialog.tsx';
+import { ComposeFindBar } from './ComposeFindBar.tsx';
+import {
+  ComposeRibbon,
+  DEFAULT_COMPOSE_PREFS,
+  type ComposeFontKey,
+  type ComposeViewPrefs,
+} from './ComposeRibbon.tsx';
+
+const PREFS_STORAGE_KEY = 'essais.composePrefs.v1';
+const MAX_UNDO_HISTORY = 50;
+const RULER_TICKS_CM = Array.from({ length: 22 }, (_, i) => i);
+
+const FONT_STACK_MAP: Record<ComposeFontKey, string> = {
+  garamond: "'EB Garamond', Georgia, 'Times New Roman', serif",
+  times: "'Times New Roman', Times, serif",
+  georgia: "Georgia, 'Times New Roman', serif",
+  sans: "'IBM Plex Sans', system-ui, -apple-system, sans-serif",
+};
+
+interface ProseSnapshot {
+  intro: string;
+  facets: Array<{ id: string; content: string }>;
+  conclusion: string;
+}
+
+function loadComposePrefs(): ComposeViewPrefs {
+  try {
+    const raw = window.localStorage.getItem(PREFS_STORAGE_KEY);
+    if (!raw) return DEFAULT_COMPOSE_PREFS;
+    const parsed = JSON.parse(raw) as Partial<ComposeViewPrefs>;
+    return {
+      ...DEFAULT_COMPOSE_PREFS,
+      ...parsed,
+      fontSizePt:
+        typeof parsed.fontSizePt === 'number'
+          ? Math.max(10, Math.min(20, parsed.fontSizePt))
+          : DEFAULT_COMPOSE_PREFS.fontSizePt,
+      zoom:
+        typeof parsed.zoom === 'number'
+          ? Math.max(0.9, Math.min(1.25, parsed.zoom))
+          : DEFAULT_COMPOSE_PREFS.zoom,
+    };
+  } catch {
+    return DEFAULT_COMPOSE_PREFS;
+  }
+}
+
+function captureSnapshot(project: EssayProject): ProseSnapshot {
+  return {
+    intro: project.intro.content,
+    facets: project.facets.map((f) => ({ id: f.id, content: f.content })),
+    conclusion: project.conclusion.content,
+  };
+}
+
+function applySnapshot(prev: EssayProject, snap: ProseSnapshot): EssayProject {
+  const facetContentMap = new Map(snap.facets.map((f) => [f.id, f.content]));
+  return {
+    ...prev,
+    intro: { ...prev.intro, content: snap.intro },
+    facets: prev.facets.map((f) =>
+      facetContentMap.has(f.id) ? { ...f, content: facetContentMap.get(f.id)! } : f
+    ),
+    conclusion: { ...prev.conclusion, content: snap.conclusion },
+  };
+}
 
 interface ComposeStageProps {
   project: EssayProject;
@@ -99,20 +170,83 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
   isReadOnly = false,
   footer,
 }) => {
-  const [openCiteMenu, setOpenCiteMenu] = useState<string | null>(null);
-  const [openConnectorMenu, setOpenConnectorMenu] = useState<string | null>(null);
+  const [prefs, setPrefs] = useState<ComposeViewPrefs>(loadComposePrefs);
+  const [showLeftPane, setShowLeftPane] = useState(true);
+  const [showRightPane, setShowRightPane] = useState(true);
+  const [leftPaneTab, setLeftPaneTab] = useState<'outline' | 'research'>('research');
   const [internalFocusMode, setInternalFocusMode] = useState(false);
   const focusWriteMode = controlledFocusMode ?? internalFocusMode;
-  const toggleFocusMode = () => {
-    if (onToggleFocusWriteMode) onToggleFocusWriteMode();
-    else setInternalFocusMode((v) => !v);
-  };
+
+  const [openCiteMenu, setOpenCiteMenu] = useState<string | null>(null);
+  const [openConnectorMenu, setOpenConnectorMenu] = useState<string | null>(null);
   const [activeBlockKey, setActiveBlockKey] = useState<string>(focusedBlockId || 'intro');
   const [showDiagramModal, setShowDiagramModal] = useState(false);
+  const [showCompass, setShowCompass] = useState(true);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [cursorMap, setCursorMap] = useState<Record<string, { start: number; end: number }>>({});
   const [atTriggerMap, setAtTriggerMap] = useState<Record<string, number | null>>({});
+
+  // Find & replace state
+  const [showFindBar, setShowFindBar] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceText, setReplaceText] = useState('');
+  const [caseSensitive, setCaseSensitive] = useState(false);
+  const [activeMatchIndex, setActiveMatchIndex] = useState(0);
+
+  // Undo / Redo stacks
+  const [undoStack, setUndoStack] = useState<ProseSnapshot[]>([]);
+  const [redoStack, setRedoStack] = useState<ProseSnapshot[]>([]);
+  const typingTimerRef = useRef<number | null>(null);
+  const pendingSnapRef = useRef<ProseSnapshot | null>(null);
+
+  // TTS state
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
   const lastCiteSignalRef = useRef<number>(citeTriggerSignal ?? 0);
+  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const workstationRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const root = workstationRef.current;
+    const ribbon = root?.querySelector('.compose-ribbon') as HTMLElement | null;
+    if (!root || !ribbon) return;
+    const updateRibbonHeight = () => {
+      root.style.setProperty('--ribbon-h', `${Math.ceil(ribbon.getBoundingClientRect().height)}px`);
+    };
+    updateRibbonHeight();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateRibbonHeight) : null;
+    ro?.observe(ribbon);
+    window.addEventListener('resize', updateRibbonHeight);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', updateRibbonHeight);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [prefs]);
+
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const toggleFocusMode = useCallback(() => {
+    if (onToggleFocusWriteMode) onToggleFocusWriteMode();
+    else setInternalFocusMode((v) => !v);
+  }, [onToggleFocusWriteMode]);
+
+  const effectiveShowLeft = !focusWriteMode && showLeftPane;
+  const effectiveShowRight = !focusWriteMode && showRightPane;
 
   const docSpec =
     DOCUMENT_TYPE_META[project.meta.documentType ?? 'ensayo'] ?? DOCUMENT_TYPE_META.ensayo;
@@ -123,7 +257,53 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     if (focusedBlockId) setActiveBlockKey(focusedBlockId);
   }, [focusedBlockId]);
 
-  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const resolvedActiveKey = useMemo(() => {
+    if (
+      activeBlockKey === 'intro' ||
+      activeBlockKey === 'conclusion' ||
+      project.facets.some((f) => f.id === activeBlockKey)
+    ) {
+      return activeBlockKey;
+    }
+    return 'intro';
+  }, [activeBlockKey, project.facets]);
+
+  const blockSlices: ComposeBlockSlice[] = useMemo(
+    () => [
+      { key: 'intro', label: docSpec.introLabel, text: project.intro.content },
+      ...project.facets.map((f, idx) => ({
+        key: f.id,
+        label: `P${idx + 1}: ${f.title || docRoles[f.kind]?.label || 'Apartado'}`,
+        text: f.content,
+      })),
+      { key: 'conclusion', label: docSpec.conclusionLabel, text: project.conclusion.content },
+    ],
+    [project.intro.content, project.facets, project.conclusion.content, docSpec, docRoles]
+  );
+
+  const activeSlice =
+    blockSlices.find((b) => b.key === resolvedActiveKey) ?? blockSlices[0];
+
+  const docStats = useMemo(
+    () => computeDocumentStats(blockSlices.map((b) => b.text).join('\n\n')),
+    [blockSlices]
+  );
+
+  const activeStyleReport = useMemo(
+    () => analyzeActiveBlockStyle(activeSlice.key, activeSlice.label, activeSlice.text),
+    [activeSlice]
+  );
+
+  const findMatches = useMemo(
+    () => (showFindBar ? findTextMatches(blockSlices, findQuery, caseSensitive) : []),
+    [showFindBar, blockSlices, findQuery, caseSensitive]
+  );
+
+  useEffect(() => {
+    setActiveMatchIndex((prev) =>
+      findMatches.length === 0 ? 0 : Math.min(prev, findMatches.length - 1)
+    );
+  }, [findMatches.length]);
 
   useEffect(() => {
     if (citeTriggerSignal && citeTriggerSignal !== lastCiteSignalRef.current) {
@@ -147,17 +327,89 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     }
   }, [citeTriggerSignal, activeBlockKey, project.facets]);
 
-  const sourceMap = new Map(project.sources.map((s) => [s.id, s]));
-  const cardMap = new Map(project.cards.map((c) => [c.id, c]));
+  const sourceMap = useMemo(
+    () => new Map(project.sources.map((s) => [s.id, s])),
+    [project.sources]
+  );
+  const cardMap = useMemo(
+    () => new Map(project.cards.map((c) => [c.id, c])),
+    [project.cards]
+  );
 
-  const restoreCursor = (key: string, nextCursor: number) => {
+  const pushHistorySnapshot = useCallback((snap: ProseSnapshot) => {
+    setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+    setRedoStack([]);
+  }, []);
+
+  const commitInstantHistory = useCallback(() => {
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    const snap = pendingSnapRef.current ?? captureSnapshot(project);
+    pendingSnapRef.current = null;
+    pushHistorySnapshot(snap);
+  }, [project, pushHistorySnapshot]);
+
+  const handleUndo = useCallback(() => {
+    if (isReadOnly || undoStack.length === 0) return;
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+      pendingSnapRef.current = null;
+    }
+    const previous = undoStack[undoStack.length - 1];
+    const current = captureSnapshot(project);
+    setUndoStack((s) => s.slice(0, -1));
+    setRedoStack((r) => [...r.slice(-(MAX_UNDO_HISTORY - 1)), current]);
+    onChangeProject((prev) => applySnapshot(prev, previous));
+  }, [isReadOnly, undoStack, project, onChangeProject]);
+
+  const handleRedo = useCallback(() => {
+    if (isReadOnly || redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    const current = captureSnapshot(project);
+    setRedoStack((r) => r.slice(0, -1));
+    setUndoStack((s) => [...s.slice(-(MAX_UNDO_HISTORY - 1)), current]);
+    onChangeProject((prev) => applySnapshot(prev, next));
+  }, [isReadOnly, redoStack, project, onChangeProject]);
+
+  const restoreCursor = (key: string, start: number, end = start) => {
     window.requestAnimationFrame(() => {
       const el = textareaRefs.current[key];
       if (el) {
         el.focus();
-        el.setSelectionRange(nextCursor, nextCursor);
+        el.setSelectionRange(start, end);
       }
     });
+  };
+
+  const jumpToBlock = (key: string, selectRange?: { start: number; end: number }) => {
+    setActiveBlockKey(key);
+    if (key !== 'intro' && key !== 'conclusion') {
+      onFocusBlock(key);
+    }
+    window.requestAnimationFrame(() => {
+      const el = textareaRefs.current[key];
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (selectRange) {
+          el.setSelectionRange(selectRange.start, selectRange.end);
+        }
+      } else {
+        document.getElementById(`block-${key}`)?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+      }
+    });
+  };
+
+  const targetFromKey = (key: string): 'intro' | 'conclusion' | { facetId: string } => {
+    if (key === 'intro') return 'intro';
+    if (key === 'conclusion') return 'conclusion';
+    return { facetId: key };
   };
 
   const insertTextIntoBlock = (
@@ -167,6 +419,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     sourceId?: string,
     replaceAtTrigger = false
   ) => {
+    commitInstantHistory();
     const pos = cursorMap[key];
     const atIndex = replaceAtTrigger ? atTriggerMap[key] : null;
     let nextCursorPos = 0;
@@ -247,6 +500,18 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     selectionStart: number,
     updater: (nextVal: string) => void
   ) => {
+    if (!pendingSnapRef.current) {
+      pendingSnapRef.current = captureSnapshot(project);
+    }
+    if (typingTimerRef.current !== null) window.clearTimeout(typingTimerRef.current);
+    typingTimerRef.current = window.setTimeout(() => {
+      if (pendingSnapRef.current) {
+        pushHistorySnapshot(pendingSnapRef.current);
+        pendingSnapRef.current = null;
+      }
+      typingTimerRef.current = null;
+    }, 600);
+
     setActiveBlockKey(key);
     setCursorMap((m) => ({ ...m, [key]: { start: selectionStart, end: selectionStart } }));
     if (selectionStart > 0 && val[selectionStart - 1] === '@') {
@@ -257,67 +522,179 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     updater(val);
   };
 
-  const applyEditorFormat = (
-    format: 'bold' | 'italic' | 'heading' | 'ul' | 'ol' | 'quote'
-  ) => {
-    const key =
-      activeBlockKey === 'intro' ||
-      activeBlockKey === 'conclusion' ||
-      project.facets.some((f) => f.id === activeBlockKey)
-        ? activeBlockKey
-        : 'intro';
-    const el = textareaRefs.current[key];
-    const currentText =
-      key === 'intro'
-        ? project.intro.content
-        : key === 'conclusion'
-          ? project.conclusion.content
-          : (project.facets.find((f) => f.id === key)?.content ?? '');
+  const applyEditorFormat = useCallback(
+    (action: EditorFormatAction) => {
+      if (isReadOnly) return;
+      commitInstantHistory();
+      const key = resolvedActiveKey;
+      const el = textareaRefs.current[key];
+      const currentText =
+        key === 'intro'
+          ? project.intro.content
+          : key === 'conclusion'
+            ? project.conclusion.content
+            : (project.facets.find((f) => f.id === key)?.content ?? '');
 
-    const selStart = el?.selectionStart ?? cursorMap[key]?.start ?? currentText.length;
-    const selEnd = el?.selectionEnd ?? cursorMap[key]?.end ?? selStart;
-    const selected = currentText.slice(selStart, selEnd);
+      const selStart = el?.selectionStart ?? cursorMap[key]?.start ?? currentText.length;
+      const selEnd = el?.selectionEnd ?? cursorMap[key]?.end ?? selStart;
+      const res = applyEditorFormatAction(currentText, selStart, selEnd, action);
 
-    let replacement = '';
-    if (format === 'bold') {
-      replacement = `**${selected || 'texto destacado'}**`;
-    } else if (format === 'italic') {
-      replacement = `*${selected || 'énfasis o título'}*`;
-    } else if (format === 'heading') {
-      const prefix = selStart > 0 && currentText[selStart - 1] !== '\n' ? '\n\n## ' : '## ';
-      replacement = `${prefix}${selected || 'Subtítulo de apartado'}`;
-    } else if (format === 'ul') {
-      const lines = (selected || 'Primer punto').split('\n');
-      const body = lines.map((l) => `- ${l.replace(/^[-*]\s*/, '')}`).join('\n');
-      const prefix = selStart > 0 && currentText[selStart - 1] !== '\n' ? '\n' : '';
-      replacement = `${prefix}${body}`;
-    } else if (format === 'ol') {
-      const lines = (selected || 'Primer paso').split('\n');
-      const body = lines.map((l, i) => `${i + 1}. ${l.replace(/^\d+\.\s*/, '')}`).join('\n');
-      const prefix = selStart > 0 && currentText[selStart - 1] !== '\n' ? '\n' : '';
-      replacement = `${prefix}${body}`;
-    } else {
-      replacement = selected ? `«${selected}»` : '\n> Cita en bloque o idea clave';
-    }
+      onChangeProject((prev) => {
+        if (key === 'intro') {
+          return { ...prev, intro: { ...prev.intro, content: res.nextText } };
+        }
+        if (key === 'conclusion') {
+          return { ...prev, conclusion: { ...prev.conclusion, content: res.nextText } };
+        }
+        return {
+          ...prev,
+          facets: prev.facets.map((f) => (f.id === key ? { ...f, content: res.nextText } : f)),
+        };
+      });
 
-    const nextText = `${currentText.slice(0, selStart)}${replacement}${currentText.slice(selEnd)}`;
-    const nextCursor = selStart + replacement.length;
+      setCursorMap((m) => ({
+        ...m,
+        [key]: { start: res.nextCursorStart, end: res.nextCursorEnd },
+      }));
+      restoreCursor(key, res.nextCursorStart, res.nextCursorEnd);
+    },
+    [isReadOnly, commitInstantHistory, resolvedActiveKey, project, cursorMap, onChangeProject]
+  );
 
+  const handleApplyClicheFix = (matchedText: string, replacement: string) => {
+    if (isReadOnly) return;
+    commitInstantHistory();
+    const key = resolvedActiveKey;
     onChangeProject((prev) => {
-      if (key === 'intro') {
-        return { ...prev, intro: { ...prev.intro, content: nextText } };
-      }
+      const replaceOnce = (txt: string) => {
+        const idx = txt.toLowerCase().indexOf(matchedText.toLowerCase());
+        if (idx === -1) return txt;
+        const after = txt.slice(idx + matchedText.length);
+        const before = txt.slice(0, idx);
+        const joined = replacement
+          ? `${before}${replacement}${after}`
+          : `${before}${after.replace(/^\s+/, '')}`;
+        return joined.replace(/ {2,}/g, ' ');
+      };
+      if (key === 'intro') return { ...prev, intro: { ...prev.intro, content: replaceOnce(prev.intro.content) } };
       if (key === 'conclusion') {
-        return { ...prev, conclusion: { ...prev.conclusion, content: nextText } };
+        return { ...prev, conclusion: { ...prev.conclusion, content: replaceOnce(prev.conclusion.content) } };
       }
       return {
         ...prev,
-        facets: prev.facets.map((f) => (f.id === key ? { ...f, content: nextText } : f)),
+        facets: prev.facets.map((f) => (f.id === key ? { ...f, content: replaceOnce(f.content) } : f)),
       };
     });
+  };
 
-    setCursorMap((m) => ({ ...m, [key]: { start: nextCursor, end: nextCursor } }));
-    restoreCursor(key, nextCursor);
+  const handleToggleSpeak = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (isSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsSpeaking(false);
+      return;
+    }
+    const textToRead =
+      activeSlice.text.trim() || blockSlices.map((b) => b.text).join('\n\n').trim();
+    if (!textToRead) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(textToRead);
+    utterance.lang = 'es-MX';
+    utterance.rate = 0.98;
+    utterance.onend = () => setIsSpeaking(false);
+    utterance.onerror = () => setIsSpeaking(false);
+    setIsSpeaking(true);
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const focusMatchAt = (index: number) => {
+    if (findMatches.length === 0) return;
+    const bounded = ((index % findMatches.length) + findMatches.length) % findMatches.length;
+    setActiveMatchIndex(bounded);
+    const match = findMatches[bounded];
+    jumpToBlock(match.blockKey, { start: match.start, end: match.end });
+  };
+
+  const handleReplaceOne = () => {
+    if (isReadOnly || findMatches.length === 0) return;
+    const match = findMatches[Math.min(activeMatchIndex, findMatches.length - 1)];
+    commitInstantHistory();
+    onChangeProject((prev) => {
+      if (match.blockKey === 'intro') {
+        return {
+          ...prev,
+          intro: {
+            ...prev.intro,
+            content: replaceMatchInText(prev.intro.content, match.start, match.end, replaceText),
+          },
+        };
+      }
+      if (match.blockKey === 'conclusion') {
+        return {
+          ...prev,
+          conclusion: {
+            ...prev.conclusion,
+            content: replaceMatchInText(
+              prev.conclusion.content,
+              match.start,
+              match.end,
+              replaceText
+            ),
+          },
+        };
+      }
+      return {
+        ...prev,
+        facets: prev.facets.map((f) =>
+          f.id === match.blockKey
+            ? { ...f, content: replaceMatchInText(f.content, match.start, match.end, replaceText) }
+            : f
+        ),
+      };
+    });
+  };
+
+  const handleReplaceAll = () => {
+    if (isReadOnly || !findQuery) return;
+    commitInstantHistory();
+    onChangeProject((prev) => ({
+      ...prev,
+      intro: {
+        ...prev.intro,
+        content: replaceAllInText(prev.intro.content, findQuery, replaceText, caseSensitive)
+          .nextText,
+      },
+      facets: prev.facets.map((f) => ({
+        ...f,
+        content: replaceAllInText(f.content, findQuery, replaceText, caseSensitive).nextText,
+      })),
+      conclusion: {
+        ...prev.conclusion,
+        content: replaceAllInText(prev.conclusion.content, findQuery, replaceText, caseSensitive)
+          .nextText,
+      },
+    }));
+  };
+
+  const handleWorkspaceKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'b') {
+      e.preventDefault();
+      applyEditorFormat('bold');
+    } else if (key === 'i') {
+      e.preventDefault();
+      applyEditorFormat('italic');
+    } else if (key === 'h' || key === 'f') {
+      e.preventDefault();
+      setShowFindBar((v) => !v);
+    } else if (key === 'z' && !e.shiftKey && undoStack.length > 0) {
+      e.preventDefault();
+      handleUndo();
+    } else if (((key === 'z' && e.shiftKey) || key === 'y') && redoStack.length > 0) {
+      e.preventDefault();
+      handleRedo();
+    }
   };
 
   const renderConnectorMenu = (key: string, target: 'intro' | 'conclusion' | { facetId: string }) => {
@@ -338,7 +715,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               setOpenConnectorMenu(isOpen ? null : key);
             }}
           >
-            <Link2 size={14} strokeWidth={1.5} aria-hidden="true" /> Conectores
+            <Link2 size={13} strokeWidth={1.5} aria-hidden="true" /> Conectores
           </button>
         }
       >
@@ -385,7 +762,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
               setOpenCiteMenu(isOpen ? null : key);
             }}
           >
-            <BookOpen size={14} strokeWidth={1.5} aria-hidden="true" /> Citar APA
+            <BookOpen size={13} strokeWidth={1.5} aria-hidden="true" /> Citar APA
           </button>
         }
       >
@@ -419,405 +796,605 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
     );
   };
 
+  const bodyModeClass = [
+    'compose-body',
+    effectiveShowLeft ? 'has-left' : 'no-left',
+    effectiveShowRight ? 'has-right' : 'no-right',
+  ].join(' ');
+
+  const sheetCssVars = {
+    '--editor-font': FONT_STACK_MAP[prefs.font],
+    '--editor-size': `${prefs.fontSizePt}pt`,
+    '--editor-leading': String(prefs.lineHeight),
+    '--editor-align': prefs.align,
+    '--editor-indent': prefs.apaIndent ? '2.4em' : '0em',
+    '--doc-zoom': String(prefs.zoom),
+  } as React.CSSProperties;
+
+  const wordTarget = project.advisorGuidelines?.wordCountTarget;
+
   return (
-    <section className={focusWriteMode ? 'compose-focus' : 'compose-3col'}>
-      {!focusWriteMode && (
-        <ResearchPanel
-          layout="drawer"
-          documentType={project.meta.documentType}
-          advisorGuidelines={project.advisorGuidelines}
-          sources={project.sources}
-          cards={project.cards}
-          usedSourceIds={diagnostics.usedSourceIds}
-          onSaveSource={onSaveSource}
-          onRemoveSource={onRemoveSource}
-          onOpenReader={onOpenReader}
-          onQuickCite={onQuickCite}
-          onCreateCard={onCreateCard}
-          onUpdateCard={onUpdateCard}
-          onInsertCardIntoActive={onInsertCardIntoActive}
-          onDeleteCard={onDeleteCard}
+    <section
+      ref={workstationRef}
+      className="compose-workstation"
+      onKeyDown={handleWorkspaceKeyDown}
+    >
+      <ComposeRibbon
+        prefs={prefs}
+        onChangePrefs={setPrefs}
+        canUndo={undoStack.length > 0}
+        canRedo={redoStack.length > 0}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+        onFormat={applyEditorFormat}
+        sources={project.sources}
+        onInsertConnector={(phrase) =>
+          insertTextIntoBlock(resolvedActiveKey, targetFromKey(resolvedActiveKey), phrase)
+        }
+        onInsertCitation={(src, style) =>
+          insertInlineCitation(resolvedActiveKey, targetFromKey(resolvedActiveKey), src, style)
+        }
+        onOpenDiagrams={() => setShowDiagramModal(true)}
+        showFindBar={showFindBar}
+        onToggleFindBar={() => setShowFindBar((v) => !v)}
+        isSpeaking={isSpeaking}
+        onToggleSpeak={handleToggleSpeak}
+        activeBlockLabel={activeSlice.label}
+        activeBlockHasText={activeSlice.text.trim().length > 0}
+        styleReport={activeStyleReport}
+        onApplyClicheFix={handleApplyClicheFix}
+        showLeftPane={showLeftPane}
+        showRightPane={showRightPane}
+        onToggleLeftPane={() => {
+          if (focusWriteMode) {
+            toggleFocusMode();
+            setShowLeftPane(true);
+          } else {
+            setShowLeftPane((v) => !v);
+          }
+        }}
+        onToggleRightPane={() => {
+          if (focusWriteMode) {
+            toggleFocusMode();
+            setShowRightPane(true);
+          } else {
+            setShowRightPane((v) => !v);
+          }
+        }}
+        focusWriteMode={focusWriteMode}
+        onToggleFocusMode={toggleFocusMode}
+        isReadOnly={isReadOnly}
+      />
+
+      {showFindBar && (
+        <ComposeFindBar
+          query={findQuery}
+          replacement={replaceText}
+          caseSensitive={caseSensitive}
+          matchCount={findMatches.length}
+          activeMatchIndex={activeMatchIndex}
+          onChangeQuery={setFindQuery}
+          onChangeReplacement={setReplaceText}
+          onToggleCaseSensitive={() => setCaseSensitive((v) => !v)}
+          onPrev={() => focusMatchAt(activeMatchIndex - 1)}
+          onNext={() => focusMatchAt(activeMatchIndex + 1)}
+          onReplaceOne={handleReplaceOne}
+          onReplaceAll={handleReplaceAll}
+          onClose={() => setShowFindBar(false)}
+          isReadOnly={isReadOnly}
         />
       )}
 
-      <div className="compose-center">
-        <div className="compose-sheet-inner">
-        <div className="composer-docs-toolbar no-print" role="toolbar" aria-label="Herramientas de edición manual">
-          <div className="docs-toolbar-group">
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => applyEditorFormat('bold')}
-              aria-label="Negrita"
-              title="Negrita (**texto**)"
-            >
-              <Bold size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => applyEditorFormat('italic')}
-              aria-label="Cursiva"
-              title="Cursiva (*texto*)"
-            >
-              <Italic size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => applyEditorFormat('heading')}
-              aria-label="Subtítulo de apartado"
-              title="Insertar subtítulo (##)"
-            >
-              <Heading2 size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-            <span className="docs-toolbar-sep" aria-hidden="true" />
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => applyEditorFormat('ul')}
-              aria-label="Lista con viñetas"
-              title="Lista con viñetas"
-            >
-              <List size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => applyEditorFormat('ol')}
-              aria-label="Lista numerada"
-              title="Lista numerada"
-            >
-              <ListOrdered size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => applyEditorFormat('quote')}
-              aria-label="Comillas o cita en bloque"
-              title="Comillas o cita en bloque"
-            >
-              <Quote size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => {
-                setOpenConnectorMenu(null);
-                setOpenCiteMenu(activeBlockKey);
-              }}
-              aria-label="Insertar cita APA"
-              title="Insertar cita APA en el bloque activo"
-            >
-              <AtSign size={14} strokeWidth={1.6} aria-hidden="true" />
-              <span>Citar</span>
-            </button>
-          </div>
-          <div className="docs-toolbar-group">
-            <button
-              type="button"
-              className="docs-tool-btn"
-              onClick={() => setShowDiagramModal(true)}
-              title="Crear o insertar figuras Mermaid y tablas APA 7"
-            >
-              <Network size={14} strokeWidth={1.5} aria-hidden="true" />
-              <span>Figuras / Tablas</span>
-            </button>
-            <button
-              type="button"
-              className={`docs-tool-btn ${focusWriteMode ? 'active' : ''}`}
-              aria-pressed={focusWriteMode}
-              onClick={toggleFocusMode}
-              title="Ocultar paneles laterales para concentrarte al escribir"
-            >
-              {focusWriteMode ? (
-                <Eye size={14} strokeWidth={1.5} aria-hidden="true" />
-              ) : (
-                <EyeOff size={14} strokeWidth={1.5} aria-hidden="true" />
-              )}
-              <span>{focusWriteMode ? 'Ver paneles' : 'Modo enfoque'}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="compose-heading-panel">
-          <div className="row-between wrap-row">
-            <span className="muted-xs mono-num">
-              {docSpec.label} · {diagnostics.totalWords} palabras · {diagnostics.ownVoicePercent}% voz propia
-            </span>
-          </div>
-          <textarea
-            className="compose-title-input"
-            rows={1}
-            aria-label={`Título de tu ${docSpec.label.toLowerCase()}`}
-            placeholder={`Título de tu ${docSpec.label.toLowerCase()}…`}
-            value={project.meta.title}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.preventDefault();
-            }}
-            onChange={(e) =>
-              onChangeProject((p) => ({
-                ...p,
-                meta: { ...p.meta, title: e.target.value.replace(/\r?\n/g, ' ') },
-              }))
-            }
-          />
-          {(project.etapa3.refinedProblem || project.etapa1.initialProblem) && (
-            <div className="compass-strip">
-              <Compass size={15} strokeWidth={1.5} aria-hidden="true" />
-              <span>
-                <strong>Brújula:</strong> {project.etapa3.refinedProblem || project.etapa1.initialProblem}
-              </span>
+      <div className={bodyModeClass}>
+        {effectiveShowLeft && (
+          <aside className="compose-left-pane no-print" aria-label="Esquema y fichero">
+            <div className="compose-left-tabs">
+              <div className="seg-group stretch" role="tablist" aria-label="Navegación lateral">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={leftPaneTab === 'outline'}
+                  className={leftPaneTab === 'outline' ? 'seg-tab active' : 'seg-tab'}
+                  onClick={() => setLeftPaneTab('outline')}
+                >
+                  <ListTree size={13} strokeWidth={1.6} aria-hidden="true" /> Esquema
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={leftPaneTab === 'research'}
+                  className={leftPaneTab === 'research' ? 'seg-tab active' : 'seg-tab'}
+                  onClick={() => setLeftPaneTab('research')}
+                >
+                  <Layers size={13} strokeWidth={1.6} aria-hidden="true" /> Fichero ({project.cards.length})
+                </button>
+              </div>
             </div>
-          )}
-        </div>
 
-        <article id="block-intro" className="compose-block">
-          <div className="row-between wrap-row">
-            <span className="part-badge">{docSpec.introLabel}</span>
-            <div className="row-end wrap-row">
-              <span className="muted-xs mono-num">{countWords(project.intro.content)} pal.</span>
-              {renderConnectorMenu('intro', 'intro')}
-              {renderCiteMenu('intro', 'intro')}
-            </div>
-          </div>
-          {project.intro.planHook && (
-            <p className="plan-whisper">Plan: {project.intro.planHook}</p>
-          )}
-          <textarea
-            ref={(el) => {
-              textareaRefs.current.intro = el;
-            }}
-            className="prose-editor"
-            aria-label={`Redacción de ${docSpec.introLabel}`}
-            rows={5}
-            placeholder={docProfile.stage6.introPlaceholder}
-            value={project.intro.content}
-            onFocus={() => setActiveBlockKey('intro')}
-            onSelect={(e) => {
-              const start = e.currentTarget.selectionStart;
-              const end = e.currentTarget.selectionEnd;
-              setActiveBlockKey('intro');
-              setCursorMap((m) => ({ ...m, intro: { start, end } }));
-            }}
-            onChange={(e) =>
-              handleProseChange('intro', e.target.value, e.target.selectionStart, (nextVal) =>
-                onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: nextVal } }))
-              )
-            }
-          />
-        </article>
-
-        {project.facets.map((facet, idx) => {
-          const linked = facet.linkedCardIds
-            .map((id) => cardMap.get(id))
-            .filter((c): c is StudioCard => Boolean(c));
-          const roleInfo = docRoles[facet.kind] ?? docRoles.juicio_propio;
-          const isInserted = recentlyInsertedBlockId === facet.id;
-
-          return (
-            <article
-              key={facet.id}
-              id={`block-${facet.id}`}
-              className={`compose-block ${focusedBlockId === facet.id ? 'focused' : ''} ${
-                dragOverId === facet.id ? 'drag-over' : ''
-              } ${isInserted ? 'just-inserted' : ''}`}
-              onClick={() => onFocusBlock(facet.id)}
-              onFocus={() => onFocusBlock(facet.id)}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverId(facet.id);
-              }}
-              onDragLeave={() => setDragOverId(null)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverId(null);
-                const cardId = e.dataTransfer.getData('application/x-essais-card');
-                if (cardId) onDropCardOnFacet(facet.id, cardId);
-              }}
-            >
-              <div className="row-between wrap-row">
-                <span className="part-badge dev mono-num">
-                  P{idx + 1}: {roleInfo.label}
-                </span>
-                <div className="row-end wrap-row">
-                  <span className="muted-xs mono-num">{countWords(facet.content)} pal.</span>
-                  {renderConnectorMenu(facet.id, { facetId: facet.id })}
-                  {renderCiteMenu(facet.id, { facetId: facet.id })}
+            {leftPaneTab === 'outline' ? (
+              <nav className="compose-outline-list" aria-label="Esquema del documento">
+                <div className="outline-doc-title">
+                  <span className="muted-xs">{docSpec.label}</span>
+                  <strong>{project.meta.title.trim() || `Título de tu ${docSpec.label.toLowerCase()}`}</strong>
                 </div>
+
+                {blockSlices.map((slice) => {
+                  const wc = countWords(slice.text);
+                  const isActive = resolvedActiveKey === slice.key;
+                  return (
+                    <button
+                      key={slice.key}
+                      type="button"
+                      className={`compose-outline-item ${isActive ? 'active' : ''}`}
+                      onClick={() => jumpToBlock(slice.key)}
+                    >
+                      <span className="outline-item-label">{slice.label}</span>
+                      <span className="outline-item-words mono-num">{wc} pal.</span>
+                    </button>
+                  );
+                })}
+
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    className="action-outline sm outline-add-btn"
+                    onClick={() => onAddFacet('juicio_propio')}
+                  >
+                    <Plus size={13} strokeWidth={1.6} aria-hidden="true" /> {docProfile.stage6.addBlockBtnLabel}
+                  </button>
+                )}
+              </nav>
+            ) : (
+              <div className="compose-left-research">
+                <ResearchPanel
+                  layout="drawer"
+                  documentType={project.meta.documentType}
+                  advisorGuidelines={project.advisorGuidelines}
+                  sources={project.sources}
+                  cards={project.cards}
+                  usedSourceIds={diagnostics.usedSourceIds}
+                  onSaveSource={onSaveSource}
+                  onRemoveSource={onRemoveSource}
+                  onOpenReader={onOpenReader}
+                  onQuickCite={onQuickCite}
+                  onCreateCard={onCreateCard}
+                  onUpdateCard={onUpdateCard}
+                  onInsertCardIntoActive={onInsertCardIntoActive}
+                  onDeleteCard={onDeleteCard}
+                />
+              </div>
+            )}
+          </aside>
+        )}
+
+        <div className="compose-desk">
+          <div
+            className={`compose-ruler no-print ${prefs.pageMode === 'pageless' ? 'is-pageless' : ''}`}
+            aria-hidden="true"
+          >
+            <div className="compose-ruler-track">
+              {prefs.pageMode === 'page' && <span className="ruler-margin-left" />}
+              <div className="ruler-ticks">
+                {RULER_TICKS_CM.map((cm) => (
+                  <span key={cm} className="ruler-cm">
+                    <span className="ruler-cm-num mono-num">{cm}</span>
+                  </span>
+                ))}
+              </div>
+              {prefs.pageMode === 'page' && <span className="ruler-margin-right" />}
+            </div>
+          </div>
+
+          <div
+            className={`compose-paper-sheet ${prefs.pageMode === 'pageless' ? 'is-pageless' : ''}`}
+            style={sheetCssVars}
+          >
+            <header className="compose-sheet-header">
+              <div className="compose-running-head">
+                <span className="muted-xs mono-num">
+                  {docSpec.label.toUpperCase()} · {docStats.wordCount} PALABRAS · ~{docStats.estimatedPages}{' '}
+                  {docStats.estimatedPages === 1 ? 'PÁG.' : 'PÁGS.'} APA
+                </span>
+                {(project.etapa3.refinedProblem || project.etapa1.initialProblem) && (
+                  <button
+                    type="button"
+                    className="action-quiet sm"
+                    onClick={() => setShowCompass((v) => !v)}
+                  >
+                    <Compass size={13} strokeWidth={1.6} aria-hidden="true" />{' '}
+                    {showCompass ? 'Ocultar brújula' : 'Ver brújula'}
+                  </button>
+                )}
               </div>
 
-              <input
-                type="text"
-                className="inline-block-title"
-                aria-label={`Título del párrafo ${idx + 1}`}
-                value={facet.title}
+              <textarea
+                className="compose-title-input"
+                rows={1}
+                aria-label={`Título de tu ${docSpec.label.toLowerCase()}`}
+                placeholder={`Título de tu ${docSpec.label.toLowerCase()}…`}
+                value={project.meta.title}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.preventDefault();
+                }}
                 onChange={(e) =>
                   onChangeProject((p) => ({
                     ...p,
-                    facets: p.facets.map((f) =>
-                      f.id === facet.id ? { ...f, title: e.target.value } : f
-                    ),
+                    meta: { ...p.meta, title: e.target.value.replace(/\r?\n/g, ' ') },
                   }))
                 }
               />
 
-              {facet.planNote && <p className="plan-whisper">Plan: {facet.planNote}</p>}
+              {showCompass && (project.etapa3.refinedProblem || project.etapa1.initialProblem) && (
+                <div className="compass-strip">
+                  <Compass size={14} strokeWidth={1.5} aria-hidden="true" />
+                  <span>
+                    <strong>Brújula:</strong>{' '}
+                    {project.etapa3.refinedProblem || project.etapa1.initialProblem}
+                  </span>
+                </div>
+              )}
+            </header>
 
-              {facet.kind === 'digresion_reflexiva' && (
-                <label className="curiosity-check">
+            <article
+              id="block-intro"
+              className={`compose-doc-section ${resolvedActiveKey === 'intro' ? 'is-active' : ''}`}
+              onClick={() => setActiveBlockKey('intro')}
+            >
+              <div className="doc-section-bar no-print">
+                <span className="part-badge">{docSpec.introLabel}</span>
+                <div className="row-end wrap-row">
+                  <span className="muted-xs mono-num">
+                    {countWords(project.intro.content)} pal.
+                  </span>
+                  {renderConnectorMenu('intro', 'intro')}
+                  {renderCiteMenu('intro', 'intro')}
+                </div>
+              </div>
+              {project.intro.planHook && (
+                <p className="plan-whisper">Plan: {project.intro.planHook}</p>
+              )}
+              <textarea
+                ref={(el) => {
+                  textareaRefs.current.intro = el;
+                }}
+                spellCheck
+                lang="es"
+                className="compose-prose"
+                aria-label={`Redacción de ${docSpec.introLabel}`}
+                rows={5}
+                placeholder={docProfile.stage6.introPlaceholder}
+                value={project.intro.content}
+                onFocus={() => setActiveBlockKey('intro')}
+                onSelect={(e) => {
+                  const start = e.currentTarget.selectionStart;
+                  const end = e.currentTarget.selectionEnd;
+                  setActiveBlockKey('intro');
+                  setCursorMap((m) => ({ ...m, intro: { start, end } }));
+                }}
+                onChange={(e) =>
+                  handleProseChange('intro', e.target.value, e.target.selectionStart, (nextVal) =>
+                    onChangeProject((p) => ({ ...p, intro: { ...p.intro, content: nextVal } }))
+                  )
+                }
+              />
+            </article>
+
+            {project.facets.map((facet, idx) => {
+              const linked = facet.linkedCardIds
+                .map((id) => cardMap.get(id))
+                .filter((c): c is StudioCard => Boolean(c));
+              const roleInfo = docRoles[facet.kind] ?? docRoles.juicio_propio;
+              const isInserted = recentlyInsertedBlockId === facet.id;
+
+              return (
+                <article
+                  key={facet.id}
+                  id={`block-${facet.id}`}
+                  className={`compose-doc-section ${
+                    resolvedActiveKey === facet.id || focusedBlockId === facet.id ? 'is-active' : ''
+                  } ${dragOverId === facet.id ? 'drag-over' : ''} ${
+                    isInserted ? 'just-inserted' : ''
+                  }`}
+                  onClick={() => {
+                    setActiveBlockKey(facet.id);
+                    onFocusBlock(facet.id);
+                  }}
+                  onFocus={() => {
+                    setActiveBlockKey(facet.id);
+                    onFocusBlock(facet.id);
+                  }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverId(facet.id);
+                  }}
+                  onDragLeave={() => setDragOverId(null)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverId(null);
+                    const cardId = e.dataTransfer.getData('application/x-essais-card');
+                    if (cardId) onDropCardOnFacet(facet.id, cardId);
+                  }}
+                >
+                  <div className="doc-section-bar no-print">
+                    <span className="part-badge dev mono-num">
+                      P{idx + 1}: {roleInfo.label}
+                    </span>
+                    <div className="row-end wrap-row">
+                      <span className="muted-xs mono-num">{countWords(facet.content)} pal.</span>
+                      {renderConnectorMenu(facet.id, { facetId: facet.id })}
+                      {renderCiteMenu(facet.id, { facetId: facet.id })}
+                    </div>
+                  </div>
+
                   <input
-                    type="checkbox"
-                    checked={facet.reconnectsToTheme}
+                    type="text"
+                    className="inline-block-title"
+                    aria-label={`Título del párrafo ${idx + 1}`}
+                    value={facet.title}
                     onChange={(e) =>
                       onChangeProject((p) => ({
                         ...p,
                         facets: p.facets.map((f) =>
-                          f.id === facet.id ? { ...f, reconnectsToTheme: e.target.checked } : f
+                          f.id === facet.id ? { ...f, title: e.target.value } : f
                         ),
                       }))
                     }
                   />
-                  <span>Al final del párrafo reconecté esta idea lateral con la pregunta eje</span>
-                </label>
-              )}
 
+                  {facet.planNote && <p className="plan-whisper">Plan: {facet.planNote}</p>}
+
+                  {facet.kind === 'digresion_reflexiva' && (
+                    <label className="curiosity-check">
+                      <input
+                        type="checkbox"
+                        checked={facet.reconnectsToTheme}
+                        onChange={(e) =>
+                          onChangeProject((p) => ({
+                            ...p,
+                            facets: p.facets.map((f) =>
+                              f.id === facet.id ? { ...f, reconnectsToTheme: e.target.checked } : f
+                            ),
+                          }))
+                        }
+                      />
+                      <span>Al final del párrafo reconecté esta idea lateral con la pregunta eje</span>
+                    </label>
+                  )}
+
+                  <textarea
+                    ref={(el) => {
+                      textareaRefs.current[facet.id] = el;
+                    }}
+                    spellCheck
+                    lang="es"
+                    className="compose-prose"
+                    aria-label={`Redacción del apartado ${idx + 1}: ${facet.title}`}
+                    rows={5}
+                    placeholder={docProfile.stage6.facetPlaceholder}
+                    value={facet.content}
+                    onSelect={(e) => {
+                      const start = e.currentTarget.selectionStart;
+                      const end = e.currentTarget.selectionEnd;
+                      setActiveBlockKey(facet.id);
+                      setCursorMap((m) => ({ ...m, [facet.id]: { start, end } }));
+                    }}
+                    onChange={(e) =>
+                      handleProseChange(
+                        facet.id,
+                        e.target.value,
+                        e.target.selectionStart,
+                        (nextVal) =>
+                          onChangeProject((p) => ({
+                            ...p,
+                            facets: p.facets.map((f) =>
+                              f.id === facet.id ? { ...f, content: nextVal } : f
+                            ),
+                          }))
+                      )
+                    }
+                  />
+
+                  <div className="drop-tray">
+                    {linked.length === 0 ? (
+                      <span className="muted-xs">
+                        Arrastra una ficha desde la izquierda hasta aquí para vincular evidencia APA
+                      </span>
+                    ) : (
+                      <div className="attached-wrap">
+                        {linked.map((c) => {
+                          const s = c.sourceId ? sourceMap.get(c.sourceId) : undefined;
+                          return (
+                            <span key={c.id} className="attached-chip mono-num">
+                              <span>{s ? formatShortSourceBadge(s) : c.title}</span>
+                              <button
+                                type="button"
+                                className="attached-chip-remove"
+                                onClick={() =>
+                                  onChangeProject((p) => ({
+                                    ...p,
+                                    facets: p.facets.map((f) =>
+                                      f.id === facet.id
+                                        ? {
+                                            ...f,
+                                            linkedCardIds: f.linkedCardIds.filter(
+                                              (id) => id !== c.id
+                                            ),
+                                          }
+                                        : f
+                                    ),
+                                  }))
+                                }
+                                aria-label={`Desvincular ficha ${c.title}`}
+                              >
+                                <X size={12} strokeWidth={1.8} aria-hidden="true" />
+                              </button>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+
+            <div className="compose-add-row no-print">
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => onAddFacet('juicio_propio')}
+              >
+                <Plus size={14} strokeWidth={1.6} aria-hidden="true" />{' '}
+                {docProfile.stage6.addBlockBtnLabel}
+              </button>
+            </div>
+
+            <article
+              id="block-conclusion"
+              className={`compose-doc-section ${
+                resolvedActiveKey === 'conclusion' ? 'is-active' : ''
+              }`}
+              onClick={() => setActiveBlockKey('conclusion')}
+            >
+              <div className="doc-section-bar no-print">
+                <span className="part-badge end">{docSpec.conclusionLabel}</span>
+                <div className="row-end wrap-row">
+                  <span className="muted-xs mono-num">
+                    {countWords(project.conclusion.content)} pal.
+                  </span>
+                  {renderConnectorMenu('conclusion', 'conclusion')}
+                  {renderCiteMenu('conclusion', 'conclusion')}
+                </div>
+              </div>
+              {project.conclusion.planSynthesis && (
+                <p className="plan-whisper">Plan: {project.conclusion.planSynthesis}</p>
+              )}
               <textarea
                 ref={(el) => {
-                  textareaRefs.current[facet.id] = el;
+                  textareaRefs.current.conclusion = el;
                 }}
-                className="prose-editor"
-                aria-label={`Redacción del apartado ${idx + 1}: ${facet.title}`}
+                spellCheck
+                lang="es"
+                className="compose-prose"
+                aria-label={`Redacción de ${docSpec.conclusionLabel}`}
                 rows={5}
-                placeholder={docProfile.stage6.facetPlaceholder}
-                value={facet.content}
+                placeholder={docProfile.stage6.conclusionPlaceholder}
+                value={project.conclusion.content}
+                onFocus={() => setActiveBlockKey('conclusion')}
                 onSelect={(e) => {
                   const start = e.currentTarget.selectionStart;
                   const end = e.currentTarget.selectionEnd;
-                  setCursorMap((m) => ({ ...m, [facet.id]: { start, end } }));
+                  setActiveBlockKey('conclusion');
+                  setCursorMap((m) => ({ ...m, conclusion: { start, end } }));
                 }}
                 onChange={(e) =>
-                  handleProseChange(facet.id, e.target.value, e.target.selectionStart, (nextVal) =>
-                    onChangeProject((p) => ({
-                      ...p,
-                      facets: p.facets.map((f) =>
-                        f.id === facet.id ? { ...f, content: nextVal } : f
-                      ),
-                    }))
+                  handleProseChange(
+                    'conclusion',
+                    e.target.value,
+                    e.target.selectionStart,
+                    (nextVal) =>
+                      onChangeProject((p) => ({
+                        ...p,
+                        conclusion: { ...p.conclusion, content: nextVal },
+                      }))
                   )
                 }
               />
-
-              <div className="drop-tray">
-                {linked.length === 0 ? (
-                  <span className="muted-xs">
-                    Arrastra una ficha desde la izquierda hasta aquí para vincular evidencia APA
-                  </span>
-                ) : (
-                  <div className="attached-wrap">
-                    {linked.map((c) => {
-                      const s = c.sourceId ? sourceMap.get(c.sourceId) : undefined;
-                      return (
-                        <span key={c.id} className="attached-chip mono-num">
-                          <span>{s ? formatShortSourceBadge(s) : c.title}</span>
-                          <button
-                            type="button"
-                            className="attached-chip-remove"
-                            onClick={() =>
-                              onChangeProject((p) => ({
-                                ...p,
-                                facets: p.facets.map((f) =>
-                                  f.id === facet.id
-                                    ? {
-                                        ...f,
-                                        linkedCardIds: f.linkedCardIds.filter((id) => id !== c.id),
-                                      }
-                                    : f
-                                ),
-                              }))
-                            }
-                            aria-label={`Desvincular ficha ${c.title}`}
-                          >
-                            <X size={12} strokeWidth={1.8} aria-hidden="true" />
-                          </button>
-                        </span>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
             </article>
-          );
-        })}
 
-        <div className="compose-add-row">
-          <button
-            type="button"
-            className="action-outline sm"
-            onClick={() => onAddFacet('juicio_propio')}
-          >
-            <Plus size={14} strokeWidth={1.6} aria-hidden="true" /> {docProfile.stage6.addBlockBtnLabel}
-          </button>
-        </div>
-
-        <article id="block-conclusion" className="compose-block">
-          <div className="row-between wrap-row">
-            <span className="part-badge end">{docSpec.conclusionLabel}</span>
-            <div className="row-end wrap-row">
-              <span className="muted-xs mono-num">{countWords(project.conclusion.content)} pal.</span>
-              {renderConnectorMenu('conclusion', 'conclusion')}
-              {renderCiteMenu('conclusion', 'conclusion')}
-            </div>
+            <div className="compose-footer-wrap">{footer}</div>
           </div>
-          {project.conclusion.planSynthesis && (
-            <p className="plan-whisper">Plan: {project.conclusion.planSynthesis}</p>
-          )}
-          <textarea
-            ref={(el) => {
-              textareaRefs.current.conclusion = el;
-            }}
-            className="prose-editor"
-            aria-label={`Redacción de ${docSpec.conclusionLabel}`}
-            rows={5}
-            placeholder={docProfile.stage6.conclusionPlaceholder}
-            value={project.conclusion.content}
-            onFocus={() => setActiveBlockKey('conclusion')}
-            onSelect={(e) => {
-              const start = e.currentTarget.selectionStart;
-              const end = e.currentTarget.selectionEnd;
-              setActiveBlockKey('conclusion');
-              setCursorMap((m) => ({ ...m, conclusion: { start, end } }));
-            }}
-            onChange={(e) =>
-              handleProseChange('conclusion', e.target.value, e.target.selectionStart, (nextVal) =>
-                onChangeProject((p) => ({
-                  ...p,
-                  conclusion: { ...p.conclusion, content: nextVal },
-                }))
-              )
-            }
-          />
-        </article>
-
-        <div className="compose-footer-wrap">{footer}</div>
         </div>
+
+        {effectiveShowRight && (
+          <LogicMirrorPanel
+            layout="sidebar"
+            project={project}
+            diagnostics={diagnostics}
+            focusedBlockId={focusedBlockId}
+            onJumpToStage={onGoToStage}
+            onReorderFacets={(fromIdx, toIdx) => onMoveFacet(fromIdx, toIdx > fromIdx ? 1 : -1)}
+            onAddFacetFromMap={() => onAddFacet('juicio_propio')}
+            onChangeProject={onChangeProject}
+            onFocusBlock={(blockId) => onFocusBlock(blockId)}
+            canUseAi={canUseAi}
+            isReadOnly={isReadOnly}
+          />
+        )}
       </div>
 
-      {!focusWriteMode && (
-        <LogicMirrorPanel
-          layout="sidebar"
-          project={project}
-          diagnostics={diagnostics}
-          focusedBlockId={focusedBlockId}
-          onJumpToStage={onGoToStage}
-          onReorderFacets={(fromIdx, toIdx) => onMoveFacet(fromIdx, toIdx > fromIdx ? 1 : -1)}
-          onAddFacetFromMap={() => onAddFacet('juicio_propio')}
-          onChangeProject={onChangeProject}
-          onFocusBlock={(blockId) => onFocusBlock(blockId)}
-          canUseAi={canUseAi}
-          isReadOnly={isReadOnly}
-        />
-      )}
+      <footer className="compose-statusbar no-print" aria-label="Estado del manuscrito">
+        <div className="statusbar-group">
+          <span className="statusbar-active mono-num">{activeSlice.label}</span>
+          <span className="statusbar-sep" aria-hidden="true">·</span>
+          <span className="mono-num">
+            {docStats.estimatedPages} {docStats.estimatedPages === 1 ? 'pág.' : 'págs.'} APA
+          </span>
+          <span className="statusbar-sep" aria-hidden="true">·</span>
+          <span className="mono-num">
+            {wordTarget
+              ? `${diagnostics.totalWords}/${wordTarget} pal.`
+              : `${diagnostics.totalWords} pal.`}
+          </span>
+          <span className="statusbar-sep hide-compact" aria-hidden="true">·</span>
+          <span className="mono-num hide-compact">{docStats.charCount} car.</span>
+          <span className="statusbar-sep hide-compact" aria-hidden="true">·</span>
+          <span className="mono-num hide-compact">~{docStats.readingMinutes} min lectura</span>
+        </div>
+
+        <div className="statusbar-group">
+          <span className="mono-num">Voz propia {diagnostics.ownVoicePercent}%</span>
+          <span className="statusbar-sep" aria-hidden="true">·</span>
+          <span className="mono-num">{diagnostics.usedSourceIds.length} citas APA</span>
+        </div>
+
+        <div className="statusbar-group">
+          <button
+            type="button"
+            className="ribbon-btn sm"
+            onClick={() =>
+              setPrefs((p) => ({
+                ...p,
+                pageMode: p.pageMode === 'page' ? 'pageless' : 'page',
+              }))
+            }
+            title="Alternar vista de hoja Carta o ancho completo"
+          >
+            {prefs.pageMode === 'page' ? (
+              <Maximize2 size={12} strokeWidth={1.6} aria-hidden="true" />
+            ) : (
+              <FileText size={12} strokeWidth={1.6} aria-hidden="true" />
+            )}
+            <span>{prefs.pageMode === 'page' ? 'Carta' : 'Ancho total'}</span>
+          </button>
+
+          <div className="ribbon-stepper" aria-label="Zoom de lectura">
+            <button
+              type="button"
+              className="ribbon-btn sm"
+              disabled={prefs.zoom <= 0.9}
+              onClick={() =>
+                setPrefs((p) => ({ ...p, zoom: Math.max(0.9, Number((p.zoom - 0.05).toFixed(2))) }))
+              }
+              aria-label="Alejar"
+            >
+              <Minus size={11} strokeWidth={1.7} aria-hidden="true" />
+            </button>
+            <span className="ribbon-size-readout mono-num">{Math.round(prefs.zoom * 100)}%</span>
+            <button
+              type="button"
+              className="ribbon-btn sm"
+              disabled={prefs.zoom >= 1.25}
+              onClick={() =>
+                setPrefs((p) => ({ ...p, zoom: Math.min(1.25, Number((p.zoom + 0.05).toFixed(2))) }))
+              }
+              aria-label="Acercar"
+            >
+              <Plus size={11} strokeWidth={1.7} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </footer>
 
       <ModalDialog
         open={showDiagramModal}
