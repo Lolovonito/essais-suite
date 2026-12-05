@@ -11,7 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { getDocumentProfile } from '../../config/documentProfiles.ts';
-import { canUseProDocumentReview, type LicenseState } from '../../config/planConfig.ts';
+import type { LicenseState } from '../../config/planConfig.ts';
 import type {
   DiagnosticReport,
   DocumentVisibility,
@@ -47,7 +47,6 @@ interface ReviewStageProps {
   voiceAuditSignal?: number;
   orphanCheckSignal?: number;
   onOpenAuth?: () => void;
-  onOpenPlans?: () => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
@@ -64,7 +63,6 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
   voiceAuditSignal,
   orphanCheckSignal,
   onOpenAuth,
-  onOpenPlans,
   onGoToStage,
   onChangeProject,
   onNotify,
@@ -92,7 +90,6 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
   const [reviewError, setReviewError] = useState<string | null>(null);
 
   const docProfile = getDocumentProfile(project.meta.documentType);
-  const canUseProReview = license ? canUseProDocumentReview(license) : canUseAi;
   const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
   const manuscriptTextForReview = useMemo(() => {
@@ -452,7 +449,6 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
           license={license}
           canUseAi={canUseAi}
           isReadOnly={isReadOnly}
-          onOpenPlans={onOpenPlans}
           onGoToStage={onGoToStage}
           onChangeProject={onChangeProject}
           onNotify={onNotify}
@@ -469,17 +465,15 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
         />
 
         {(project.documentReview || project.importedDocument) && (
-          project.documentReview || !canUseProReview || reviewLoading || reviewError ? (
+          project.documentReview || reviewLoading || reviewError ? (
             <DocumentReviewPanel
               review={project.documentReview ?? null}
-              locked={!canUseProReview && !project.documentReview}
               loading={reviewLoading}
               error={reviewError}
               isReadOnly={isReadOnly}
               onToggleCorrection={handleToggleSectionCorrection}
-              onReanalyze={canUseProReview && !isReadOnly ? handleRunSectionReview : undefined}
+              onReanalyze={!isReadOnly ? handleRunSectionReview : undefined}
               onUseLocalFallback={!isReadOnly ? handleApplyLocalSectionReview : undefined}
-              onGoToPlans={onOpenPlans}
             />
           ) : (
             <section className="surface-well stack-sm" aria-label="Correcciones por apartado">
@@ -487,7 +481,6 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                 <div className="row-actions-compact">
                   <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" />
                   <h2 className="section-heading">Correcciones por apartado</h2>
-                  <span className="doc-pro-badge">Pro</span>
                 </div>
                 <button
                   type="button"
@@ -510,7 +503,6 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
             <div className="row-actions-compact">
               <ClipboardList size={15} strokeWidth={1.6} aria-hidden="true" />
               <h2 className="section-heading">Observaciones del asesor</h2>
-              <span className="role-tag tag-opinion">Premium</span>
             </div>
             <button
               type="button"
@@ -530,68 +522,58 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                 Pega comentarios de tu revisor o contrasta tu borrador contra la rúbrica de Etapa I para generar ajustes puntuales por párrafo.
               </p>
 
-              {!canUseAi || isReadOnly ? (
-                <div className="editorial-note tone-warning">
-                  <span>
-                    {isReadOnly
-                      ? 'Modo solo lectura por licencia vencida.'
-                      : 'La auditoría asistida de observaciones está disponible en el Plan Premium.'}
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <label className="clean-field">
-                    <span className="field-label">Comentarios del docente (opcional)</span>
-                    <textarea
-                      className="app-textarea"
-                      rows={3}
-                      placeholder="Ej. Precisar la tesis en introducción; reforzar el segundo argumento con fuente reciente…"
-                      value={advisorComments}
-                      onChange={(e) => setAdvisorComments(e.target.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="btn-primary sm full-w"
-                    disabled={auditingAdvisor}
-                    onClick={async () => {
-                      setAuditingAdvisor(true);
-                      setAdvisorNotice(null);
-                      try {
-                        const res = await auditAdvisorComments(project, advisorComments);
-                        onChangeProject((prev) => {
-                          const preservedExternal = (prev.advisorFeedback ?? []).filter(
-                            (item) =>
-                              item.source === 'review_link' ||
-                              item.source === 'defense_simulator'
-                          );
-                          const audited = res.items.map((item) => ({
-                            ...item,
-                            source: 'ai_audit' as const,
-                          }));
-                          return {
-                            ...prev,
-                            advisorFeedback: [...preservedExternal, ...audited],
-                            authorshipMetrics: recordRevisionEvent(prev.authorshipMetrics),
-                          };
-                        });
-                        if (res.notice) setAdvisorNotice(res.notice);
-                        onNotify(`Checklist actualizado con ${res.items.length} punto(s).`);
-                      } catch (err) {
-                        onNotify(
-                          err instanceof Error ? err.message : 'No pudimos auditar las observaciones.',
-                          { tone: 'error' }
+              <>
+                <label className="clean-field">
+                  <span className="field-label">Comentarios del docente (opcional)</span>
+                  <textarea
+                    className="app-textarea"
+                    rows={3}
+                    placeholder="Ej. Precisar la tesis en introducción; reforzar el segundo argumento con fuente reciente…"
+                    value={advisorComments}
+                    onChange={(e) => setAdvisorComments(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-primary sm full-w"
+                  disabled={auditingAdvisor}
+                  onClick={async () => {
+                    setAuditingAdvisor(true);
+                    setAdvisorNotice(null);
+                    try {
+                      const res = await auditAdvisorComments(project, advisorComments);
+                      onChangeProject((prev) => {
+                        const preservedExternal = (prev.advisorFeedback ?? []).filter(
+                          (item) =>
+                            item.source === 'review_link' ||
+                            item.source === 'defense_simulator'
                         );
-                      } finally {
-                        setAuditingAdvisor(false);
-                      }
-                    }}
-                  >
-                    <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
-                    {auditingAdvisor ? 'Analizando borrador…' : 'Generar checklist de mejoras'}
-                  </button>
-                </>
-              )}
+                        const audited = res.items.map((item) => ({
+                          ...item,
+                          source: 'ai_audit' as const,
+                        }));
+                        return {
+                          ...prev,
+                          advisorFeedback: [...preservedExternal, ...audited],
+                          authorshipMetrics: recordRevisionEvent(prev.authorshipMetrics),
+                        };
+                      });
+                      if (res.notice) setAdvisorNotice(res.notice);
+                      onNotify(`Checklist actualizado con ${res.items.length} punto(s).`);
+                    } catch (err) {
+                      onNotify(
+                        err instanceof Error ? err.message : 'No pudimos auditar las observaciones.',
+                        { tone: 'error' }
+                      );
+                    } finally {
+                      setAuditingAdvisor(false);
+                    }
+                  }}
+                >
+                  <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+                  {auditingAdvisor ? 'Analizando borrador…' : 'Generar checklist de mejoras'}
+                </button>
+              </>
 
               {advisorNotice && (
                 <div className="editorial-note" role="status">

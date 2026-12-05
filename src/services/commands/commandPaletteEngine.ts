@@ -24,7 +24,6 @@ export type CommandIconKey =
   | 'compass'
   | 'layers'
   | 'book'
-  | 'crown'
   | 'settings'
   | 'info'
   | 'at'
@@ -226,14 +225,6 @@ export function buildCommandCatalog(ctx: CommandCatalogContext): CommandDescript
       meta: 'Perfil',
       keywords: ['perfil', 'ajustes', 'portada', 'institucional', 'escudo', 'matricula', 'configuracion'],
       iconKey: 'settings',
-    },
-    {
-      id: 'nav-planes',
-      group: 'Navegación rápida',
-      label: 'Planes y licencias',
-      meta: 'Pro',
-      keywords: ['planes', 'licencias', 'pro', 'premium', 'suscripcion', 'demo'],
-      iconKey: 'crown',
     },
     {
       id: 'nav-curiosidad',

@@ -3,7 +3,6 @@ import {
   AtSign,
   BookOpen,
   Compass,
-  Crown,
   Eye,
   FileDown,
   FileText,
@@ -80,8 +79,6 @@ function renderCommandIcon(item: CommandDescriptor): React.ReactNode {
       return <Layers size={15} strokeWidth={1.5} aria-hidden="true" />;
     case 'book':
       return <BookOpen size={15} strokeWidth={1.5} aria-hidden="true" />;
-    case 'crown':
-      return <Crown size={15} strokeWidth={1.5} aria-hidden="true" />;
     case 'settings':
       return <Settings size={15} strokeWidth={1.5} aria-hidden="true" />;
     case 'info':
@@ -210,9 +207,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         break;
       case 'nav-ajustes':
         onGoHub('ajustes');
-        break;
-      case 'nav-planes':
-        onGoHub('planes');
         break;
       case 'nav-curiosidad':
         onGoHub('curiosidad');

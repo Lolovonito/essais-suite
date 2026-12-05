@@ -1,11 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { ArrowLeft, Check, ChevronDown, Cloud, Crown, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Cloud, Download, Feather, Moon, Search, Sun, X } from 'lucide-react';
 import { getDocumentProfile } from './config/documentProfiles.ts';
-import { canAccessDocumentType } from './config/documentTypes.ts';
 import {
   createDefaultLicenseState,
-  type LicensePreset,
   type LicenseState,
   resolveLicensePermissions,
 } from './config/planConfig.ts';
@@ -98,7 +96,6 @@ const HUB_SECTIONS: HubSection[] = [
   'curiosidad',
   'ejemplos',
   'guia',
-  'planes',
   'ajustes',
   'nosotros',
   'terminos',
@@ -350,16 +347,6 @@ export const App: React.FC = () => {
     saveAppSettings(normalized);
   }, []);
 
-  const handleSelectLicensePreset = useCallback(
-    async (preset: LicensePreset) => {
-      const updated = await defaultLicenseRepository.applyPreset(preset);
-      setLicense(updated);
-      const nextPerms = resolveLicensePermissions(updated);
-      notify(`Estado de licencia activo: ${nextPerms.badgeLabel}.`);
-    },
-    [notify]
-  );
-
   // Sync data-mode with theme for dark-mode parity and external OS/audit toggles
   useEffect(() => {
     document.documentElement.dataset.mode = settings.theme === 'nocturno' ? 'dark' : 'light';
@@ -512,13 +499,6 @@ export const App: React.FC = () => {
 
   const updateActiveProject = useCallback(
     (updater: (prev: EssayProject) => EssayProject) => {
-      if (!permissions.canEdit) {
-        notify(
-          'Tu licencia está vencida (modo solo lectura). Puedes descargar tus documentos o renovar tu plan.',
-          { tone: 'error' }
-        );
-        return;
-      }
       setProjects((list) => {
         const current = list.find((p) => p.id === activeId) ?? list[0];
         if (!current) return list;
@@ -683,23 +663,7 @@ export const App: React.FC = () => {
       rubricFile?: RubricSourceFile;
       advisorGuidelines?: AdvisorGuidelines;
     }) => {
-      if (!permissions.canCreate) {
-        notify(
-          'Tu licencia está vencida. Renueva tu plan para crear nuevos documentos; tus descargas siguen disponibles.',
-          { tone: 'error' }
-        );
-        return;
-      }
       const targetDocType = opts.documentType ?? 'ensayo';
-      if (!canAccessDocumentType(targetDocType, license)) {
-        notify(
-          'Este tipo de trabajo requiere un plan de paga activo. Consulta Planes y licencias para desbloquearlo.',
-          { tone: 'error' }
-        );
-        setHubSection('planes');
-        setViewMode('hub');
-        return;
-      }
       if (!checkEssayQuota(1)) return;
       flushPendingSave();
       const targetWorkflowMode = normalizeWorkflowMode(opts.workflowMode);
@@ -739,9 +703,7 @@ export const App: React.FC = () => {
     [
       checkEssayQuota,
       flushPendingSave,
-      license,
       notify,
-      permissions.canCreate,
       profile,
       syncProjectToCloudNow,
     ]
@@ -749,13 +711,6 @@ export const App: React.FC = () => {
 
   const handleUpdateProjectById = useCallback(
     (projectId: string, updater: (prev: EssayProject) => EssayProject) => {
-      if (!permissions.canEdit) {
-        notify(
-          'Tu licencia está vencida (modo solo lectura). Puedes descargar tus documentos o renovar tu plan.',
-          { tone: 'error' }
-        );
-        return;
-      }
       setProjects((list) => {
         const current = list.find((p) => p.id === projectId);
         if (!current) return list;
@@ -771,28 +726,11 @@ export const App: React.FC = () => {
         return list.map((p) => (p.id === next.id ? next : p));
       });
     },
-    [notify, permissions.canEdit, syncProjectToCloudNow]
+    [syncProjectToCloudNow]
   );
 
   const handleImportDocumentProject = useCallback(
     async (project: EssayProject): Promise<EssayProject | null> => {
-      if (!permissions.canCreate) {
-        notify(
-          'Tu licencia está vencida. Renueva tu plan para importar documentos nuevos.',
-          { tone: 'error' }
-        );
-        return null;
-      }
-      const targetDocType = project.meta.documentType ?? 'ensayo';
-      if (!canAccessDocumentType(targetDocType, license)) {
-        notify(
-          'Este tipo de trabajo requiere un plan de paga activo. Consulta Planes y licencias para desbloquearlo.',
-          { tone: 'error' }
-        );
-        setHubSection('planes');
-        setViewMode('hub');
-        return null;
-      }
       if (!checkEssayQuota(1)) return null;
       flushPendingSave();
       await saveProjectToStore(project);
@@ -806,21 +744,12 @@ export const App: React.FC = () => {
     [
       checkEssayQuota,
       flushPendingSave,
-      license,
-      notify,
-      permissions.canCreate,
       syncProjectToCloudNow,
     ]
   );
 
   const handleCloneExample = useCallback(
     async (example: EssayProject) => {
-      if (!permissions.canCreate) {
-        notify('Tu licencia está vencida. Renueva tu plan para clonar plantillas.', {
-          tone: 'error',
-        });
-        return;
-      }
       if (!checkEssayQuota(1)) return;
       flushPendingSave();
       const cloned = cloneExampleProject(example, profile);
@@ -835,16 +764,10 @@ export const App: React.FC = () => {
       if (uid) void syncProjectToCloudNow(uid, cloned);
       notify(`Ejemplo clonado como base editable: «${cloned.meta.title}».`);
     },
-    [checkEssayQuota, flushPendingSave, notify, permissions.canCreate, profile, syncProjectToCloudNow]
+    [checkEssayQuota, flushPendingSave, notify, profile, syncProjectToCloudNow]
   );
 
   const handleDuplicateProject = async (proj: EssayProject) => {
-    if (!permissions.canCreate) {
-      notify('Tu licencia está vencida. Renueva tu plan para duplicar documentos.', {
-        tone: 'error',
-      });
-      return;
-    }
     if (!checkEssayQuota(1)) return;
     const copy = duplicateProject(proj);
     await saveProjectToStore(copy);
@@ -855,10 +778,6 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteProject = async (projectId: string) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     const removed = projects.find((p) => p.id === projectId);
     if (!removed) return;
     await deleteProjectFromStore(projectId);
@@ -892,12 +811,6 @@ export const App: React.FC = () => {
   };
 
   const handleImportProjectFile = (file: File) => {
-    if (!permissions.canCreate) {
-      notify('Tu licencia está vencida. Renueva tu plan para importar documentos nuevos.', {
-        tone: 'error',
-      });
-      return;
-    }
     if (!checkEssayQuota(1)) return;
     const reader = new FileReader();
     reader.onload = async () => {
@@ -926,12 +839,6 @@ export const App: React.FC = () => {
   };
 
   const handleImportFullBackup = async (rawText: string) => {
-    if (!permissions.canCreate) {
-      notify('Tu licencia está vencida. Renueva tu plan para restaurar copias.', {
-        tone: 'error',
-      });
-      return;
-    }
     try {
       const restored = importFullBackupJson(rawText);
       const allowedSlots = Math.max(0, maxEssays - projects.length);
@@ -967,10 +874,6 @@ export const App: React.FC = () => {
   };
 
   const handleSaveSource = (src: AcademicSource) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     updateActiveProject((prev) => {
       if (prev.sources.some((s) => s.id === src.id)) return prev;
       return { ...prev, sources: [src, ...prev.sources] };
@@ -981,10 +884,6 @@ export const App: React.FC = () => {
     addedSources: AcademicSource[],
     _summary: { addedCount: number; skippedCount: number; format: 'bib' | 'ris' }
   ) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     if (addedSources.length === 0) return;
     updateActiveProject((prev) => ({
       ...prev,
@@ -1018,10 +917,6 @@ export const App: React.FC = () => {
   }, [activeProject, handleChangeWorkflowMode]);
 
   const handleRemoveSource = (sourceId: string) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     const removed = activeProject?.sources.find((s) => s.id === sourceId);
     if (!removed) return;
     updateActiveProject((prev) => ({
@@ -1039,10 +934,6 @@ export const App: React.FC = () => {
   };
 
   const handleCreateCard = (cardData: Omit<StudioCard, 'id'>) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     const newCard: StudioCard = { ...cardData, id: `card-${Date.now()}` };
     updateActiveProject((prev) => ({
       ...prev,
@@ -1062,10 +953,6 @@ export const App: React.FC = () => {
   };
 
   const handleUpdateCard = (updated: StudioCard) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     updateActiveProject((prev) => ({
       ...prev,
       cards: prev.cards.map((c) => (c.id === updated.id ? updated : c)),
@@ -1073,10 +960,6 @@ export const App: React.FC = () => {
   };
 
   const handleDeleteCard = (cardId: string) => {
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     const removed = activeProject?.cards.find((c) => c.id === cardId);
     if (!removed) return;
     updateActiveProject((prev) => ({
@@ -1109,10 +992,6 @@ export const App: React.FC = () => {
 
   const attachCardToFacet = (facetId: string, cardId: string) => {
     if (!activeProject) return;
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     const facet = activeProject.facets.find((f) => f.id === facetId);
     const card = activeProject.cards.find((c) => c.id === cardId);
     if (!facet || !card) return;
@@ -1152,10 +1031,6 @@ export const App: React.FC = () => {
 
   const handleQuickCite = (src: AcademicSource, style: 'narrativa' | 'parentetica') => {
     if (!activeProject) return;
-    if (!permissions.canEdit) {
-      notify('Tu licencia está vencida (modo solo lectura).', { tone: 'error' });
-      return;
-    }
     const citeText =
       style === 'narrativa' ? formatNarrativeCitation(src) : formatParentheticalCitation(src);
     const targetId = focusedBlockId || activeProject.facets[0]?.id;
@@ -1307,7 +1182,6 @@ export const App: React.FC = () => {
           onNotify={notify}
           onUpdateProfile={handleUpdateProfile}
           onUpdateSettings={updateSettings}
-          onSelectLicensePreset={handleSelectLicensePreset}
         />
       ) : (
         <>
@@ -1409,20 +1283,6 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="icon-action"
-                onClick={() => {
-                  flushPendingSave();
-                  setHubSection('planes');
-                  setViewMode('hub');
-                }}
-                aria-label={permissions.isReadOnly ? 'Renovar licencia' : 'Ver planes y licencias'}
-                title={permissions.isReadOnly ? 'Renovar licencia' : `Licencia: ${permissions.badgeLabel}`}
-              >
-                <Crown size={15} strokeWidth={1.6} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                className="icon-action"
                 onClick={handleToggleDarkMode}
                 aria-label={
                   settings.theme === 'nocturno'
@@ -1514,11 +1374,6 @@ export const App: React.FC = () => {
             onToggleFocusWriteMode={() => setFocusWriteMode((v) => !v)}
             onChangeWorkflowMode={handleChangeWorkflowMode}
             onOpenAuth={() => openAuthModal()}
-            onOpenPlans={() => {
-              flushPendingSave();
-              setHubSection('planes');
-              setViewMode('hub');
-            }}
             onFocusBlock={setFocusedBlockId}
             onGoToStage={handleGoToStage}
             onChangeProject={updateActiveProject}

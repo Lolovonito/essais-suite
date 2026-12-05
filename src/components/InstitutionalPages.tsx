@@ -24,9 +24,9 @@ export const InstitutionalPages: React.FC<InstitutionalPagesProps> = ({
       {section === 'nosotros' && (
         <div className="stack-lg">
           <div className="section-intro">
-            <h1 className="display-sub">Sobre Essais</h1>
+            <h1 className="display-sub">Sobre Essais Suite</h1>
             <p className="muted-sm">
-              Diseñado para devolverle calma, rigor bibliográfico y autoría auténtica a la escritura académica.
+              Edición abierta y 100% gratuita de Essais, diseñada para devolverle calma, rigor bibliográfico y autoría auténtica a la escritura académica con todas sus herramientas habilitadas.
             </p>
           </div>
 
@@ -51,7 +51,7 @@ export const InstitutionalPages: React.FC<InstitutionalPagesProps> = ({
                 <h2 className="section-heading">Arquitectura técnica y abierta</h2>
               </div>
               <p className="article-body">
-                Funciona sin conexión mediante almacenamiento local IndexedDB, consulta catálogos de acceso abierto (OpenAlex, Crossref, DOAJ y Wikimedia), audita muletillas y originalidad directamente en tu navegador sin enviar borradores a servidores externos, y exporta manuscritos .docx y PDF listos para entregar.
+                <strong>essais-suite</strong> es la edición pública, abierta y 100% gratuita con todos los formatos (Ensayo, Tesis, Tesina, Reporte APA 7 y Documento con formato), carga de rúbricas, revisión por apartados y simulador de sinodales desbloqueados sin suscripciones ni paywalls. Funciona sin conexión mediante almacenamiento local IndexedDB, consulta catálogos de acceso abierto (OpenAlex, Crossref, DOAJ y Wikimedia), opera con respaldo local o IA BYOK opcional, y exporta manuscritos .docx y PDF listos para entregar.
               </p>
             </article>
           </div>
@@ -75,6 +75,9 @@ export const InstitutionalPages: React.FC<InstitutionalPagesProps> = ({
               <h2 className="section-heading">Uso de la herramienta</h2>
             </div>
             <ul className="guide-list">
+              <li>
+                <strong>Acceso abierto y gratuito:</strong> essais-suite ofrece todas sus herramientas académicas sin cobros, licencias comerciales ni muros de pago.
+              </li>
               <li>
                 Todo documento, ficha de lectura y referencia almacenada en Essais pertenece íntegramente a su autor y reside en su propio dispositivo.
               </li>

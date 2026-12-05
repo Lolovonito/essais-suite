@@ -1,30 +1,28 @@
-# Essais
+# Essais Suite (`essais-suite`)
 
-**Estudio interactivo de escritura e investigación académica**, heredero espiritual de *Mi Primera Encarta*, diseñado para aprender a investigar, estructurar ideas y redactar ensayos en un entorno luminoso (*Liquid Glass*) y libre de distracciones.
-
-En línea: **https://essais-estudio.web.app**
+**Edición abierta y 100% gratuita** de **Essais**, el estudio interactivo de escritura e investigación académica con estética editorial minimalista, diseñado para investigar fuentes reales, estructurar argumentos y redactar con voz propia bajo norma **APA 7** sin paywalls, suscripciones ni funciones bloqueadas.
 
 ---
 
-## Características principales
+## Edición Abierta — Todas las herramientas habilitadas
 
-- **Vestíbulo estilo *Mi Primera Encarta***: gestión de múltiples ensayos en `IndexedDB`, plantillas por modalidad (*Argumentativo*, *Expositivo*, *Crítico*), **Rincón de la Curiosidad** con mundos temáticos listos para iniciar un ensayo en un clic, **Guía del Ensayista** y perfil escolar personalizable.
-- **Las 7 etapas progresivas de *Lengua y Comunicación III* (MCCEMS)**:
-  1. **Selección del tema o problema**
-  2. **Consulta de fuentes (directas e indirectas)**: buscador en **OpenAlex**, **DOAJ**, **Crossref**, importación por **DOI** y **Enciclopedia abierta**, con visor de lectura integrado.
-  3. **Reconsideración del tema o problema**
-  4. **Análisis y organización de las ideas** en mapa de burbujas en vivo.
-  5. **Planeación del ensayo** (orden *Directo al punto / deductivo* o *Como detective / inductivo*).
-  6. **Composición del ensayo** con fichas arrastrables, caja de conectores, atajo `@` para citas APA y **Modo Enfoque**.
-  7. **Revisión y entrega APA 7**: lectura en voz alta con control de velocidad, exportación nativa a **Word (`.docx` APA 7)**, **Markdown (`.md`)** y **PDF**.
-- **PWA Offline + Escritorio (Linux y Windows)**: instalable como aplicación web sin conexión y preparada con **Tauri v2** (`src-tauri/`).
+En **`essais-suite`**, todas las capacidades de la plataforma están completamente desbloqueadas para estudiantes, docentes e investigadores:
+
+- **Todos los tipos de documento académicos abiertos**: **Ensayo académico**, **Tesis**, **Tesina**, **Reporte APA 7** y **Documento con formato** (adaptado dinámicamente a cualquier rúbrica).
+- **Flujo dual flexible**: **Modo Guiado** (las 7 etapas progresivas de *Lengua y Comunicación III* — MCCEMS) y **Modo Rápido** (3 vistas directas: Fuentes, Editor y Revisión APA 7) intercambiables sin perder datos, además de paleta de comandos (`Ctrl + K`).
+- **Carga y análisis de rúbricas (`.pdf`, `.docx`, `.txt`, `.md`)** 100% en cliente, con extracción automática de secciones, extensión, tono y reglas APA 7.
+- **Revisión por apartados y Simulador de sinodales / docentes** con soporte de IA **BYOK** (endpoint OpenAI-compatible opcional con consentimiento de privacidad) y **respaldo heurístico 100% local**.
+- **Buscador federado de acceso abierto** (**OpenAlex**, **DOAJ**, **Crossref**, **Unpaywall**, importación por **DOI**, `.bib` / `.ris` y visor de lectura integrado).
+- **Auditor de voz propia, originalidad y citas huérfanas**, Registro de Proceso de Autoría (PDF), enlaces temporales de revisión para asesores, diagramas Mermaid y tablas APA 7.
+- **Exportación APA 7 nativa** con paridad 1:1 en **Word (`.docx`)**, **PDF**, **Markdown (`.md`)** y archivo portable **`.essai`**, incluyendo portada institucional personalizable.
+- **PWA Offline + Escritorio (Linux y Windows)**: almacenamiento local en `IndexedDB`, sincronización opcional en nube y empaquetado con **Tauri v2** (`src-tauri/`).
 
 ## Comandos locales
 
 ```bash
 npm install
-npm run dev          # Servidor de desarrollo en http://localhost:5173
-npm test             # Pruebas unitarias nativas (node --test)
-npm run build        # Compilación web de producción en dist/
+npm run dev           # Servidor de desarrollo en http://localhost:5173
+npm test              # Pruebas unitarias nativas (node --test)
+npm run build         # Compilación web de producción en dist/
 npm run desktop:check # Verificación del cliente nativo Rust (Tauri v2)
 ```

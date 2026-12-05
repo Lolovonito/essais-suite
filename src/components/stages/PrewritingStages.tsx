@@ -42,9 +42,7 @@ interface PrewritingStagesProps {
   diagnostics: DiagnosticReport;
   focusedBlockId: string | null;
   canUseAi?: boolean;
-  canUploadRubric?: boolean;
   isReadOnly?: boolean;
-  onRequestUpgrade?: (title: string, description: string) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onCreateCard: (card: Omit<StudioCard, 'id'>) => void;
@@ -61,9 +59,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
   diagnostics,
   focusedBlockId,
   canUseAi = true,
-  canUploadRubric = true,
   isReadOnly = false,
-  onRequestUpgrade,
   onGoToStage,
   onChangeProject,
   onCreateCard,
@@ -144,13 +140,6 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
   };
 
   const handleAnalyzeRubric = async () => {
-    if (!canUploadRubric && !canUseAi) {
-      onRequestUpgrade?.(
-        'Análisis automático de rúbrica',
-        'El análisis de rúbricas e indicaciones forma parte de los planes de paga e incluye extracción automática de secciones, extensión, tono y reglas APA 7.'
-      );
-      return;
-    }
     await runRubricAnalysis(rubricInput);
   };
 
@@ -350,7 +339,6 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
           <div className="row-actions-compact">
             <ClipboardCheck size={16} strokeWidth={1.6} aria-hidden="true" />
             <h2 className="section-heading">Indicaciones del docente / Rúbrica</h2>
-            <span className="doc-pro-badge">Pro</span>
           </div>
           <button
             type="button"
@@ -370,14 +358,7 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
 
             <RubricDropzone
               value={project.rubricFile ?? null}
-              locked={!canUploadRubric}
               disabled={isReadOnly || analyzingRubric}
-              onLockedClick={() =>
-                onRequestUpgrade?.(
-                  'Subida y análisis automático de rúbrica',
-                  'La carga de archivos de rúbrica (.pdf, .docx, .txt, .md) forma parte de los planes de paga e incluye análisis automático de criterios y estructura APA 7 avanzada.'
-                )
-              }
               onParsed={handleRubricFileParsed}
               onClear={() =>
                 onChangeProject((prev) => ({
@@ -387,43 +368,29 @@ export const PrewritingStages: React.FC<PrewritingStagesProps> = ({
               }
             />
 
-            {isReadOnly ? (
-              <div className="editorial-note tone-warning">
-                <span>
-                  Modo solo lectura por licencia vencida. Puedes exportar tus archivos sin restricciones.
-                </span>
+            <>
+              <label className="clean-field">
+                <span className="field-label">Instrucciones o texto extraído de la rúbrica</span>
+                <textarea
+                  className="app-textarea"
+                  rows={4}
+                  placeholder={docProfile.stage1.rubricPlaceholder}
+                  value={rubricInput}
+                  onChange={(e) => setRubricInput(e.target.value)}
+                />
+              </label>
+              <div className="row-end wrap-row">
+                <button
+                  type="button"
+                  className="btn-primary sm"
+                  disabled={analyzingRubric || !rubricInput.trim()}
+                  onClick={handleAnalyzeRubric}
+                >
+                  <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
+                  {analyzingRubric ? 'Analizando criterios…' : 'Analizar indicaciones'}
+                </button>
               </div>
-            ) : !canUploadRubric ? (
-              <div className="editorial-note">
-                <span>
-                  En el plan gratuito puedes redactar tu ensayo en 7 etapas. Actualiza a un plan de paga para cargar archivos de rúbrica y configurar secciones automáticamente.
-                </span>
-              </div>
-            ) : (
-              <>
-                <label className="clean-field">
-                  <span className="field-label">Instrucciones o texto extraído de la rúbrica</span>
-                  <textarea
-                    className="app-textarea"
-                    rows={4}
-                    placeholder={docProfile.stage1.rubricPlaceholder}
-                    value={rubricInput}
-                    onChange={(e) => setRubricInput(e.target.value)}
-                  />
-                </label>
-                <div className="row-end wrap-row">
-                  <button
-                    type="button"
-                    className="btn-primary sm"
-                    disabled={analyzingRubric || !rubricInput.trim()}
-                    onClick={handleAnalyzeRubric}
-                  >
-                    <Sparkles size={14} strokeWidth={1.5} aria-hidden="true" />{' '}
-                    {analyzingRubric ? 'Analizando criterios…' : 'Analizar indicaciones'}
-                  </button>
-                </div>
-              </>
-            )}
+            </>
 
             {rubricError && (
               <div className="editorial-note tone-warning" role="alert">

@@ -41,7 +41,6 @@ export type HubSection =
   | 'ejemplos'
   | 'curiosidad'
   | 'guia'
-  | 'planes'
   | 'ajustes'
   | 'nosotros'
   | 'terminos'

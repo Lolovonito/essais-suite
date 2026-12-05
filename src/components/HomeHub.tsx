@@ -8,7 +8,6 @@ import {
   Cloud,
   Compass,
   Copy,
-  Crown,
   Download,
   Eye,
   Feather,
@@ -25,7 +24,6 @@ import {
   Plus,
   Search,
   Settings,
-  ShieldAlert,
   Sparkles,
   Sun,
   Trash2,
@@ -33,17 +31,8 @@ import {
   X,
 } from 'lucide-react';
 import { getDocumentProfile } from '../config/documentProfiles.ts';
-import {
-  canAccessDocumentType,
-  canUploadRubricFile,
-  getDocumentTypeSpec,
-  type DocumentTypeSpec,
-} from '../config/documentTypes.ts';
-import type {
-  LicensePermissions,
-  LicensePreset,
-  LicenseState,
-} from '../config/planConfig.ts';
+import { getDocumentTypeSpec } from '../config/documentTypes.ts';
+import type { LicensePermissions, LicenseState } from '../config/planConfig.ts';
 import { evaluateEssayDiagnostics } from '../core/diagnostics.ts';
 import { exportProjectEssai } from '../core/exportApa.ts';
 import { compressInstitutionalLogo } from '../core/imageCompression.ts';
@@ -86,8 +75,6 @@ import { DocumentTypeSelector } from './DocumentTypeSelector.tsx';
 import { DocumentUploadReviewView } from './DocumentUploadReviewView.tsx';
 import { GuideSectionView } from './GuideSectionView.tsx';
 import { InstitutionalPages } from './InstitutionalPages.tsx';
-import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
-import { PlansView } from './PlansView.tsx';
 import { PublicLibraryView } from './PublicLibraryView.tsx';
 import { RubricDropzone } from './RubricDropzone.tsx';
 import { SiteFooter } from './SiteFooter.tsx';
@@ -141,7 +128,6 @@ interface HomeHubProps {
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
   onUpdateProfile: (profile: UserProfile) => void;
   onUpdateSettings: (settings: AppSettings) => void;
-  onSelectLicensePreset: (preset: LicensePreset) => void;
 }
 
 const THEME_OPTIONS: Array<{ id: AuroraTheme; label: string; desc: string }> = [
@@ -162,16 +148,7 @@ const HUB_NAV_ITEMS: Array<{
   { id: 'curiosidad', label: 'Ideas para tu ensayo', icon: Compass },
   { id: 'ejemplos', label: 'Ejemplos y plantillas', icon: Layers },
   { id: 'guia', label: 'Guía del ensayista', icon: BookOpen },
-  { id: 'planes', label: 'Planes y licencias', icon: Crown },
   { id: 'ajustes', label: 'Perfil y ambiente', icon: Settings },
-];
-
-const LICENSE_SIM_PRESETS: Array<{ id: LicensePreset; label: string }> = [
-  { id: 'demo', label: 'Demo (Premium)' },
-  { id: 'free', label: 'Gratuito' },
-  { id: 'basic', label: 'Básico' },
-  { id: 'premium', label: 'Premium' },
-  { id: 'expired', label: 'Vencida (solo lectura)' },
 ];
 
 const STAGE_CHIPS: Array<{ id: StageId; roman: string; short: string; full: string }> = [
@@ -216,7 +193,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   onNotify,
   onUpdateProfile,
   onUpdateSettings,
-  onSelectLicensePreset,
 }) => {
   const [showNewModal, setShowNewModal] = useState(false);
   const [selectedTpl, setSelectedTpl] = useState<ProjectTemplate>(PROJECT_TEMPLATES[0]);
@@ -230,9 +206,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [newRubricGuidelines, setNewRubricGuidelines] = useState<AdvisorGuidelines | null>(null);
   const [analyzingNewRubric, setAnalyzingNewRubric] = useState(false);
   const [newRubricNotice, setNewRubricNotice] = useState<string | null>(null);
-  const [paywallModal, setPaywallModal] = useState<{ title: string; description: string } | null>(
-    null
-  );
   const [selectedRealmId, setSelectedRealmId] = useState<string>(CURIOSITY_REALMS[0].id);
   const [inspectExample, setInspectExample] = useState<EssayProject | null>(null);
   const [showAiConfig, setShowAiConfig] = useState(false);
@@ -246,16 +219,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   const [stagePopupStep, setStagePopupStep] = useState<'info' | 'pick'>('info');
 
   const examples = useMemo(() => getExampleCatalog(), []);
-  const activeLicensePreset: LicensePreset =
-    license.status === 'expired'
-      ? 'expired'
-      : license.status === 'free' || license.tier === 'free'
-        ? 'free'
-        : license.status === 'demo'
-          ? 'demo'
-          : license.tier === 'premium'
-            ? 'premium'
-            : 'basic';
 
   const isInstitutionalSection =
     section === 'nosotros' ||
@@ -337,7 +300,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
   const atEssayLimit = projects.length >= maxEssays;
 
-  const canUploadRubric = canUploadRubricFile(license);
   const selectedDocSpec = getDocumentTypeSpec(selectedDocKind);
 
   const resetNewModalState = () => {
@@ -411,13 +373,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
   };
 
   const handleOpenNewModal = () => {
-    if (!permissions.canCreate) {
-      onNotify(
-        'Tu licencia está vencida (modo solo lectura). Renueva tu plan para crear documentos nuevos.',
-        { tone: 'error' }
-      );
-      return;
-    }
     if (atEssayLimit) {
       if (!userAccount && onOpenAuth) {
         onOpenAuth();
@@ -429,17 +384,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
       }
       return;
     }
-    if (!canAccessDocumentType(selectedDocKind, license)) {
-      setSelectedDocKind('ensayo');
-    }
     setShowNewModal(true);
-  };
-
-  const handleLockedDocKindInModal = (spec: DocumentTypeSpec) => {
-    setPaywallModal({
-      title: `Formato avanzado: ${spec.cardTitle}`,
-      description: `El formato ${spec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${spec.structureSummary}).`,
-    });
   };
 
   const handleNewModalRubricParsed = async (parsed: RubricSourceFile) => {
@@ -448,7 +393,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
     setAnalyzingNewRubric(true);
     try {
       const res = await analyzeAdvisorGuidelines(parsed.extractedText, {
-        forceLocal: !permissions.canUseAi,
         documentTypeLabel: selectedDocSpec.label,
       });
       setNewRubricGuidelines(res.guidelines);
@@ -467,14 +411,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
   const handleConfirmCreate = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canAccessDocumentType(selectedDocKind, license)) {
-      const spec = getDocumentTypeSpec(selectedDocKind);
-      setPaywallModal({
-        title: `Formato avanzado: ${spec.cardTitle}`,
-        description: `El formato ${spec.cardTitle} incluye análisis automático de rúbrica y estructura APA 7 avanzada. Selecciona un plan para desbloquearlo.`,
-      });
-      return;
-    }
     onCreateProject({
       title: newTitle.trim(),
       modality: selectedTpl.modality,
@@ -818,24 +754,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             </section>
 
             <div className="hub-body">
-              {permissions.isReadOnly && (
-                <div className="editorial-note tone-error row-between wrap-row" role="alert">
-                  <div className="row-actions-compact">
-                    <ShieldAlert size={16} strokeWidth={1.6} aria-hidden="true" />
-                    <span>
-                      <strong>Licencia vencida (solo lectura):</strong> puedes consultar tus textos y descargar todos tus archivos <code>.essai</code>, <code>.docx</code> y PDF, pero crear o editar está bloqueado.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="action-outline sm"
-                    onClick={() => onChangeSection('planes')}
-                  >
-                    Ver planes
-                  </button>
-                </div>
-              )}
-
               <section className="stack-md" aria-label="Ensayo en curso">
                 <div className="hub-section-head">
                   <h2 className="section-heading">
@@ -1320,7 +1238,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               onImportDocumentProject={onImportDocumentProject}
               onUpdateProjectById={onUpdateProjectById}
               onOpenProjectAtStage={onOpenProjectAtStage}
-              onGoToPlans={() => onChangeSection('planes')}
               onNotify={onNotify}
             />
           </div>
@@ -1384,16 +1301,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
         )}
 
         {section === 'guia' && <GuideSectionView />}
-
-        {section === 'planes' && (
-          <div className="hub-body">
-            <PlansView
-              license={license}
-              permissions={permissions}
-              onSelectPreset={onSelectLicensePreset}
-            />
-          </div>
-        )}
 
         {isInstitutionalSection && (
           <div className="hub-body">
@@ -1684,15 +1591,15 @@ export const HomeHub: React.FC<HomeHubProps> = ({
               </section>
             </div>
 
-            <section className="surface-sheet stack-md" aria-label="Asistente IA y licencias">
+            <section className="surface-sheet stack-md" aria-label="Asistente IA opcional">
               <div className="row-between wrap-row">
                 <div className="stack-xs">
                   <div className="row-actions-compact">
                     <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" />
-                    <h2 className="section-heading">Asistente IA y simulador de licencia</h2>
+                    <h2 className="section-heading">Asistente IA (BYOK y respaldo local)</h2>
                   </div>
                   <p className="muted-sm">
-                    Configura un endpoint compatible con <code>/chat/completions</code> (opcional) y prueba los estados de licencia sin afectar tu cuenta.
+                    Configura un endpoint compatible con <code>/chat/completions</code> (opcional). Sin clave API, todas las herramientas funcionan con respaldo heurístico 100% local.
                   </p>
                 </div>
                 <button
@@ -1707,7 +1614,7 @@ export const HomeHub: React.FC<HomeHubProps> = ({
                     </>
                   ) : (
                     <>
-                      <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" /> Configurar IA y plan
+                      <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" /> Configurar IA
                     </>
                   )}
                 </button>
@@ -1715,24 +1622,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
 
               {showAiConfig && (
                 <div className="stack-md">
-                  <div className="stack-xs">
-                    <span className="meta-label">
-                      Estado de licencia simulado ({permissions.badgeLabel})
-                    </span>
-                    <div className="chip-row" role="group" aria-label="Simulador de licencia">
-                      {LICENSE_SIM_PRESETS.map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          className={`chip-option ${activeLicensePreset === preset.id ? 'active' : ''}`}
-                          onClick={() => onSelectLicensePreset(preset.id)}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
                   <div className="settings-divider">
                     <span className="meta-label">Proveedor de IA agnóstico (OpenAI-compatible)</span>
                     <div className="two-col-tight">
@@ -1847,7 +1736,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
             license={license}
             label="Tipo de trabajo"
             onChange={setSelectedDocKind}
-            onLockedSelect={handleLockedDocKindInModal}
           />
 
           <div className="stack-xs">
@@ -1891,24 +1779,15 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           <div className="stack-xs">
             <div className="row-between wrap-row">
               <span className="field-label">Archivo de rúbrica o guía docente (opcional)</span>
-              {!canUploadRubric && <span className="doc-pro-badge">Plan de paga</span>}
             </div>
             <RubricDropzone
               compact
               value={newRubricFile}
-              locked={!canUploadRubric}
               disabled={analyzingNewRubric}
               helperText={
                 selectedDocKind === 'documento_formato'
                   ? 'Sube la rúbrica o guía (.pdf, .docx, .txt, .md) para generar automáticamente las secciones personalizadas.'
                   : 'Opcional: sube .pdf, .docx, .txt o .md (máx. 10 MB) para extraer extensión, secciones y reglas APA 7.'
-              }
-              onLockedClick={() =>
-                setPaywallModal({
-                  title: 'Subida y análisis automático de rúbrica',
-                  description:
-                    'La carga de archivos de rúbrica (.pdf, .docx, .txt, .md) incluye extracción en navegador, análisis automático de criterios y estructura APA 7 avanzada.',
-                })
               }
               onParsed={handleNewModalRubricParsed}
               onClear={() => {
@@ -2020,18 +1899,6 @@ export const HomeHub: React.FC<HomeHubProps> = ({
           </div>
         </form>
       </ModalDialog>
-
-      <PaidFeatureDialog
-        open={paywallModal !== null}
-        featureTitle={paywallModal?.title ?? 'Formato avanzado'}
-        featureDescription={paywallModal?.description}
-        onClose={() => setPaywallModal(null)}
-        onGoToPlans={() => {
-          setShowNewModal(false);
-          resetNewModalState();
-          onChangeSection('planes');
-        }}
-      />
 
       <ModalDialog
         open={signOutStep > 0}

@@ -342,21 +342,18 @@ export function buildLocalDefenseSimulationFallback(
 }
 
 /**
- * Simula preguntas exigentes del docente o comité sinodal usando `aiClient.ts`.
- * Disponible únicamente para plan Pro / Premium o cuando `DEMO_MODE === true`.
+ * Simula preguntas exigentes del docente o comité sinodal usando `aiClient.ts`,
+ * con respaldo local automático en la edición abierta `essais-suite`.
  */
 export async function simulateDefenseQuestions(
   input: DefenseSimulationInput,
   options: DefenseSimulationOptions = {}
 ): Promise<DefenseSimulationReport> {
-  if (options.license !== undefined) {
-    const allowed = canUseProDefenseSimulator(options.license, { demoMode: options.demoMode });
-    if (!allowed) {
-      throw new DefenseSimulatorError(
-        'PRO_REQUIRED',
-        'El simulador de preguntas del docente / sinodales está disponible en el Plan Pro / Premium.'
-      );
-    }
+  if (options.license !== undefined && !canUseProDefenseSimulator(options.license, { demoMode: options.demoMode })) {
+    throw new DefenseSimulatorError(
+      'PRO_REQUIRED',
+      'El simulador de preguntas del docente / sinodales no está disponible.'
+    );
   }
 
   const cleanText = input.documentText.trim();

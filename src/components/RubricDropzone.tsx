@@ -3,8 +3,6 @@ import {
   FileCheck2,
   FileUp,
   Loader2,
-  Lock,
-  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -18,32 +16,26 @@ import {
 
 interface RubricDropzoneProps {
   value?: RubricSourceFile | null;
-  locked?: boolean;
   disabled?: boolean;
   compact?: boolean;
   emptyTitle?: string;
   helperText?: string;
-  lockedText?: string;
   selectLabel?: string;
   replaceLabel?: string;
   ariaLabel?: string;
-  onLockedClick?: () => void;
   onParsed: (parsed: RubricSourceFile) => void | Promise<void>;
   onClear?: () => void;
 }
 
 export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
   value,
-  locked = false,
   disabled = false,
   compact = false,
   emptyTitle = 'Sube tu rúbrica, guía docente o plantilla',
   helperText,
-  lockedText,
   selectLabel = 'Elegir archivo',
   replaceLabel = 'Cambiar',
   ariaLabel,
-  onLockedClick,
   onParsed,
   onClear,
 }) => {
@@ -54,10 +46,6 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
 
   const handleFile = async (file: File | undefined) => {
     if (!file || disabled) return;
-    if (locked) {
-      onLockedClick?.();
-      return;
-    }
 
     setErrorMsg(null);
     setParsing(true);
@@ -81,10 +69,6 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
 
   const triggerPicker = () => {
     if (disabled || parsing) return;
-    if (locked) {
-      onLockedClick?.();
-      return;
-    }
     inputRef.current?.click();
   };
 
@@ -104,10 +88,6 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
     e.preventDefault();
     setDragging(false);
     if (disabled || parsing) return;
-    if (locked) {
-      onLockedClick?.();
-      return;
-    }
     const file = e.dataTransfer.files?.[0];
     void handleFile(file);
   };
@@ -116,18 +96,13 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
 
   return (
     <div className="stack-xs">
-      <div className={`rubric-drop-shell ${compact ? 'is-compact' : ''} ${dragging ? 'is-dragging' : ''} ${locked ? 'is-locked' : ''}`}>
+      <div className={`rubric-drop-shell ${compact ? 'is-compact' : ''} ${dragging ? 'is-dragging' : ''}`}>
         <div
           className="rubric-drop-core"
           role="button"
           tabIndex={disabled ? -1 : 0}
           aria-disabled={disabled}
-          aria-label={
-            ariaLabel ||
-            (locked
-              ? 'Subida de archivo reservada para planes de paga'
-              : 'Arrastra aquí tu archivo o pulsa para seleccionarlo')
-          }
+          aria-label={ariaLabel || 'Arrastra aquí tu archivo o pulsa para seleccionarlo'}
           onClick={triggerPicker}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -144,7 +119,7 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
             type="file"
             accept={RUBRIC_FILE_ACCEPT}
             className="sr-hidden"
-            disabled={disabled || locked}
+            disabled={disabled}
             aria-hidden="true"
             tabIndex={-1}
             onChange={(e) => {
@@ -157,8 +132,6 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
           <div className="rubric-drop-icon" aria-hidden="true">
             {parsing ? (
               <Loader2 size={18} strokeWidth={1.5} className="spin-icon" />
-            ) : locked ? (
-              <Lock size={17} strokeWidth={1.5} />
             ) : value ? (
               <FileCheck2 size={18} strokeWidth={1.5} />
             ) : (
@@ -175,9 +148,7 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
                     ? value.sourceFileName
                     : emptyTitle}
               </strong>
-              {locked ? (
-                <span className="doc-pro-badge">Pro</span>
-              ) : value ? (
+              {value ? (
                 <span className="role-tag tag-example mono-num">
                   {value.fileType.toUpperCase()}
                 </span>
@@ -185,18 +156,15 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
             </div>
 
             <p className="muted-xs">
-              {locked
-                ? lockedText ||
-                  'Disponible en plan de paga. Extrae automáticamente secciones, extensión y reglas APA 7 desde .pdf, .docx, .txt o .md.'
-                : value
-                  ? `${wordCount} palabras extraídas en local (sin subir archivos pesados). Arrastra otro archivo para reemplazarlo.`
-                  : helperText ||
-                    'Arrastra un archivo .pdf, .docx, .txt o .md (máx. 10 MB) o selecciónalo para configurar tu estructura automáticamente.'}
+              {value
+                ? `${wordCount} palabras extraídas en local (sin subir archivos pesados). Arrastra otro archivo para reemplazarlo.`
+                : helperText ||
+                  'Arrastra un archivo .pdf, .docx, .txt o .md (máx. 10 MB) o selecciónalo para configurar tu estructura automáticamente.'}
             </p>
           </div>
 
           <div className="rubric-drop-actions">
-            {!locked && value && onClear && (
+            {value && onClear && (
               <button
                 type="button"
                 className="icon-action sm danger"
@@ -212,15 +180,7 @@ export const RubricDropzone: React.FC<RubricDropzoneProps> = ({
               </button>
             )}
             <span className="action-outline sm rubric-drop-cta" aria-hidden="true">
-              {locked ? (
-                <>
-                  <Sparkles size={13} strokeWidth={1.5} /> Desbloquear
-                </>
-              ) : (
-                <>
-                  <Upload size={13} strokeWidth={1.5} /> {value ? replaceLabel : selectLabel}
-                </>
-              )}
+              <Upload size={13} strokeWidth={1.5} /> {value ? replaceLabel : selectLabel}
             </span>
           </div>
         </div>

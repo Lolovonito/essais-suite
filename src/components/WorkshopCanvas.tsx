@@ -6,7 +6,6 @@ import {
   Globe,
   HelpCircle,
   Lock,
-  ShieldAlert,
 } from 'lucide-react';
 import {
   getDocumentProfile,
@@ -14,8 +13,6 @@ import {
 } from '../config/documentProfiles.ts';
 import {
   buildFacetsForDocumentType,
-  canAccessDocumentType,
-  canUploadRubricFile,
   getDocumentTypeSpec,
   PRIMARY_DOCUMENT_TYPES,
 } from '../config/documentTypes.ts';
@@ -38,7 +35,6 @@ import type {
   WorkflowMode,
 } from '../core/types.ts';
 import { defaultCommunityRepository } from '../services/repositories/communityRepository.ts';
-import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
 import { ResearchPanel } from './ResearchPanel.tsx';
 import { ComposeStage } from './stages/ComposeStage.tsx';
 import { PrewritingStages } from './stages/PrewritingStages.tsx';
@@ -62,7 +58,6 @@ interface WorkshopCanvasProps {
   onToggleFocusWriteMode: () => void;
   onChangeWorkflowMode: (mode: WorkflowMode) => void;
   onOpenAuth?: () => void;
-  onOpenPlans?: () => void;
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
@@ -100,7 +95,6 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   onToggleFocusWriteMode,
   onChangeWorkflowMode,
   onOpenAuth,
-  onOpenPlans,
   onFocusBlock,
   onGoToStage,
   onChangeProject,
@@ -117,15 +111,11 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   onNotify,
 }) => {
   const [showWhy, setShowWhy] = useState(false);
-  const [paywallModal, setPaywallModal] = useState<{ title: string; description: string } | null>(
-    null
-  );
   const docKind: DocumentKind = project.meta.documentType ?? 'ensayo';
   const docSpec = getDocumentTypeSpec(docKind);
   const docProfile = getDocumentProfile(docKind);
   const docRoles = resolveDocumentRoles(docKind, project.advisorGuidelines);
   const header = docProfile.stageHeaders[stage];
-  const canUploadRubric = canUploadRubricFile(license);
   const docSelectOptions = PRIMARY_DOCUMENT_TYPES.some((item) => item.id === docKind)
     ? PRIMARY_DOCUMENT_TYPES
     : [docSpec, ...PRIMARY_DOCUMENT_TYPES];
@@ -282,13 +272,6 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
               onChange={(e) => {
                 const nextKind = e.target.value as DocumentKind;
                 const nextSpec = getDocumentTypeSpec(nextKind);
-                if (!canAccessDocumentType(nextKind, license)) {
-                  setPaywallModal({
-                    title: `Formato avanzado: ${nextSpec.cardTitle}`,
-                    description: `El formato ${nextSpec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${nextSpec.structureSummary}).`,
-                  });
-                  return;
-                }
                 onChangeProject((prev) => {
                   const hasWrittenFacets = prev.facets.some((f) => f.content.trim().length > 0);
                   return {
@@ -302,14 +285,11 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
                 onNotify(`Tipo de trabajo actualizado a ${nextSpec.cardTitle}.`);
               }}
             >
-              {docSelectOptions.map((item) => {
-                const locked = item.requiresPaidPlan && !canAccessDocumentType(item.id, license);
-                return (
-                  <option key={item.id} value={item.id}>
-                    {locked ? `${item.label} (Pro)` : item.label}
-                  </option>
-                );
-              })}
+              {docSelectOptions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
             </select>
 
             <button
@@ -382,22 +362,6 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             )}
           </div>
         )}
-
-        {permissions.isReadOnly && (
-          <div className="editorial-note tone-warning row-between wrap-row" role="status">
-            <span className="row-actions-compact">
-              <ShieldAlert size={15} strokeWidth={1.6} aria-hidden="true" />
-              <span>
-                Licencia vencida: modo solo lectura activo. Puedes revisar tu documento y exportarlo en Word (.docx), PDF o .essai.
-              </span>
-            </span>
-            {onOpenPlans && (
-              <button type="button" className="action-outline sm" onClick={onOpenPlans}>
-                Ver planes
-              </button>
-            )}
-          </div>
-        )}
       </header>
 
       {(stage === 1 || stage === 3 || stage === 4 || stage === 5) && (
@@ -409,9 +373,7 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
               diagnostics={diagnostics}
               focusedBlockId={focusedBlockId}
               canUseAi={permissions.canUseAi}
-              canUploadRubric={canUploadRubric}
               isReadOnly={permissions.isReadOnly}
-              onRequestUpgrade={(title, description) => setPaywallModal({ title, description })}
               onGoToStage={onGoToStage}
               onChangeProject={onChangeProject}
               onCreateCard={onCreateCard}
@@ -494,7 +456,6 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             voiceAuditSignal={voiceAuditSignal}
             orphanCheckSignal={orphanCheckSignal}
             onOpenAuth={onOpenAuth}
-            onOpenPlans={onOpenPlans}
             onGoToStage={onGoToStage}
             onChangeProject={onChangeProject}
             onNotify={onNotify}
@@ -502,17 +463,6 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
           {stageFooter}
         </section>
       )}
-
-      <PaidFeatureDialog
-        open={paywallModal !== null}
-        featureTitle={paywallModal?.title ?? 'Formato avanzado'}
-        featureDescription={paywallModal?.description}
-        onClose={() => setPaywallModal(null)}
-        onGoToPlans={() => {
-          setPaywallModal(null);
-          onOpenPlans?.();
-        }}
-      />
     </main>
   );
 };

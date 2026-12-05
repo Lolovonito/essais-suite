@@ -36,9 +36,6 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ onNavigate }) => {
           <button type="button" className="footer-link" onClick={() => onNavigate('guia')}>
             Guía de escritura
           </button>
-          <button type="button" className="footer-link" onClick={() => onNavigate('planes')}>
-            Planes y licencias
-          </button>
         </nav>
 
         <nav className="site-footer-col" aria-label="Información institucional">
@@ -67,7 +64,7 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ onNavigate }) => {
 
       <div className="site-footer-base">
         <span className="muted-xs">
-          Essais · Aplicación web progresiva y escritorio local (PWA + Tauri v2)
+          essais-suite · Edición abierta y 100% gratuita (PWA + Tauri v2)
         </span>
       </div>
     </footer>

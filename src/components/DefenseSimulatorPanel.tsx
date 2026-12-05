@@ -1,17 +1,14 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
-  ArrowRight,
   BookmarkCheck,
   BookmarkPlus,
   Compass,
-  Crown,
   GraduationCap,
   Loader2,
-  Lock,
   RefreshCw,
 } from 'lucide-react';
-import { canUseProDefenseSimulator, type LicenseState } from '../config/planConfig.ts';
+import type { LicenseState } from '../config/planConfig.ts';
 import type {
   DefenseQuestionCategory,
   DefenseQuestionItem,
@@ -30,7 +27,6 @@ interface DefenseSimulatorPanelProps {
   license?: LicenseState;
   canUseAi?: boolean;
   isReadOnly?: boolean;
-  onOpenPlans?: () => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
@@ -46,9 +42,7 @@ const CATEGORY_TAG_CLASS: Record<DefenseQuestionCategory, string> = {
 export const DefenseSimulatorPanel: React.FC<DefenseSimulatorPanelProps> = ({
   project,
   license,
-  canUseAi = true,
   isReadOnly = false,
-  onOpenPlans,
   onGoToStage,
   onChangeProject,
   onNotify,
@@ -57,7 +51,6 @@ export const DefenseSimulatorPanel: React.FC<DefenseSimulatorPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(Boolean(project.defenseSimulation?.questions.length));
 
-  const allowed = license ? canUseProDefenseSimulator(license) : canUseAi;
   const simulation = project.defenseSimulation ?? null;
   const feedbackList = project.advisorFeedback ?? [];
 
@@ -125,42 +118,6 @@ export const DefenseSimulatorPanel: React.FC<DefenseSimulatorPanelProps> = ({
     onNotify('Punto débil guardado como tarea en el checklist de Etapa VII.');
   };
 
-  if (!allowed) {
-    return (
-      <section
-        className="surface-well stack-md no-print"
-        aria-label="Simulador de preguntas del docente y sinodales (Pro)"
-      >
-        <div className="row-between wrap-row">
-          <div className="row-actions-compact">
-            <span className="paywall-icon-frame" aria-hidden="true">
-              <Lock size={15} strokeWidth={1.6} />
-            </span>
-            <div className="stack-xs">
-              <div className="row-actions-compact">
-                <h2 className="section-heading">Simulador de sinodales</h2>
-                <span className="doc-pro-badge">
-                  <Crown size={10} strokeWidth={1.8} aria-hidden="true" /> Pro
-                </span>
-              </div>
-              <span className="muted-xs">
-                Anticipa entre 5 y 8 preguntas críticas de tu docente o sínodo según tu tipo de trabajo y rúbrica. Disponible en el Plan Pro / Premium.
-              </span>
-            </div>
-          </div>
-        </div>
-        {onOpenPlans && (
-          <div className="row-end">
-            <button type="button" className="btn-primary sm" onClick={onOpenPlans}>
-              <span>Ver planes y licencias</span>
-              <ArrowRight size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-      </section>
-    );
-  }
-
   return (
     <section
       className="surface-well stack-md no-print"
@@ -170,9 +127,6 @@ export const DefenseSimulatorPanel: React.FC<DefenseSimulatorPanelProps> = ({
         <div className="row-actions-compact">
           <GraduationCap size={15} strokeWidth={1.6} aria-hidden="true" />
           <h2 className="section-heading">Simulador de sinodales</h2>
-          <span className="doc-pro-badge">
-            <Crown size={10} strokeWidth={1.8} aria-hidden="true" /> Pro
-          </span>
         </div>
         {simulation && (
           <button

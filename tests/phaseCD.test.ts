@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  canUseProDefenseSimulator,
+  canUseProDocumentReview,
   createDefaultLicenseState,
   createLicenseStateFromPreset,
   DEMO_MODE,
-  PLAN_CATALOG,
+  hasPaidPlanAccess,
+  OPEN_EDITION,
   resolveLicensePermissions,
 } from '../src/config/planConfig.ts';
 import { createBlankProject } from '../src/core/sampleProject.ts';
@@ -196,37 +199,40 @@ test('academicAi: analiza advisorGuidelines y pule párrafos mediante endpoint O
   assert.ok(polishRes.notes.length >= 1);
 });
 
-test('planConfig: valida precios trimestrales con descuento de apertura y matriz de permisos (demo, basic, premium, expired)', () => {
-  assert.equal(DEMO_MODE, true);
-  assert.equal(PLAN_CATALOG.basic.regularPriceMxn, 200);
-  assert.equal(PLAN_CATALOG.basic.effectivePriceMxn, 150);
-  assert.equal(PLAN_CATALOG.premium.regularPriceMxn, 350);
-  assert.equal(PLAN_CATALOG.premium.effectivePriceMxn, 300);
+test('planConfig: edición abierta 100% gratuita otorga acceso total sin depender de DEMO_MODE ni presets', () => {
+  assert.equal(OPEN_EDITION, true);
+  assert.equal(DEMO_MODE, false);
 
-  const demoPerms = resolveLicensePermissions(createDefaultLicenseState(true));
-  assert.equal(demoPerms.canEdit, true);
-  assert.equal(demoPerms.canCreate, true);
-  assert.equal(demoPerms.canUseAi, true);
-  assert.equal(demoPerms.canExport, true);
-  assert.equal(demoPerms.isReadOnly, false);
+  const states = [
+    null,
+    createDefaultLicenseState(),
+    createLicenseStateFromPreset('free'),
+    createLicenseStateFromPreset('basic'),
+    createLicenseStateFromPreset('premium'),
+    createLicenseStateFromPreset('demo'),
+    createLicenseStateFromPreset('expired'),
+  ];
 
-  const basicPerms = resolveLicensePermissions(createLicenseStateFromPreset('basic'));
-  assert.equal(basicPerms.canEdit, true);
-  assert.equal(basicPerms.canCreate, true);
-  assert.equal(basicPerms.canUseAi, false);
-  assert.equal(basicPerms.canExport, true);
+  for (const state of states) {
+    assert.equal(hasPaidPlanAccess(state), true);
+    assert.equal(hasPaidPlanAccess(state, { demoMode: false }), true);
+    assert.equal(canUseProDocumentReview(state), true);
+    assert.equal(canUseProDocumentReview(state, { demoMode: false }), true);
+    assert.equal(canUseProDefenseSimulator(state), true);
+    assert.equal(canUseProDefenseSimulator(state, { demoMode: false }), true);
 
-  const premiumPerms = resolveLicensePermissions(createLicenseStateFromPreset('premium'));
-  assert.equal(premiumPerms.canEdit, true);
-  assert.equal(premiumPerms.canUseAi, true);
-  assert.equal(premiumPerms.canExport, true);
-
-  const expiredPerms = resolveLicensePermissions(createLicenseStateFromPreset('expired'));
-  assert.equal(expiredPerms.isReadOnly, true);
-  assert.equal(expiredPerms.canEdit, false);
-  assert.equal(expiredPerms.canCreate, false);
-  assert.equal(expiredPerms.canUseAi, false);
-  assert.equal(expiredPerms.canExport, true);
+    const perms = resolveLicensePermissions(state);
+    assert.equal(perms.canEdit, true);
+    assert.equal(perms.canCreate, true);
+    assert.equal(perms.canUseAi, true);
+    assert.equal(perms.canUseProAiReview, true);
+    assert.equal(perms.canUsePaidDocTypes, true);
+    assert.equal(perms.canUploadRubric, true);
+    assert.equal(perms.canPublishPublic, true);
+    assert.equal(perms.canExport, true);
+    assert.equal(perms.isReadOnly, false);
+    assert.equal(perms.restrictionReason, undefined);
+  }
 });
 
 test('evaluateOriginalityGuard: detecta estado saludable (<20%), alerta preventiva (20-25%) y advertencia (>25%)', () => {
@@ -319,17 +325,17 @@ test('communityRepository: carga 3 muestras, filtra por tipo/búsqueda, publica,
   assert.equal(afterUnpublish, null);
 });
 
-test('licenseRepository: en DEMO_MODE inicia siempre en modo demo con acceso absoluto a funciones', async () => {
+test('licenseRepository: en edición abierta inicia siempre con acceso completo y gratuito', async () => {
   const repo = createIndexedDbLicenseRepository();
   const initial = await repo.getLicenseState();
-  assert.equal(initial.demoMode, true);
-  assert.equal(initial.status, 'demo');
-  assert.equal(initial.tier, 'premium');
+  assert.equal(initial.demoMode, false);
+  assert.equal(initial.status, 'active');
 
   const perms = resolveLicensePermissions(initial);
   assert.equal(perms.canEdit, true);
   assert.equal(perms.canCreate, true);
   assert.equal(perms.canUseAi, true);
+  assert.equal(perms.canUseProAiReview, true);
   assert.equal(perms.canUsePaidDocTypes, true);
   assert.equal(perms.canUploadRubric, true);
   assert.equal(perms.canPublishPublic, true);

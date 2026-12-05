@@ -332,20 +332,17 @@ export function buildLocalDocumentReviewFallback(
 
 /**
  * Analiza un documento académico subido por el usuario apartado por apartado usando `aiClient.ts`
- * (mismo modelo/endpoint configurado para el análisis de rúbricas). Exclusivo Pro / Premium o `DEMO_MODE`.
+ * (mismo modelo/endpoint configurado para el análisis de rúbricas), con respaldo local automático.
  */
 export async function analyzeDocumentBySections(
   input: DocumentReviewInput,
   options: DocumentReviewOptions = {}
 ): Promise<DocumentReviewReport> {
-  if (options.license !== undefined) {
-    const allowed = canUseProDocumentReview(options.license, { demoMode: options.demoMode });
-    if (!allowed) {
-      throw new DocumentReviewError(
-        'PRO_REQUIRED',
-        'El análisis automático de correcciones por apartado con IA está reservado al plan Pro / Premium.'
-      );
-    }
+  if (options.license !== undefined && !canUseProDocumentReview(options.license, { demoMode: options.demoMode })) {
+    throw new DocumentReviewError(
+      'PRO_REQUIRED',
+      'La revisión automática por apartado no está disponible.'
+    );
   }
 
   const cleanText = input.extractedText.trim();

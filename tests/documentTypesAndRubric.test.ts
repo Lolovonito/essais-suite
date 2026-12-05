@@ -19,7 +19,7 @@ import {
 import {
   createDefaultLicenseState,
   createLicenseStateFromPreset,
-  DEMO_MODE,
+  OPEN_EDITION,
   resolveLicensePermissions,
 } from '../src/config/planConfig.ts';
 import { evaluateEssayDiagnostics } from '../src/core/diagnostics.ts';
@@ -41,73 +41,56 @@ import {
   validateRubricFile,
 } from '../src/services/files/rubricFileParser.ts';
 
-const PAID_ONLY_TYPES: PrimaryDocumentKind[] = [
+const ALL_PRIMARY_TYPES: PrimaryDocumentKind[] = [
+  'ensayo',
   'tesis',
   'tesina',
   'reporte_apa7',
   'documento_formato',
 ];
 
-test('documentTypes: verifica catálogo y matriz de permisos (gratuito, expirado, paga y DEMO_MODE)', () => {
-  assert.equal(DEMO_MODE, true);
+test('documentTypes: todos los tipos de documento y la subida de rúbricas están 100% abiertos en edición gratuita', () => {
+  assert.equal(OPEN_EDITION, true);
   assert.equal(PRIMARY_DOCUMENT_TYPES.length, 5);
-  assert.equal(DOCUMENT_TYPES_CATALOG.ensayo.requiresPaidPlan, false);
-  for (const kind of PAID_ONLY_TYPES) {
-    assert.equal(DOCUMENT_TYPES_CATALOG[kind].requiresPaidPlan, true);
+  for (const kind of ALL_PRIMARY_TYPES) {
+    assert.equal(DOCUMENT_TYPES_CATALOG[kind].requiresPaidPlan, false);
+    assert.equal(DOCUMENT_TYPES_CATALOG[kind].accessBadge, undefined);
   }
 
   const freeLicense = createLicenseStateFromPreset('free');
   const expiredLicense = createLicenseStateFromPreset('expired');
   const basicLicense = createLicenseStateFromPreset('basic');
   const premiumLicense = createLicenseStateFromPreset('premium');
-  const demoLicense = createDefaultLicenseState(true);
+  const defaultLicense = createDefaultLicenseState();
 
-  // Ensayo permitido sin plan y en gratuito
-  assert.equal(canAccessDocumentType('ensayo', null), true);
-  assert.equal(canAccessDocumentType('ensayo', freeLicense), true);
-  assert.equal(canAccessDocumentType('ensayo', basicLicense), true);
-  assert.equal(canAccessDocumentType('ensayo', premiumLicense), true);
-  assert.equal(canAccessDocumentType('ensayo', demoLicense), true);
+  const allStates = [null, freeLicense, expiredLicense, basicLicense, premiumLicense, defaultLicense];
 
-  // Tipos avanzados bloqueados sin plan, en plan gratuito y en licencia expirada
-  for (const kind of PAID_ONLY_TYPES) {
-    assert.equal(canAccessDocumentType(kind, null), false, `${kind} debe bloquearse sin plan`);
-    assert.equal(
-      canAccessDocumentType(kind, freeLicense),
-      false,
-      `${kind} debe bloquearse en plan gratuito`
-    );
-    assert.equal(
-      canAccessDocumentType(kind, expiredLicense),
-      false,
-      `${kind} debe bloquearse en licencia expirada`
-    );
+  // Todos los tipos de documento accesibles en cualquier estado (sin depender de DEMO_MODE)
+  for (const kind of ALL_PRIMARY_TYPES) {
+    for (const state of allStates) {
+      assert.equal(
+        canAccessDocumentType(kind, state, { demoMode: false }),
+        true,
+        `${kind} debe permanecer 100% abierto`
+      );
+    }
   }
 
-  // Tipos avanzados permitidos en plan de paga activo (basic/premium) y en DEMO_MODE
-  for (const kind of PAID_ONLY_TYPES) {
-    assert.equal(canAccessDocumentType(kind, basicLicense), true);
-    assert.equal(canAccessDocumentType(kind, premiumLicense), true);
-    assert.equal(canAccessDocumentType(kind, demoLicense), true);
-    assert.equal(canAccessDocumentType(kind, null, { demoMode: true }), true);
-    assert.equal(canAccessDocumentType(kind, freeLicense, { demoMode: true }), true);
+  // Subida de rúbrica abierta en cualquier estado
+  for (const state of allStates) {
+    assert.equal(canUploadRubricFile(state, { demoMode: false }), true);
   }
 
-  // Subida de rúbrica controlada por plan / DEMO_MODE
-  assert.equal(canUploadRubricFile(null), false);
-  assert.equal(canUploadRubricFile(freeLicense), false);
-  assert.equal(canUploadRubricFile(expiredLicense), false);
-  assert.equal(canUploadRubricFile(basicLicense), true);
-  assert.equal(canUploadRubricFile(premiumLicense), true);
-  assert.equal(canUploadRubricFile(demoLicense), true);
-  assert.equal(canUploadRubricFile(null, { demoMode: true }), true);
-
-  // Permisos resueltos para plan gratuito
-  const freePerms = resolveLicensePermissions(freeLicense);
-  assert.equal(freePerms.canCreate, true);
-  assert.equal(freePerms.canEdit, true);
-  assert.equal(freePerms.canUsePaidDocTypes, false);
-  assert.equal(freePerms.canUploadRubric, false);
+  // Permisos resueltos siempre completos incluso con presets heredados
+  for (const state of [freeLicense, expiredLicense, defaultLicense]) {
+    const perms = resolveLicensePermissions(state);
+    assert.equal(perms.canCreate, true);
+    assert.equal(perms.canEdit, true);
+    assert.equal(perms.canUseAi, true);
+    assert.equal(perms.canUsePaidDocTypes, true);
+    assert.equal(perms.canUploadRubric, true);
+    assert.equal(perms.isReadOnly, false);
+  }
 });
 
 test('rubricFileParser: valida formatos aceptados/rechazados y límite de 10 MB', () => {

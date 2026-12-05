@@ -498,21 +498,12 @@ export const VoiceAuditorPanel: React.FC<VoiceAuditorPanelProps> = ({
           <div className="auditor-item">
             <div className="row-between wrap-row">
               <strong className="auditor-block-name">Co-redactor de estilo académico</strong>
-              <span className="role-tag tag-opinion">Premium</span>
             </div>
             <p className="muted-xs">
               Pule un párrafo preservando tus ideas y citas APA, eliminando muletillas y mejorando cohesión y ritmo natural.
             </p>
 
-            {!canUseAi || isReadOnly ? (
-              <div className="editorial-note tone-warning">
-                <span>
-                  {isReadOnly
-                    ? 'Modo solo lectura por licencia vencida. Puedes exportar tus trabajos sin restricciones.'
-                    : 'El pulido asistido por IA forma parte del Plan Premium.'}
-                </span>
-              </div>
-            ) : (
+            {!isReadOnly && (
               <>
                 <label className="clean-field">
                   <span className="field-label">Apartado a pulir</span>

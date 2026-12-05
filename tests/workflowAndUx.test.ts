@@ -327,6 +327,7 @@ test('CommandPalette engine: búsqueda fuzzy insensible a tildes y filtrado cont
     theme: 'nocturno',
   });
   assert.equal(emptyCatalog.some((c) => c.group === 'Acciones de estudio'), false);
+  assert.equal(emptyCatalog.some((c) => c.id === 'nav-planes'), false);
   assert.equal(emptyCatalog.some((c) => c.id === 'global-new-work'), true);
   assert.equal(emptyCatalog.some((c) => c.id === 'global-upload-doc'), true);
   assert.equal(emptyCatalog.some((c) => c.id === 'global-toggle-theme'), true);

@@ -15,7 +15,6 @@ import { AiClientError, setAiPrivacyConsent } from '../src/services/ai/aiClient.
 import {
   addDefenseQuestionToChecklist,
   buildDefenseInputFromProject,
-  DefenseSimulatorError,
   parseDefenseSimulationResponse,
   simulateDefenseQuestions,
 } from '../src/services/ai/defenseSimulatorService.ts';
@@ -211,43 +210,29 @@ test('authorshipTracker + authorshipCertificate: acumula métricas por etapa, ge
   assert.match(html, new RegExp(summary.folioCode));
 });
 
-test('defenseSimulatorService: gating por plan (pro/demo vs free/basic/expired) y parseo seguro de JSON', async () => {
+test('defenseSimulatorService: simulador 100% abierto para cualquier estado y parseo seguro de JSON', async () => {
   const freeLicense = createLicenseStateFromPreset('free');
   const basicLicense = createLicenseStateFromPreset('basic');
   const expiredLicense = createLicenseStateFromPreset('expired');
   const premiumLicense = createLicenseStateFromPreset('premium');
-  const demoLicense = createDefaultLicenseState(true);
-
-  assert.equal(canUseProDefenseSimulator(null), false);
-  assert.equal(canUseProDefenseSimulator(freeLicense), false);
-  assert.equal(canUseProDefenseSimulator(basicLicense), false);
-  assert.equal(canUseProDefenseSimulator(expiredLicense), false);
-  assert.equal(canUseProDefenseSimulator(premiumLicense), true);
-  assert.equal(canUseProDefenseSimulator(demoLicense), true);
-  assert.equal(canUseProDefenseSimulator(freeLicense, { demoMode: true }), true);
+  const defaultLicense = createDefaultLicenseState();
 
   const project = createSampleProject();
   const input = buildDefenseInputFromProject(project);
 
-  // Bloqueo estricto sin llamadas de red
-  let calls = 0;
-  const spyFetch: typeof fetch = async () => {
-    calls += 1;
-    throw new Error('No debe llamar red en planes bloqueados');
-  };
+  // Acceso abierto sin bloqueos en cualquier estado y sin depender de DEMO_MODE
+  for (const state of [null, freeLicense, basicLicense, expiredLicense, premiumLicense, defaultLicense]) {
+    assert.equal(canUseProDefenseSimulator(state), true);
+    assert.equal(canUseProDefenseSimulator(state, { demoMode: false }), true);
 
-  for (const blocked of [null, freeLicense, basicLicense, expiredLicense]) {
-    await assert.rejects(
-      () =>
-        simulateDefenseQuestions(input, {
-          license: blocked,
-          config: TEST_AI_CONFIG,
-          fetchFn: spyFetch,
-        }),
-      (err: unknown) => err instanceof DefenseSimulatorError && err.code === 'PRO_REQUIRED'
-    );
+    const localSim = await simulateDefenseQuestions(input, {
+      license: state,
+      demoMode: false,
+      forceLocal: true,
+    });
+    assert.equal(localSim.usedFallback, true);
+    assert.ok(localSim.questions.length >= 5);
   }
-  assert.equal(calls, 0);
 
   // Parseo seguro con bloque ```json y normalización de categorías
   const fencedJson = [
@@ -352,7 +337,7 @@ test('defenseSimulatorService: gating por plan (pro/demo vs free/basic/expired) 
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   const fallbackSim = await simulateDefenseQuestions(input, {
-    license: demoLicense,
+    license: defaultLicense,
     config: TEST_AI_CONFIG,
     fetchFn: badJsonFetch,
   });

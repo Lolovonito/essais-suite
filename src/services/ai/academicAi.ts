@@ -110,7 +110,7 @@ export async function analyzeAdvisorGuidelines(
       guidelines: parseAdvisorGuidelinesLocally(clean),
       usedFallback: true,
       notice: options.forceLocal
-        ? 'Criterios extraídos con el analizador estructural local (actualiza a Premium para análisis semántico con IA).'
+        ? 'Criterios extraídos con el analizador estructural local.'
         : 'Sin clave API de IA configurada: se extrajeron los criterios con el analizador estructural local.',
     };
   }

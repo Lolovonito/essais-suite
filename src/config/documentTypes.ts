@@ -32,7 +32,7 @@ export interface DocumentTypeSpec {
   cardTitle: string;
   requiresPaidPlan: boolean;
   isPrimary: boolean;
-  accessBadge?: 'Pro';
+  accessBadge?: string;
   shortDesc: string;
   structureSummary: string;
   recommendedWordTarget: number | null;
@@ -102,9 +102,8 @@ export const DOCUMENT_TYPES_CATALOG: Record<PrimaryDocumentKind, DocumentTypeSpe
     id: 'tesis',
     label: 'Tesis',
     cardTitle: 'Tesis',
-    requiresPaidPlan: true,
+    requiresPaidPlan: false,
     isPrimary: true,
-    accessBadge: 'Pro',
     shortDesc: 'Estructura extendida: portada institucional, resumen, marco teórico, metodología, resultados y discusión APA 7.',
     structureSummary:
       'Portada institucional · Resumen/Abstract · Planteamiento · Marco teórico · Metodología · Resultados · Discusión · Conclusiones · Referencias',
@@ -175,9 +174,8 @@ export const DOCUMENT_TYPES_CATALOG: Record<PrimaryDocumentKind, DocumentTypeSpe
     id: 'tesina',
     label: 'Tesina',
     cardTitle: 'Tesina',
-    requiresPaidPlan: true,
+    requiresPaidPlan: false,
     isPrimary: true,
-    accessBadge: 'Pro',
     shortDesc: 'Estructura intermedia con enfoque monográfico o aplicado y revisión bibliográfica focalizada.',
     structureSummary:
       'Portada institucional · Resumen · Delimitación · Antecedentes · Desarrollo monográfico · Aplicación · Conclusiones · Referencias',
@@ -237,9 +235,8 @@ export const DOCUMENT_TYPES_CATALOG: Record<PrimaryDocumentKind, DocumentTypeSpe
     id: 'reporte_apa7',
     label: 'Reporte APA 7',
     cardTitle: 'Reporte APA 7',
-    requiresPaidPlan: true,
+    requiresPaidPlan: false,
     isPrimary: true,
-    accessBadge: 'Pro',
     shortDesc: 'Reporte técnico o de práctica en formato APA 7 con objetivos, actividades, evidencias y conclusiones.',
     structureSummary:
       'Portada APA 7 · Objetivos · Desarrollo y actividades · Evidencias · Conclusiones · Referencias',
@@ -297,9 +294,8 @@ export const DOCUMENT_TYPES_CATALOG: Record<PrimaryDocumentKind, DocumentTypeSpe
     id: 'documento_formato',
     label: 'Documento con formato',
     cardTitle: 'Documento con formato',
-    requiresPaidPlan: true,
+    requiresPaidPlan: false,
     isPrimary: true,
-    accessBadge: 'Pro',
     shortDesc: 'Documento académico adaptado dinámicamente a partir de la rúbrica o guía que subas.',
     structureSummary:
       'Estructura generada dinámicamente según la rúbrica, extensión, tono y reglas APA 7 cargadas',
@@ -402,12 +398,10 @@ export function getDocumentTypeSpec(docType?: DocumentKind | null): DocumentType
 }
 
 export function canAccessDocumentType(
-  docType: DocumentKind,
+  _docType: DocumentKind,
   license?: LicenseState | null,
   options?: { demoMode?: boolean }
 ): boolean {
-  const spec = getDocumentTypeSpec(docType);
-  if (!spec.requiresPaidPlan) return true;
   return hasPaidPlanAccess(license, options);
 }
 

@@ -8,16 +8,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { getDocumentProfile } from '../config/documentProfiles.ts';
-import {
-  canAccessDocumentType,
-  canUploadRubricFile,
-  type DocumentTypeSpec,
-} from '../config/documentTypes.ts';
-import {
-  canUseProDocumentReview,
-  type LicensePermissions,
-  type LicenseState,
-} from '../config/planConfig.ts';
+import type { LicensePermissions, LicenseState } from '../config/planConfig.ts';
 import { mapExtractedDocumentToProject } from '../core/documentImporter.ts';
 import type {
   AdvisorGuidelines,
@@ -35,7 +26,6 @@ import {
 } from '../services/ai/documentReviewService.ts';
 import { DocumentReviewPanel } from './DocumentReviewPanel.tsx';
 import { DocumentTypeSelector } from './DocumentTypeSelector.tsx';
-import { PaidFeatureDialog } from './PaidFeatureDialog.tsx';
 import { RubricDropzone } from './RubricDropzone.tsx';
 
 interface DocumentUploadReviewViewProps {
@@ -48,7 +38,6 @@ interface DocumentUploadReviewViewProps {
     updater: (prev: EssayProject) => EssayProject
   ) => void;
   onOpenProjectAtStage: (projectId: string, stage: StageId) => void;
-  onGoToPlans: () => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
 }
 
@@ -59,7 +48,6 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
   onImportDocumentProject,
   onUpdateProjectById,
   onOpenProjectAtStage,
-  onGoToPlans,
   onNotify,
 }) => {
   const [selectedDocType, setSelectedDocType] = useState<DocumentKind>('ensayo');
@@ -77,20 +65,8 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
   const [reviewReport, setReviewReport] = useState<DocumentReviewReport | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
-  const [paywallModal, setPaywallModal] = useState<{ title: string; description: string } | null>(
-    null
-  );
 
-  const isProReviewAllowed = canUseProDocumentReview(license);
-  const canUploadRubric = canUploadRubricFile(license);
   const activeProfile = getDocumentProfile(selectedDocType);
-
-  const handleLockedDocType = (spec: DocumentTypeSpec) => {
-    setPaywallModal({
-      title: `Formato avanzado: ${spec.cardTitle}`,
-      description: `El formato ${spec.cardTitle} forma parte de los planes de paga e incluye análisis automático de rúbrica y estructura APA 7 avanzada (${spec.structureSummary}).`,
-    });
-  };
 
   const resolveGuidelines = async (
     rawText: string,
@@ -101,7 +77,6 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
     setAnalyzingRubric(true);
     try {
       const res = await analyzeAdvisorGuidelines(clean, {
-        forceLocal: !permissions.canUseAi,
         documentTypeLabel: getDocumentProfile(docType).label,
       });
       setAdvisorGuidelines(res.guidelines);
@@ -113,14 +88,13 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
     }
   };
 
-  const runProSectionReview = async (
+  const runSectionReview = async (
     targetProjectId: string,
     parsedFile: RubricSourceFile,
     docType: DocumentKind,
     guidelines?: AdvisorGuidelines,
     forceLocal = false
   ) => {
-    if (!isProReviewAllowed) return;
     setReviewLoading(true);
     setReviewError(null);
     try {
@@ -156,41 +130,6 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
   };
 
   const handleDocumentParsed = async (parsed: RubricSourceFile) => {
-    if (!permissions.canCreate) {
-      onNotify(
-        'Tu licencia está vencida (modo solo lectura). Renueva tu plan para importar documentos.',
-        { tone: 'error' }
-      );
-      return;
-    }
-    if (!canAccessDocumentType(selectedDocType, license)) {
-      handleLockedDocType({
-        id: selectedDocType,
-        cardTitle: activeProfile.label,
-        label: activeProfile.label,
-        requiresPaidPlan: true,
-        isPrimary: true,
-        shortDesc: '',
-        structureSummary: '',
-        recommendedWordTarget: null,
-        problemLabel: '',
-        postureLabel: '',
-        introLabel: '',
-        bodyLabel: '',
-        conclusionLabel: '',
-        stageLabels: activeProfile.stepperLabels,
-        starterFacets: [],
-        suggestedSections: [],
-        exportProfile: {
-          includeAbstractBlock: false,
-          abstractHeading: 'Resumen',
-          useSectionHeadings: false,
-          fileSuffix: 'APA7',
-        },
-      });
-      return;
-    }
-
     setUploadedDoc(parsed);
     setReviewReport(null);
     setReviewError(null);
@@ -215,9 +154,7 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
       `Documento «${parsed.sourceFileName}» importado como ${activeProfile.label} y guardado en tu biblioteca.`
     );
 
-    if (isProReviewAllowed) {
-      await runProSectionReview(saved.id, parsed, selectedDocType, effectiveGuidelines);
-    }
+    await runSectionReview(saved.id, parsed, selectedDocType, effectiveGuidelines);
   };
 
   const handleToggleCorrection = (
@@ -285,9 +222,7 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
       <div className="section-intro">
         <div className="row-between wrap-row">
           <h1 className="display-sub">Subir y revisar documento existente</h1>
-          <span className={isProReviewAllowed ? 'role-tag tag-example' : 'doc-pro-badge'}>
-            {isProReviewAllowed ? 'Revisión IA Pro activa' : 'Revisión IA exclusiva Pro'}
-          </span>
+          <span className="role-tag tag-example">Revisión por apartados activa</span>
         </div>
         <p className="muted-sm">
           Importa un borrador previo (<code>.pdf</code>, <code>.docx</code>, <code>.txt</code> o <code>.md</code>) para estructurarlo en las 7 etapas, conservar tus ediciones en local o nube y obtener correcciones accionables por apartado.
@@ -308,7 +243,6 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
               }));
             }
           }}
-          onLockedSelect={handleLockedDocType}
         />
 
         <div className="stack-xs">
@@ -317,7 +251,7 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
           </span>
           <RubricDropzone
             value={uploadedDoc}
-            disabled={!permissions.canCreate || reviewLoading}
+            disabled={reviewLoading}
             emptyTitle={`Arrastra tu ${activeProfile.label.toLowerCase()} aquí o selecciónalo`}
             helperText="Formatos aceptados: .pdf, .docx, .txt y .md (máx. 10 MB). El texto se organiza por apartados y se guarda en tu biblioteca."
             selectLabel="Subir documento"
@@ -340,7 +274,6 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
               <span className="meta-label">
                 Cruzar contra rúbrica o indicaciones del docente (opcional)
               </span>
-              {!canUploadRubric && <span className="doc-pro-badge">Pro</span>}
             </div>
             <button
               type="button"
@@ -365,17 +298,9 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
               <RubricDropzone
                 compact
                 value={rubricFile}
-                locked={!canUploadRubric}
                 disabled={analyzingRubric || reviewLoading}
                 emptyTitle="Adjunta el archivo de rúbrica del docente (opcional)"
                 helperText="Si adjuntas o pegas la rúbrica, la revisión por apartados verificará extensión, secciones y reglas APA 7 contra esos criterios."
-                onLockedClick={() =>
-                  setPaywallModal({
-                    title: 'Subida de rúbrica del docente',
-                    description:
-                      'Adjuntar archivos de rúbrica (.pdf, .docx, .txt, .md) para cruzarlos contra tu documento forma parte de los planes de paga.',
-                  })
-                }
                 onParsed={handleRubricFileParsed}
                 onClear={() => {
                   setRubricFile(null);
@@ -454,19 +379,18 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
       {uploadedDoc && (
         <DocumentReviewPanel
           review={reviewReport}
-          locked={!isProReviewAllowed}
           loading={reviewLoading}
           error={reviewError}
           isReadOnly={permissions.isReadOnly}
           onToggleCorrection={handleToggleCorrection}
           onReanalyze={
-            importedProjectId && uploadedDoc && isProReviewAllowed
+            importedProjectId && uploadedDoc
               ? () => {
                   void (async () => {
                     const g = rubricText.trim()
                       ? await resolveGuidelines(rubricText, selectedDocType)
                       : advisorGuidelines;
-                    await runProSectionReview(importedProjectId, uploadedDoc, selectedDocType, g);
+                    await runSectionReview(importedProjectId, uploadedDoc, selectedDocType, g);
                   })();
                 }
               : undefined
@@ -475,20 +399,8 @@ export const DocumentUploadReviewView: React.FC<DocumentUploadReviewViewProps> =
           onOpenInStudio={
             importedProjectId ? () => onOpenProjectAtStage(importedProjectId, 6) : undefined
           }
-          onGoToPlans={onGoToPlans}
         />
       )}
-
-      <PaidFeatureDialog
-        open={paywallModal !== null}
-        featureTitle={paywallModal?.title ?? 'Formato avanzado'}
-        featureDescription={paywallModal?.description}
-        onClose={() => setPaywallModal(null)}
-        onGoToPlans={() => {
-          setPaywallModal(null);
-          onGoToPlans();
-        }}
-      />
     </div>
   );
 };

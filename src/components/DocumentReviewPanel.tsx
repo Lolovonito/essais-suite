@@ -6,9 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  Crown,
   Loader2,
-  Lock,
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
@@ -20,7 +18,6 @@ import type {
 
 interface DocumentReviewPanelProps {
   review: DocumentReviewReport | null;
-  locked?: boolean;
   loading?: boolean;
   error?: string | null;
   compact?: boolean;
@@ -29,7 +26,6 @@ interface DocumentReviewPanelProps {
   onReanalyze?: () => void;
   onUseLocalFallback?: () => void;
   onOpenInStudio?: () => void;
-  onGoToPlans?: () => void;
 }
 
 const STATUS_META: Record<
@@ -43,7 +39,6 @@ const STATUS_META: Record<
 
 export const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
   review,
-  locked = false,
   loading = false,
   error = null,
   compact = false,
@@ -52,53 +47,8 @@ export const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
   onReanalyze,
   onUseLocalFallback,
   onOpenInStudio,
-  onGoToPlans,
 }) => {
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({});
-
-  if (locked) {
-    return (
-      <section
-        className="surface-well stack-md"
-        aria-label="Correcciones por apartado con IA (Pro)"
-      >
-        <div className="row-between wrap-row">
-          <div className="row-actions-compact">
-            <span className="paywall-icon-frame" aria-hidden="true">
-              <Lock size={16} strokeWidth={1.5} />
-            </span>
-            <div className="stack-xs">
-              <div className="row-actions-compact">
-                <h2 className="section-heading">Correcciones por apartado con IA</h2>
-                <span className="doc-pro-badge">
-                  <Crown size={10} strokeWidth={1.8} aria-hidden="true" /> Pro
-                </span>
-              </div>
-              <span className="muted-xs">
-                Tu documento ya puede abrirse y editarse en el estudio. El dictamen automático apartado por apartado con IA forma parte del Plan Pro / Premium.
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="row-between wrap-row">
-          {onOpenInStudio ? (
-            <button type="button" className="action-outline sm" onClick={onOpenInStudio}>
-              Abrir documento en estudio
-            </button>
-          ) : (
-            <span />
-          )}
-          {onGoToPlans && (
-            <button type="button" className="btn-primary sm" onClick={onGoToPlans}>
-              <span>Ver planes y licencias</span>
-              <ArrowRight size={14} strokeWidth={1.6} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </section>
-    );
-  }
 
   if (loading) {
     return (
@@ -176,7 +126,6 @@ export const DocumentReviewPanel: React.FC<DocumentReviewPanelProps> = ({
             <h2 className="section-heading">
               {compact ? 'Revisión por apartado' : `Correcciones por apartado · ${profile.label}`}
             </h2>
-            <span className="doc-pro-badge">Pro</span>
             {totalCount > 0 && (
               <span className="role-tag mono-num">
                 {resolvedCount}/{totalCount} resueltas

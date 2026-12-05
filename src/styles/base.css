@@ -1193,7 +1193,7 @@
     }
   }
 
-  /* Document Type Selector Grid, Rubric Dropzone & Editorial Paywall */
+  /* Document Type Selector Grid & Rubric Dropzone */
   .doc-type-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -1303,38 +1303,6 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-  }
-
-  .doc-pro-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    width: fit-content;
-    padding: 2px 7px;
-    border-radius: var(--radius-xs);
-    border: var(--rule-hair) solid var(--color-accent-border);
-    background: var(--color-accent-soft);
-    color: var(--color-accent);
-    font-family: var(--font-body);
-    font-size: 0.72rem;
-    font-weight: 600;
-    line-height: 1.2;
-    white-space: nowrap;
-  }
-
-  .doc-base-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 2px 7px;
-    border-radius: var(--radius-xs);
-    border: var(--rule-hair) solid var(--color-rule);
-    background: var(--surface-inset);
-    color: var(--color-muted);
-    font-family: var(--font-body);
-    font-size: 0.72rem;
-    font-weight: 500;
-    line-height: 1.2;
-    white-space: nowrap;
   }
 
   .doc-structure-preview {
@@ -1462,30 +1430,6 @@
   @keyframes spinQuiet {
     from { transform: rotate(0deg); }
     to { transform: rotate(360deg); }
-  }
-
-  .paywall-dialog {
-    max-width: 540px;
-    margin-inline: auto;
-  }
-
-  .paywall-icon-frame {
-    width: 38px;
-    height: 38px;
-    border-radius: var(--radius-sm);
-    background: var(--color-accent-soft);
-    border: var(--rule-hair) solid var(--color-accent-border);
-    color: var(--color-accent);
-    display: inline-grid;
-    place-items: center;
-    flex-shrink: 0;
-  }
-
-  .paywall-benefit-well {
-    padding: 14px 16px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-inset);
-    border: var(--rule-hair) solid var(--color-rule);
   }
 
   .suggested-sections-tray {

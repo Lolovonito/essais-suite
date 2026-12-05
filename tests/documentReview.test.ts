@@ -63,56 +63,34 @@ const SAMPLE_TESIS_TEXT = [
   'Se concluye que la mediación metodológica explícita fortalece la voz propia sin renunciar a la innovación tecnológica.',
 ].join('\n');
 
-test('documentReview gating: permite Pro/Premium y DEMO_MODE; bloquea free, basic, expired y null', async () => {
+test('documentReview: revisión por apartados 100% abierta para cualquier estado sin paywalls', async () => {
   const freeLicense = createLicenseStateFromPreset('free');
   const basicLicense = createLicenseStateFromPreset('basic');
   const expiredLicense = createLicenseStateFromPreset('expired');
   const premiumLicense = createLicenseStateFromPreset('premium');
-  const demoLicense = createDefaultLicenseState(true);
+  const defaultLicense = createDefaultLicenseState();
 
-  assert.equal(canUseProDocumentReview(null), false);
-  assert.equal(canUseProDocumentReview(freeLicense), false);
-  assert.equal(canUseProDocumentReview(basicLicense), false);
-  assert.equal(canUseProDocumentReview(expiredLicense), false);
+  const allStates = [null, freeLicense, basicLicense, expiredLicense, premiumLicense, defaultLicense];
+  for (const state of allStates) {
+    assert.equal(canUseProDocumentReview(state), true);
+    assert.equal(canUseProDocumentReview(state, { demoMode: false }), true);
+    assert.equal(resolveLicensePermissions(state).canUseProAiReview, true);
 
-  assert.equal(canUseProDocumentReview(premiumLicense), true);
-  assert.equal(canUseProDocumentReview(demoLicense), true);
-  assert.equal(canUseProDocumentReview(null, { demoMode: true }), true);
-  assert.equal(canUseProDocumentReview(freeLicense, { demoMode: true }), true);
-
-  assert.equal(resolveLicensePermissions(freeLicense).canUseProAiReview, false);
-  assert.equal(resolveLicensePermissions(basicLicense).canUseProAiReview, false);
-  assert.equal(resolveLicensePermissions(expiredLicense).canUseProAiReview, false);
-  assert.equal(resolveLicensePermissions(premiumLicense).canUseProAiReview, true);
-  assert.equal(resolveLicensePermissions(demoLicense).canUseProAiReview, true);
-
-  let fetchCalls = 0;
-  const spyFetch: typeof fetch = async () => {
-    fetchCalls += 1;
-    throw new Error('No debería invocar red cuando el plan está bloqueado');
-  };
-
-  for (const blockedLicense of [null, freeLicense, basicLicense, expiredLicense]) {
-    await assert.rejects(
-      () =>
-        analyzeDocumentBySections(
-          {
-            docType: 'ensayo',
-            sourceFileName: 'borrador.txt',
-            extractedText: SAMPLE_TESIS_TEXT,
-          },
-          {
-            license: blockedLicense,
-            config: TEST_AI_CONFIG,
-            fetchFn: spyFetch,
-          }
-        ),
-      (err: unknown) =>
-        err instanceof DocumentReviewError && err.code === 'PRO_REQUIRED'
+    const localReport = await analyzeDocumentBySections(
+      {
+        docType: 'ensayo',
+        sourceFileName: 'borrador.txt',
+        extractedText: SAMPLE_TESIS_TEXT,
+      },
+      {
+        license: state,
+        demoMode: false,
+        forceLocal: true,
+      }
     );
+    assert.equal(localReport.usedFallback, true);
+    assert.ok(localReport.detectedSections.length >= 3);
   }
-
-  assert.equal(fetchCalls, 0);
 });
 
 test('parseDocumentReviewResponse: limpia bloques ```json y normaliza estados y correcciones', () => {
