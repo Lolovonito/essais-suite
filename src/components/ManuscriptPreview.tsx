@@ -1,5 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileDown, FileText, Printer, UserPen } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookPlus,
+  Compass,
+  Download,
+  EyeOff,
+  FileDown,
+  FileText,
+  Printer,
+  UserPen,
+} from 'lucide-react';
 import { getDocumentProfile } from '../config/documentProfiles.ts';
 import { buildEssaiRenderModel, serializeEssaiDocument } from '../core/essaiFormat.ts';
 import {
@@ -8,7 +18,8 @@ import {
   exportProjectToMarkdown,
   exportProjectToPdfFromEssai,
 } from '../core/exportApa.ts';
-import type { EssayProject } from '../core/types.ts';
+import type { EssayProject, StageId } from '../core/types.ts';
+import { checkOrphanCitations } from '../services/apa/orphanCitationChecker.ts';
 
 /** Exact US Letter physical dimensions @ 96 CSS dpi (matches Word 12240x15840 twips & PDF @page letter) */
 const LETTER_WIDTH_PX = 816; // 8.5in
@@ -17,12 +28,16 @@ const LETTER_CONTENT_HEIGHT_PX = 864; // 9in printable area (11in - 2x1in margin
 
 interface ManuscriptPreviewProps {
   project: EssayProject;
+  isReadOnly?: boolean;
+  onGoToStage?: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
   onNotify: (msg: string, opts?: { tone?: 'info' | 'error' }) => void;
 }
 
 export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
   project,
+  isReadOnly = false,
+  onGoToStage,
   onChangeProject,
   onNotify,
 }) => {
@@ -44,6 +59,8 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
     () => buildEssaiRenderModel(serializeEssaiDocument(project)),
     [project]
   );
+
+  const orphanReport = useMemo(() => checkOrphanCitations(project), [project]);
 
   useEffect(() => {
     const updateLayout = () => {
@@ -157,6 +174,64 @@ export const ManuscriptPreview: React.FC<ManuscriptPreviewProps> = ({
           </button>
         </div>
       </div>
+
+      {!orphanReport.isClean && (
+        <div className="export-orphan-banner no-print" role="status">
+          <div className="export-orphan-banner-copy">
+            <AlertTriangle size={15} strokeWidth={1.6} aria-hidden="true" />
+            <div className="stack-xs" style={{ minWidth: 0 }}>
+              <strong>Aviso previo a exportar (.docx / PDF): citas huérfanas APA 7</strong>
+              <span className="muted-xs">{orphanReport.summary} Puedes exportar de todos modos o corregir ahora.</span>
+            </div>
+          </div>
+          <div className="row-actions-compact">
+            {orphanReport.missingInBibliography[0] && onGoToStage && (
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => onGoToStage(6, orphanReport.missingInBibliography[0].blockId)}
+              >
+                <Compass size={13} strokeWidth={1.6} aria-hidden="true" /> Ir a la cita
+              </button>
+            )}
+            {orphanReport.missingInBibliography.length > 0 && (
+              <button
+                type="button"
+                className="action-outline sm tone-accent"
+                onClick={() => {
+                  document.getElementById('orphan-citation-panel')?.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'center',
+                  });
+                }}
+              >
+                <BookPlus size={13} strokeWidth={1.6} aria-hidden="true" /> Agregar referencia
+              </button>
+            )}
+            {orphanReport.uncitedReferences[0] && !isReadOnly && (
+              <button
+                type="button"
+                className="action-outline sm"
+                onClick={() => {
+                  const firstUncited = orphanReport.uncitedReferences[0];
+                  onChangeProject((prev) => ({
+                    ...prev,
+                    excludedBibliographySourceIds: Array.from(
+                      new Set([
+                        ...(prev.excludedBibliographySourceIds ?? []),
+                        firstUncited.sourceId,
+                      ])
+                    ),
+                  }));
+                  onNotify(`«${firstUncited.shortBadge}» excluida de la bibliografía APA 7.`);
+                }}
+              >
+                <EyeOff size={13} strokeWidth={1.6} aria-hidden="true" /> Excluir de la bibliografía
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {showCoverEditor && (
         <div className="surface-well cover-grid-4 no-print">

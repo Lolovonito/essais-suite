@@ -47,6 +47,7 @@ import type {
 } from './core/types.ts';
 import { AuthGate } from './components/AuthGate.tsx';
 import { HomeHub } from './components/HomeHub.tsx';
+import { PublicReviewView } from './components/PublicReviewView.tsx';
 import { SourceReader } from './components/SourceReader.tsx';
 import { CommandPalette } from './components/ui/CommandPalette.tsx';
 import { UndoToast, type ToastNotice } from './components/ui/UndoToast.tsx';
@@ -58,6 +59,11 @@ import {
   saveEssayToCloud,
   saveProfileToCloud,
 } from './services/firestoreSync.ts';
+import {
+  recordCardCreated,
+  recordSourceConsultation,
+  recordStageTime,
+} from './services/metrics/authorshipTracker.ts';
 import { defaultLicenseRepository } from './services/repositories/licenseRepository.ts';
 
 const SEVEN_STAGES: Array<{ id: StageId; roman: string; short: string }> = [
@@ -87,13 +93,23 @@ const HUB_SECTIONS: HubSection[] = [
 ];
 
 function parseHashRoute(): {
-  viewMode: 'hub' | 'studio';
+  viewMode: 'hub' | 'studio' | 'review';
   hubSection: HubSection;
   projectId: string | null;
   stage: StageId;
+  reviewToken: string | null;
 } {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const parts = raw.split('/').filter(Boolean);
+  if (parts[0] === 'revision' && parts[1]) {
+    return {
+      viewMode: 'review',
+      hubSection: 'inicio',
+      projectId: null,
+      stage: 1,
+      reviewToken: decodeURIComponent(parts[1]),
+    };
+  }
   if (parts[0] === 'estudio' && parts[1]) {
     const stageNum = Number(parts[3] ?? parts[2] ?? 1);
     const stage = (stageNum >= 1 && stageNum <= 7 ? stageNum : 1) as StageId;
@@ -102,19 +118,24 @@ function parseHashRoute(): {
       hubSection: 'inicio',
       projectId: decodeURIComponent(parts[1]),
       stage,
+      reviewToken: null,
     };
   }
   const sec = parts[0] === 'hub' ? parts[1] : parts[0];
   const hubSection = HUB_SECTIONS.includes(sec as HubSection) ? (sec as HubSection) : 'inicio';
-  return { viewMode: 'hub', hubSection, projectId: null, stage: 1 };
+  return { viewMode: 'hub', hubSection, projectId: null, stage: 1, reviewToken: null };
 }
 
 function buildHashRoute(
-  viewMode: 'hub' | 'studio',
+  viewMode: 'hub' | 'studio' | 'review',
   hubSection: HubSection,
   projectId: string,
-  stage: StageId
+  stage: StageId,
+  reviewToken?: string | null
 ): string {
+  if (viewMode === 'review' && reviewToken) {
+    return `#/revision/${encodeURIComponent(reviewToken)}`;
+  }
   if (viewMode === 'studio' && projectId) {
     return `#/estudio/${encodeURIComponent(projectId)}/etapa/${stage}`;
   }
@@ -128,7 +149,8 @@ export const App: React.FC = () => {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string>(initialRoute.projectId ?? '');
-  const [viewMode, setViewMode] = useState<'hub' | 'studio'>(initialRoute.viewMode);
+  const [viewMode, setViewMode] = useState<'hub' | 'studio' | 'review'>(initialRoute.viewMode);
+  const [reviewToken, setReviewToken] = useState<string | null>(initialRoute.reviewToken);
   const [hubSection, setHubSection] = useState<HubSection>(initialRoute.hubSection);
   const [activeStage, setActiveStage] = useState<StageId>(initialRoute.stage);
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
@@ -369,16 +391,17 @@ export const App: React.FC = () => {
   }, [fetchProjects]);
 
   useEffect(() => {
-    const targetHash = buildHashRoute(viewMode, hubSection, activeId, activeStage);
+    const targetHash = buildHashRoute(viewMode, hubSection, activeId, activeStage, reviewToken);
     if (window.location.hash !== targetHash) {
       window.history.pushState(null, '', targetHash);
     }
-  }, [viewMode, hubSection, activeId, activeStage]);
+  }, [viewMode, hubSection, activeId, activeStage, reviewToken]);
 
   useEffect(() => {
     const onHashChange = () => {
       const parsed = parseHashRoute();
       setViewMode(parsed.viewMode);
+      setReviewToken(parsed.reviewToken);
       setHubSection(parsed.hubSection);
       setActiveStage(parsed.stage);
       if (parsed.projectId) setActiveId(parsed.projectId);
@@ -498,6 +521,55 @@ export const App: React.FC = () => {
     },
     [activeId, notify, permissions.canEdit, syncProjectToCloudNow]
   );
+
+  // Telemetría ligera de tiempo activo por etapa (I a VII) para el Certificado de Proceso de Autoría
+  const stageStartMsRef = useRef<number>(Date.now());
+  useEffect(() => {
+    if (viewMode !== 'studio' || !activeId || !permissions.canEdit) return;
+    stageStartMsRef.current = Date.now();
+
+    const flushStageElapsed = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        stageStartMsRef.current = Date.now();
+        return;
+      }
+      const now = Date.now();
+      const elapsedSec = Math.floor((now - stageStartMsRef.current) / 1000);
+      if (elapsedSec < 5) return;
+      stageStartMsRef.current = now;
+      updateActiveProject((prev) => ({
+        ...prev,
+        authorshipMetrics: recordStageTime(prev.authorshipMetrics, activeStage, elapsedSec),
+      }));
+    };
+
+    const intervalId = window.setInterval(flushStageElapsed, 30_000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        const elapsedSec = Math.floor((Date.now() - stageStartMsRef.current) / 1000);
+        if (elapsedSec >= 5) {
+          updateActiveProject((prev) => ({
+            ...prev,
+            authorshipMetrics: recordStageTime(prev.authorshipMetrics, activeStage, elapsedSec),
+          }));
+        }
+      }
+      stageStartMsRef.current = Date.now();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      const elapsedSec = Math.floor((Date.now() - stageStartMsRef.current) / 1000);
+      if (elapsedSec >= 5) {
+        updateActiveProject((prev) => ({
+          ...prev,
+          authorshipMetrics: recordStageTime(prev.authorshipMetrics, activeStage, elapsedSec),
+        }));
+      }
+    };
+  }, [viewMode, activeId, activeStage, permissions.canEdit, updateActiveProject]);
 
   const highlightInsertedBlock = (blockId: string) => {
     setFocusedBlockId(blockId);
@@ -880,7 +952,18 @@ export const App: React.FC = () => {
     updateActiveProject((prev) => ({
       ...prev,
       cards: [newCard, ...prev.cards],
+      authorshipMetrics: recordCardCreated(prev.authorshipMetrics),
     }));
+  };
+
+  const handleOpenReaderSource = (src: AcademicSource) => {
+    setReaderSource(src);
+    if (permissions.canEdit) {
+      updateActiveProject((prev) => ({
+        ...prev,
+        authorshipMetrics: recordSourceConsultation(prev.authorshipMetrics, src.id),
+      }));
+    }
   };
 
   const handleUpdateCard = (updated: StudioCard) => {
@@ -1078,7 +1161,18 @@ export const App: React.FC = () => {
 
   return (
     <div className={rootClass}>
-      {viewMode === 'hub' || !activeProject || !diagnostics ? (
+      {viewMode === 'review' && reviewToken ? (
+        <PublicReviewView
+          token={reviewToken}
+          theme={settings.theme}
+          onToggleDarkMode={handleToggleDarkMode}
+          onGoHome={() => {
+            setReviewToken(null);
+            setHubSection('inicio');
+            setViewMode('hub');
+          }}
+        />
+      ) : viewMode === 'hub' || !activeProject || !diagnostics ? (
         <HomeHub
           section={hubSection}
           onChangeSection={setHubSection}
@@ -1310,8 +1404,10 @@ export const App: React.FC = () => {
             diagnostics={diagnostics}
             license={license}
             permissions={permissions}
+            authUserId={authUser?.uid ?? null}
             focusedBlockId={focusedBlockId}
             recentlyInsertedBlockId={recentlyInsertedBlockId}
+            onOpenAuth={() => openAuthModal()}
             onOpenPlans={() => {
               flushPendingSave();
               setHubSection('planes');
@@ -1322,7 +1418,7 @@ export const App: React.FC = () => {
             onChangeProject={updateActiveProject}
             onSaveSource={handleSaveSource}
             onRemoveSource={handleRemoveSource}
-            onOpenReader={(src) => setReaderSource(src)}
+            onOpenReader={handleOpenReaderSource}
             onCreateCard={handleCreateCard}
             onUpdateCard={handleUpdateCard}
             onDeleteCard={handleDeleteCard}
@@ -1355,7 +1451,7 @@ export const App: React.FC = () => {
       <CommandPalette
         open={cmdOpen}
         onClose={() => setCmdOpen(false)}
-        viewMode={viewMode}
+        viewMode={viewMode === 'studio' ? 'studio' : 'hub'}
         projects={projects}
         activeProject={activeProject}
         stageMaturity={diagnostics?.stageMaturity}

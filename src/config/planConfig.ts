@@ -143,6 +143,17 @@ export function canUseProDocumentReview(
   return state.status === 'active' && state.tier === 'premium';
 }
 
+/**
+ * Control de acceso exclusivo Pro / Premium (o `DEMO_MODE === true`) para el Simulador
+ * de preguntas del docente / sinodales en la Etapa VII.
+ */
+export function canUseProDefenseSimulator(
+  state?: LicenseState | null,
+  options?: { demoMode?: boolean }
+): boolean {
+  return canUseProDocumentReview(state, options);
+}
+
 export function resolveLicensePermissions(state: LicenseState): LicensePermissions {
   if (state.status === 'expired') {
     return {

@@ -163,8 +163,9 @@ export function collectUsedSourceIds(project: EssayProject): Set<string> {
 
 export function getSortedBibliography(project: EssayProject): AcademicSource[] {
   const used = collectUsedSourceIds(project);
+  const excluded = new Set(project.excludedBibliographySourceIds ?? []);
   return project.sources
-    .filter((s) => used.has(s.id))
+    .filter((s) => used.has(s.id) && !excluded.has(s.id))
     .sort((a, b) => {
       const famA = (a.authors[0]?.family ?? a.title).toLowerCase();
       const famB = (b.authors[0]?.family ?? b.title).toLowerCase();

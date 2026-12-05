@@ -18,6 +18,80 @@ service cloud.firestore {
       }
     }
 
+    // Enlaces de revisión para asesor (instantánea de solo lectura por token >= 32 caracteres)
+    match /reviewLinks/{token} {
+      // Prohibir enumeración pública de enlaces
+      allow list: if false;
+
+      // Lectura pública únicamente por ID exacto cuando el enlace está activo; el propietario siempre puede consultarlo
+      allow get: if resource != null && (
+        resource.data.isActive == true
+        || (request.auth != null && request.auth.uid == resource.data.ownerId)
+      );
+
+      // Creación solo por el usuario autenticado que figura como ownerId con token seguro (>= 32 chars)
+      allow create: if request.auth != null
+        && token.size() >= 32
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.docId is string
+        && request.resource.data.docType is string
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 300
+        && request.resource.data.sections is list
+        && request.resource.data.sections.size() <= 60
+        && request.resource.data.createdAt is string
+        && request.resource.data.expiresAt is string
+        && request.resource.data.isActive is bool;
+
+      // Actualización y eliminación estrictamente restringidas al ownerId del enlace
+      allow update: if request.auth != null
+        && request.auth.uid == resource.data.ownerId
+        && request.resource.data.ownerId == resource.data.ownerId;
+
+      allow delete: if request.auth != null
+        && request.auth.uid == resource.data.ownerId;
+
+      // Comentarios del asesor por apartado
+      match /comments/{commentId} {
+        // Lectura permitida en enlaces activos o para el propietario del enlace padre
+        allow read: if exists(/databases/$(database)/documents/reviewLinks/$(token)) && (
+          get(/databases/$(database)/documents/reviewLinks/$(token)).data.isActive == true
+          || (
+            request.auth != null
+            && request.auth.uid == get(/databases/$(database)/documents/reviewLinks/$(token)).data.ownerId
+          )
+        );
+
+        // Creación sin autenticación si el enlace padre existe y está activo, validando longitud de campos
+        allow create: if exists(/databases/$(database)/documents/reviewLinks/$(token))
+          && get(/databases/$(database)/documents/reviewLinks/$(token)).data.isActive == true
+          && request.resource.data.keys().hasOnly(['sectionId', 'authorName', 'body', 'createdAt', 'resolved'])
+          && request.resource.data.sectionId is string
+          && request.resource.data.sectionId.size() >= 1
+          && request.resource.data.sectionId.size() <= 120
+          && request.resource.data.authorName is string
+          && request.resource.data.authorName.size() >= 1
+          && request.resource.data.authorName.size() <= 80
+          && request.resource.data.body is string
+          && request.resource.data.body.size() >= 2
+          && request.resource.data.body.size() <= 2000
+          && request.resource.data.createdAt is string
+          && request.resource.data.createdAt.size() <= 40
+          && request.resource.data.resolved == false;
+
+        // Marcar comentario como resuelto únicamente permitido al propietario del enlace
+        allow update: if request.auth != null
+          && exists(/databases/$(database)/documents/reviewLinks/$(token))
+          && request.auth.uid == get(/databases/$(database)/documents/reviewLinks/$(token)).data.ownerId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved'])
+          && request.resource.data.resolved is bool;
+
+        allow delete: if request.auth != null
+          && exists(/databases/$(database)/documents/reviewLinks/$(token))
+          && request.auth.uid == get(/databases/$(database)/documents/reviewLinks/$(token)).data.ownerId;
+      }
+    }
+
     // Denegar cualquier otra ruta por defecto
     match /{document=**} {
       allow read, write: if false;

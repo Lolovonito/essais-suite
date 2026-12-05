@@ -43,8 +43,10 @@ interface WorkshopCanvasProps {
   diagnostics: DiagnosticReport;
   license: LicenseState;
   permissions: LicensePermissions;
+  authUserId?: string | null;
   focusedBlockId: string | null;
   recentlyInsertedBlockId: string | null;
+  onOpenAuth?: () => void;
   onOpenPlans?: () => void;
   onFocusBlock: (id: string | null) => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
@@ -67,8 +69,10 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
   diagnostics,
   license,
   permissions,
+  authUserId = null,
   focusedBlockId,
   recentlyInsertedBlockId,
+  onOpenAuth,
   onOpenPlans,
   onFocusBlock,
   onGoToStage,
@@ -409,8 +413,10 @@ export const WorkshopCanvas: React.FC<WorkshopCanvasProps> = ({
             project={project}
             diagnostics={diagnostics}
             license={license}
+            authUserId={authUserId}
             canUseAi={permissions.canUseAi}
             isReadOnly={permissions.isReadOnly}
+            onOpenAuth={onOpenAuth}
             onOpenPlans={onOpenPlans}
             onGoToStage={onGoToStage}
             onChangeProject={onChangeProject}

@@ -727,6 +727,7 @@ export function createBlankProject(
     rubricFile: extras?.rubricFile,
     advisorGuidelines: extras?.advisorGuidelines,
     advisorFeedback: [],
+    excludedBibliographySourceIds: [],
     visibility: 'private',
     tags: [],
     reviewChecks: {
@@ -863,6 +864,12 @@ export function normalizeProject(raw: Partial<EssayProject>): EssayProject {
     advisorGuidelines: raw.advisorGuidelines,
     advisorFeedback: Array.isArray(raw.advisorFeedback) ? raw.advisorFeedback : [],
     documentReview: raw.documentReview,
+    excludedBibliographySourceIds: Array.isArray(raw.excludedBibliographySourceIds)
+      ? raw.excludedBibliographySourceIds
+      : [],
+    authorshipMetrics: raw.authorshipMetrics,
+    defenseSimulation: raw.defenseSimulation,
+    reviewLink: raw.reviewLink,
     visibility: raw.visibility === 'public' ? 'public' : 'private',
     authorDisplayName: raw.authorDisplayName,
     tags: Array.isArray(raw.tags) ? raw.tags : [],

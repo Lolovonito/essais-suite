@@ -67,6 +67,54 @@ export interface AdvisorFeedbackItem {
   observation: string;
   suggestion: string;
   resolved: boolean;
+  source?: 'ai_audit' | 'defense_simulator' | 'review_link';
+  reviewCommentId?: string;
+  authorName?: string;
+  category?: string;
+  createdAt?: string;
+}
+
+export interface AuthorshipMetrics {
+  stageSeconds: Record<StageId, number>;
+  consultedSourceIds: string[];
+  sourceConsultationsCount: number;
+  cardsCreatedCount: number;
+  revisionSessionsCount: number;
+  lastStageId?: StageId;
+  lastTrackedAt?: string;
+  startedAt: string;
+}
+
+export type DefenseQuestionCategory =
+  | 'Hueco argumentativo'
+  | 'Metodología / Evidencia'
+  | 'Defensa oral'
+  | 'Rúbrica';
+
+export interface DefenseQuestionItem {
+  id: string;
+  category: DefenseQuestionCategory;
+  sectionRef: string;
+  blockId?: string;
+  question: string;
+  defenseHint: string;
+}
+
+export interface DefenseSimulationReport {
+  docType: DocumentKind;
+  questions: DefenseQuestionItem[];
+  usedFallback: boolean;
+  notice?: string;
+  model?: string;
+  generatedAt: string;
+}
+
+export interface ProjectReviewLinkMeta {
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+  isActive: boolean;
+  storageMode: 'firestore' | 'local';
 }
 
 export type DocumentSectionStatus = 'bien' | 'por_mejorar' | 'faltante';
@@ -228,6 +276,10 @@ export interface EssayProject {
   advisorGuidelines?: AdvisorGuidelines;
   advisorFeedback?: AdvisorFeedbackItem[];
   documentReview?: DocumentReviewReport;
+  excludedBibliographySourceIds?: string[];
+  authorshipMetrics?: AuthorshipMetrics;
+  defenseSimulation?: DefenseSimulationReport;
+  reviewLink?: ProjectReviewLinkMeta;
   visibility?: DocumentVisibility;
   authorDisplayName?: string;
   tags?: string[];

@@ -24,17 +24,25 @@ import {
   buildLocalDocumentReviewFallback,
 } from '../../services/ai/documentReviewService.ts';
 import { runVoiceAudit } from '../../services/auditor/voiceAuditor.ts';
+import { recordRevisionEvent } from '../../services/metrics/authorshipTracker.ts';
 import { defaultCommunityRepository } from '../../services/repositories/communityRepository.ts';
+import { defaultReviewLinksService } from '../../services/review/reviewLinksService.ts';
+import { AdvisorSharePanel } from '../AdvisorSharePanel.tsx';
+import { AuthorshipProcessPanel } from '../AuthorshipProcessPanel.tsx';
+import { DefenseSimulatorPanel } from '../DefenseSimulatorPanel.tsx';
 import { DocumentReviewPanel } from '../DocumentReviewPanel.tsx';
 import { ManuscriptPreview } from '../ManuscriptPreview.tsx';
+import { OrphanCitationPanel } from '../OrphanCitationPanel.tsx';
 import { VoiceAuditorPanel } from '../VoiceAuditorPanel.tsx';
 
 interface ReviewStageProps {
   project: EssayProject;
   diagnostics: DiagnosticReport;
   license?: LicenseState;
+  authUserId?: string | null;
   canUseAi?: boolean;
   isReadOnly?: boolean;
+  onOpenAuth?: () => void;
   onOpenPlans?: () => void;
   onGoToStage: (stage: StageId, blockId?: string) => void;
   onChangeProject: (updater: (prev: EssayProject) => EssayProject) => void;
@@ -45,8 +53,10 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
   project,
   diagnostics,
   license,
+  authUserId = null,
   canUseAi = true,
   isReadOnly = false,
+  onOpenAuth,
   onOpenPlans,
   onGoToStage,
   onChangeProject,
@@ -54,7 +64,18 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
 }) => {
   const [speaking, setSpeaking] = useState(false);
   const [speechRate, setSpeechRate] = useState(1);
-  const [showAdvisorAudit, setShowAdvisorAudit] = useState(false);
+  const [showAdvisorAudit, setShowAdvisorAudit] = useState(
+    () => (project.advisorFeedback ?? []).length > 0
+  );
+  const prevFeedbackLenRef = React.useRef((project.advisorFeedback ?? []).length);
+
+  useEffect(() => {
+    const len = (project.advisorFeedback ?? []).length;
+    if (len > prevFeedbackLenRef.current) {
+      setShowAdvisorAudit(true);
+    }
+    prevFeedbackLenRef.current = len;
+  }, [project.advisorFeedback]);
   const [advisorComments, setAdvisorComments] = useState('');
   const [auditingAdvisor, setAuditingAdvisor] = useState(false);
   const [advisorNotice, setAdvisorNotice] = useState<string | null>(null);
@@ -210,6 +231,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
     onChangeProject((p) => ({
       ...p,
       reviewChecks: { ...p.reviewChecks, readAloud: true },
+      authorshipMetrics: recordRevisionEvent(p.authorshipMetrics),
     }));
   };
 
@@ -302,6 +324,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                   onChangeProject((p) => ({
                     ...p,
                     reviewChecks: { ...p.reviewChecks, readAloud: e.target.checked },
+                    authorshipMetrics: recordRevisionEvent(p.authorshipMetrics),
                   }))
                 }
               />
@@ -319,6 +342,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                   onChangeProject((p) => ({
                     ...p,
                     reviewChecks: { ...p.reviewChecks, spellingChecked: e.target.checked },
+                    authorshipMetrics: recordRevisionEvent(p.authorshipMetrics),
                   }))
                 }
               />
@@ -336,6 +360,7 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                   onChangeProject((p) => ({
                     ...p,
                     reviewChecks: { ...p.reviewChecks, clearVoice: e.target.checked },
+                    authorshipMetrics: recordRevisionEvent(p.authorshipMetrics),
                   }))
                 }
               />
@@ -390,6 +415,40 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
             </div>
           )}
         </section>
+
+        <OrphanCitationPanel
+          project={project}
+          isReadOnly={isReadOnly}
+          onGoToStage={onGoToStage}
+          onChangeProject={onChangeProject}
+          onNotify={onNotify}
+        />
+
+        <AuthorshipProcessPanel
+          project={project}
+          diagnostics={diagnostics}
+          onNotify={onNotify}
+        />
+
+        <AdvisorSharePanel
+          project={project}
+          authUserId={authUserId}
+          isReadOnly={isReadOnly}
+          onOpenAuth={onOpenAuth}
+          onChangeProject={onChangeProject}
+          onNotify={onNotify}
+        />
+
+        <DefenseSimulatorPanel
+          project={project}
+          license={license}
+          canUseAi={canUseAi}
+          isReadOnly={isReadOnly}
+          onOpenPlans={onOpenPlans}
+          onGoToStage={onGoToStage}
+          onChangeProject={onChangeProject}
+          onNotify={onNotify}
+        />
 
         <VoiceAuditorPanel
           project={project}
@@ -491,10 +550,22 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                       setAdvisorNotice(null);
                       try {
                         const res = await auditAdvisorComments(project, advisorComments);
-                        onChangeProject((prev) => ({
-                          ...prev,
-                          advisorFeedback: res.items,
-                        }));
+                        onChangeProject((prev) => {
+                          const preservedExternal = (prev.advisorFeedback ?? []).filter(
+                            (item) =>
+                              item.source === 'review_link' ||
+                              item.source === 'defense_simulator'
+                          );
+                          const audited = res.items.map((item) => ({
+                            ...item,
+                            source: 'ai_audit' as const,
+                          }));
+                          return {
+                            ...prev,
+                            advisorFeedback: [...preservedExternal, ...audited],
+                            authorshipMetrics: recordRevisionEvent(prev.authorshipMetrics),
+                          };
+                        });
                         if (res.notice) setAdvisorNotice(res.notice);
                         onNotify(`Checklist actualizado con ${res.items.length} punto(s).`);
                       } catch (err) {
@@ -529,16 +600,36 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
                             type="checkbox"
                             disabled={isReadOnly}
                             checked={item.resolved}
-                            onChange={(e) =>
+                            onChange={(e) => {
+                              const nextResolved = e.target.checked;
                               onChangeProject((prev) => ({
                                 ...prev,
                                 advisorFeedback: (prev.advisorFeedback ?? []).map((f) =>
-                                  f.id === item.id ? { ...f, resolved: e.target.checked } : f
+                                  f.id === item.id ? { ...f, resolved: nextResolved } : f
                                 ),
-                              }))
-                            }
+                                authorshipMetrics: recordRevisionEvent(prev.authorshipMetrics),
+                              }));
+                              if (
+                                item.source === 'review_link' &&
+                                item.reviewCommentId &&
+                                project.reviewLink?.token
+                              ) {
+                                void defaultReviewLinksService.setReviewCommentResolved(
+                                  project.reviewLink.token,
+                                  item.reviewCommentId,
+                                  nextResolved,
+                                  { storageMode: project.reviewLink.storageMode }
+                                );
+                              }
+                            }}
                           />
                           <strong className="auditor-block-name">{item.paragraphRef}</strong>
+                          {item.source === 'review_link' && (
+                            <span className="role-tag tag-example">Asesor</span>
+                          )}
+                          {item.source === 'defense_simulator' && (
+                            <span className="role-tag tag-curiosity">Sinodales</span>
+                          )}
                         </label>
                         {item.blockId && (
                           <button
@@ -667,6 +758,8 @@ export const ReviewStage: React.FC<ReviewStageProps> = ({
       <div className="review-manuscript">
         <ManuscriptPreview
           project={project}
+          isReadOnly={isReadOnly}
+          onGoToStage={onGoToStage}
           onChangeProject={onChangeProject}
           onNotify={onNotify}
         />

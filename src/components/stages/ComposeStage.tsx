@@ -726,7 +726,7 @@ export const ComposeStage: React.FC<ComposeStageProps> = ({
           </button>
         </div>
 
-        <article className="compose-block">
+        <article id="block-conclusion" className="compose-block">
           <div className="row-between wrap-row">
             <span className="part-badge end">{docSpec.conclusionLabel}</span>
             <div className="row-end wrap-row">
